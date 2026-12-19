@@ -1,0 +1,117 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/company_tags.gd" id="tags"]
+
+[sub_resource type="StyleBoxFlat" id="trade"]
+bg_color = Color(0.09, 0.25, 0.25, 1)
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="capital"]
+bg_color = Color(0.23, 0.19, 0.12, 1)
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="rule"]
+bg_color = Color(0.14, 0.20, 0.32, 1)
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="idle"]
+bg_color = Color(0.14, 0.17, 0.20, 1)
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 5.0
+content_margin_bottom = 5.0
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[node name="CompanyTags" type="HFlowContainer"]
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+script = ExtResource("tags")
+
+[node name="Freight" type="Label" parent="."]
+visible = false
+mouse_filter = 1
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.57, 0.94, 0.83, 1)
+theme_override_styles/normal = SubResource("trade")
+text = "星际货运"
+
+[node name="Station" type="Label" parent="."]
+visible = false
+mouse_filter = 1
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.57, 0.94, 0.83, 1)
+theme_override_styles/normal = SubResource("trade")
+text = "站点运营"
+
+[node name="Military" type="Label" parent="."]
+visible = false
+mouse_filter = 1
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.57, 0.94, 0.83, 1)
+theme_override_styles/normal = SubResource("trade")
+text = "军事安保"
+
+[node name="Holding" type="Label" parent="."]
+visible = false
+mouse_filter = 1
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 0.85, 0.55, 1)
+theme_override_styles/normal = SubResource("capital")
+text = "企业控股"
+
+[node name="Investment" type="Label" parent="."]
+visible = false
+mouse_filter = 1
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 0.85, 0.55, 1)
+theme_override_styles/normal = SubResource("capital")
+text = "股权投资"
+
+[node name="Charter" type="Label" parent="."]
+visible = false
+mouse_filter = 1
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.71, 0.84, 1, 1)
+theme_override_styles/normal = SubResource("rule")
+text = "直接治权"
+
+[node name="Subsidiary" type="Label" parent="."]
+visible = false
+mouse_filter = 1
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.71, 0.84, 1, 1)
+theme_override_styles/normal = SubResource("rule")
+text = "间接治权"
+
+[node name="Empty" type="Label" parent="."]
+visible = false
+mouse_filter = 1
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.74, 0.79, 0.82, 1)
+theme_override_styles/normal = SubResource("idle")
+text = "暂无业务记录"

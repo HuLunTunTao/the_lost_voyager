@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/company_tags.tscn" id="tags"]
+
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/organization/organization.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/influence_pie.gd" id="2"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/government_cabinet.tscn" id="4"]
@@ -107,6 +109,9 @@ color = Color(0.84, 0.70, 0.44, 1)
 [node name="Rule" type="ColorRect" parent="Government"]
 custom_minimum_size = Vector2(0, 1)
 color = Color(0.51, 0.43, 0.29, 1)
+
+[node name="CompanyTags" parent="." instance=ExtResource("tags")]
+visible = false
 
 [node name="Tabs" type="HFlowContainer" parent="."]
 unique_name_in_owner = true

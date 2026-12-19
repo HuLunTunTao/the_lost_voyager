@@ -2,6 +2,7 @@ class_name EnterprisePanel
 extends "res://scripts/ui/component/tablet/app/paged_list.gd"
 
 enum Section { OVERVIEW, ASSETS, VOYAGES, PEOPLE, MONEY, POLICY, INVESTMENTS }
+const Activity := preload("res://scripts/rpg/company_activity.gd")
 const CompanyLine := preload("res://scripts/ui/component/tablet/app/company_line.gd")
 const PAGE_LENGTH := 8
 const MANAGER_PAGE_LENGTH := 8
@@ -33,6 +34,7 @@ var _manager_pager: HBoxContainer
 
 func _ready() -> void:
 	super()
+	state.well_changed.connect(_well_changed)
 	_form.setup(state)
 	company_name = _form.company
 	capital = _form.capital
@@ -54,6 +56,11 @@ func _ready() -> void:
 		if selected.is_empty() and _managed_ids.size() == 1:
 			selected = _managed_ids.front()
 	_refresh()
+
+
+func _well_changed(_well: StringName, flags: int) -> void:
+	if not selected.is_empty() and flags & (UniverseState.Change.INFO | UniverseState.Change.OBJECTS):
+		_queue()
 
 
 func refresh_registration() -> void:
@@ -174,6 +181,7 @@ func _render() -> void:
 	$Poster.visible = _managed_ids.is_empty() and mode != "register"
 	_form.visible = mode == "register"
 	$Tabs.visible = detail
+	$CompanyTags.visible = detail and _picker_kind.is_empty()
 	_picker_host.visible = detail and not _picker_kind.is_empty()
 	if _form.visible:
 		$Scroll.hide()
@@ -195,6 +203,7 @@ func _render() -> void:
 
 func _confirm(message: String, command: Callable, receipt: Dictionary = {}) -> void:
 	super(message,command,receipt)
+	$CompanyTags.hide()
 	$Tabs.hide()
 	_form.hide()
 	_picker_host.hide()
@@ -389,19 +398,21 @@ func _open_company(id: StringName) -> void:
 
 
 func _detail(co: CompanyState) -> void:
+	var activity := Activity.new(state,co.id)
+	$CompanyTags.bind(activity.tags)
 	var banner := _row(main)
 	banner.name = "CompanyHeading"
 	_title(banner,co.title+"  /  "+TABS[section])
 	_button(banner,"组织档案 〉",_jump.bind("organization",KnowledgeRef.key("company",co.id)))
 	match section:
-		Section.OVERVIEW: _overview(co)
-		Section.ASSETS: _assets(co)
+		Section.OVERVIEW: _overview(co,activity)
+		Section.ASSETS: _assets(co,activity)
 		Section.VOYAGES: _voyages(co)
 		Section.PEOPLE: _people(co)
 		Section.MONEY: _finance(co)
 		Section.POLICY: _policy(co)
 		Section.INVESTMENTS:
-			var rows := state.equity.portfolio(co.id)
+			var rows := activity.investments
 			if rows.is_empty():
 				_note(main,"暂无已披露的对外投资")
 			else:
@@ -409,7 +420,7 @@ func _detail(co: CompanyState) -> void:
 			_button(main,"星查查",_jump.bind("eye",co.id))
 
 
-func _overview(co: CompanyState) -> void:
+func _overview(co: CompanyState, activity: Activity) -> void:
 	var summary := _card(main,"OverviewSummary")
 	var metrics := _row(summary)
 	for item: Array in [["可用资金",state.ledger.cash(co.id)],["累计利润",co.realized],["已派股息",co.paid]]:
@@ -432,7 +443,7 @@ func _overview(co: CompanyState) -> void:
 			link.tooltip_text = label
 	_note(summary,"经理 %s   ·   方针 %s   ·   %s" % [
 		state.equity.title(co.manager),service.POLICIES[co.policy],co.status],18)
-	var fleet := service.assets(state,selected)
+	var fleet := activity.fleet
 	var underway := 0
 	var repair := 0
 	for ship: ConvoyState in fleet:
@@ -440,23 +451,26 @@ func _overview(co: CompanyState) -> void:
 		elif _on_voyage(ship): underway += 1
 	_note(summary,"货船 %d 艘 · 在途 %d · 等候 %d · 待修／重建 %d" % [
 		fleet.size(),underway,fleet.size()-underway-repair,repair],18)
-	var rows := state.equity.portfolio(co.id)
+	if not activity.direct.is_empty() or not activity.indirect.is_empty():
+		var heading := _title(main,"区域治权    直接 %d  ·  间接 %d" % [activity.direct.size(),activity.indirect.size()])
+		heading.name = "CharterHeading"
+		for region: RegionalState in activity.direct + activity.indirect:
+			var card := _card(main,"Charter_"+String(region.well))
+			_title(card,_well_name(region.well))
+			_note(card,activity.charter_note(state,region),18)
+			var view := preload("res://scene/ui/component/tablet/app/governance/region_summary.tscn").instantiate() as RegionSummary
+			card.add_child(view)
+			view.bind(state,region.well)
+			view.requested.connect(_jump.bind("governance",String(region.well)))
+	var rows := activity.investments
 	if not rows.is_empty():
 		var investments := _card(main,"Investments")
 		var heading := _row(investments)
 		_title(heading,"对外投资")
 		_button(heading,"全部投资 〉",_tab.bind(Section.INVESTMENTS))
 		CompanyLine.portfolio(investments,state.equity,rows,_open_company,true)
-	for r: RegionalState in state.governance.regions.values():
-		if r.holder == co.id and r.kind == RegionalState.Authority.ENTERPRISE:
-			var region_card := _card(main,"Charter_"+String(r.well))
-			_title(region_card,"治权区域  /  "+_well_name(r.well))
-			var view := preload("res://scene/ui/component/tablet/app/governance/region_summary.tscn").instantiate() as RegionSummary
-			region_card.add_child(view)
-			view.bind(state,r.well)
-			view.requested.connect(func(): navigate.emit(&"governance",r.well,"",0))
 	var operations := _card(main,"OperatingLines")
-	_title(operations,"经营业务")
+	_title(operations,"货运筹备" if fleet.is_empty() else "货运业务")
 	for business: Dictionary in OPERATIONS:
 		var row := _row(operations)
 		row.name = String(business.id)
@@ -466,8 +480,49 @@ func _overview(co: CompanyState) -> void:
 	_alerts(main,selected)
 
 
-func _assets(co: CompanyState) -> void:
-	var fleet := service.assets(state,selected)
+func _distribution(activity: Activity) -> void:
+	var panel := _card(main,"FleetDistribution")
+	var total := activity.fleet.size()
+	_title(panel,"货船分布    %d 艘" % total)
+	var counts := activity.fleet_distribution()
+	var places := counts.keys()
+	places.sort_custom(func(a: StringName, b: StringName) -> bool: return counts[a] > counts[b])
+	for place: StringName in places:
+		var row := _row(panel)
+		var title: String
+		if place == &"@jump":
+			title = "跃迁中"
+		elif place == &"@rebuild":
+			title = "重建中"
+		elif place.is_empty():
+			title = "位置未知"
+		else:
+			title = _well_name(place)
+		_note(row,title,18)
+		var bar := ProgressBar.new()
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color("#76cfba")
+		bar.add_theme_stylebox_override("fill",fill)
+		bar.show_percentage = false
+		bar.max_value = total
+		bar.value = counts[place]
+		bar.size_flags_horizontal = SIZE_EXPAND_FILL
+		bar.size_flags_stretch_ratio = 2
+		bar.size_flags_vertical = SIZE_SHRINK_CENTER
+		bar.custom_minimum_size.y = 12
+		row.add_child(bar)
+		_note(row,"%d 艘   %.1f%%" % [counts[place],100.0*counts[place]/total],18).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func _assets(co: CompanyState, activity: Activity) -> void:
+	var fleet := activity.fleet
+	if asset.is_empty() and not fleet.is_empty():
+		_distribution(activity)
+	if asset.is_empty() and not activity.stations.is_empty():
+		var stations := _card(main,"OperatedStations")
+		_title(stations,"运营站点    %d 处" % activity.stations.size())
+		for station in activity.stations:
+			_note(stations,"%s   /   %s" % [_well_name(state.station_well(station.station_id)),station.display_name],18)
 	if not asset.is_empty():
 		_button(main,"查看企业全部资产",_choose.bind(selected,Section.ASSETS))
 	for ship: ConvoyState in fleet:

@@ -22,6 +22,9 @@ var _controlled := {}
 var _access: OrganizationAccess
 var _id: StringName
 var _kind := ""
+const Activity := preload("res://scripts/rpg/company_activity.gd")
+var _activity: Activity
+var _refresh_pending := false
 const CompanyLine := preload("res://scripts/ui/component/tablet/app/company_line.gd")
 
 func _ready() -> void:
@@ -32,9 +35,33 @@ func _ready() -> void:
 		var request := TabletOpenRequest.new(&"codex",&"link",subject)
 		request.page = &"entry"
 		navigate.emit(request))
+	state.well_changed.connect(_well_changed)
+	state.market_changed.connect(_company_changed)
 	%Pie.equity_mode = true
 	%Pie.sample_changed.connect(_sample)
 	refresh()
+
+func _well_changed(_well: StringName, flags: int) -> void:
+	if flags & (UniverseState.Change.INFO | UniverseState.Change.OBJECTS):
+		_company_changed()
+
+func _company_changed() -> void:
+	if _kind == "company" and is_visible_in_tree() and not _refresh_pending:
+		_refresh_pending = true
+		_refresh_activity.call_deferred()
+
+func _refresh_activity() -> void:
+	_refresh_pending = false
+	if _kind != "company" or not is_visible_in_tree():
+		return
+	var scroll: int = %Content.scroll_vertical
+	var focus := get_viewport().gui_get_focus_owner()
+	var path := get_path_to(focus) if focus and is_ancestor_of(focus) else NodePath()
+	refresh()
+	%Content.scroll_vertical = scroll
+	var restored := get_node_or_null(path) as Control if not path.is_empty() else null
+	if restored and restored.is_visible_in_tree() and restored.focus_mode != FOCUS_NONE:
+		restored.grab_focus()
 
 func open_subject(key: String) -> void:
 	subject = key
@@ -167,7 +194,12 @@ func _render() -> void:
 	_clear(%Rows)
 	# 只统计当前主体独立拥有的控制权，不能混入玩家个人或其他政府的表决权。
 	_controlled.clear()
-	if _kind in ["company","faction"]:
+	$CompanyTags.visible = _kind == "company"
+	if _kind == "company":
+		_activity = Activity.new(state,_id)
+		$CompanyTags.bind(_activity.tags)
+		_portfolio = _activity.investments
+	elif _kind == "faction":
 		_portfolio = state.equity.portfolio(_id)
 		for stake in _portfolio:
 			if stake.kind != 2:
@@ -394,19 +426,16 @@ func _overview() -> void:
 			if not holder.is_empty():
 				_link(holder,"控股股东  ·  %.2f%%" % (state.equity.shareholders(_id)[holder]/100.0))
 			_company()
-	var count := 0
-	for region: RegionalState in state.governance.regions.values():
-		if region.holder != _id:
-			continue
-		if count == 0:
-			_heading("区域治权")
-		count += 1
-		_region(region)
 	_units()
 
 func _company() -> void:
 	var co: CompanyState = state.equity.companies[_id]
-	var fleet := state.enterprise.assets(state,_id)
+	var fleet := _activity.fleet
+	if not _activity.direct.is_empty() or not _activity.indirect.is_empty():
+		_heading("区域治权    直接 %d  ·  间接 %d" % [_activity.direct.size(),_activity.indirect.size()])
+		for region: RegionalState in _activity.direct + _activity.indirect:
+			_card(state.get_well(region.well).display_name,_activity.charter_note(state,region),
+					navigate.emit.bind(GovernanceMoney.request(region.well,region.term)))
 	if not co.managed:
 		_heading("企业概况")
 		_card("经营成果","营业损益 %+d Cr    合并损益 %+.2f Cr" % [co.operating_result,co.consolidated_result])
@@ -420,7 +449,7 @@ func _company() -> void:
 			_manage("财务","余额 %d Cr    累计分红 %d Cr" % [state.ledger.cash(_id),co.paid],&"money")
 		else:
 			_card("经理 · "+manager,co.status)
-	if not fleet.is_empty() or co.stats.ships > 0:
+	if not fleet.is_empty():
 		_heading("星际运输")
 		var summary := "%d 艘货船" % fleet.size()
 		if co.managed and state.enterprise.authorized(state,_id,_access):
