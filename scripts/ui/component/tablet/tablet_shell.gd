@@ -365,11 +365,11 @@ func _animate_page() -> void:
 	page.pivot_offset = content.size * 0.5
 	_page_motion = create_tween().set_ignore_time_scale(true).set_parallel()
 	_page_motion.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_page_motion.tween_property(page, "modulate:a", 1.0, 0.15).from(0.35)
+	_page_motion.tween_property(page, "modulate:a", 1.0, 0.08).from(0.55)
 	if home.visible:
-		_page_motion.tween_property(page, "scale", Vector2.ONE, 0.20).from(Vector2.ONE * 0.974)
+		_page_motion.tween_property(page, "scale", Vector2.ONE, 0.12).from(Vector2.ONE * 0.986)
 	else:
-		_page_motion.tween_property(page, "position:x", 0.0, 0.19).from(32.0)
+		_page_motion.tween_property(page, "position:x", 0.0, 0.09).from(14.0)
 
 
 func _animate_overlay(panel: String) -> void:
@@ -378,12 +378,12 @@ func _animate_overlay(panel: String) -> void:
 	var target := overlay.get_node(panel) as Control
 	_overlay_motion = create_tween().set_ignore_time_scale(true).set_parallel()
 	_overlay_motion.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_overlay_motion.tween_property(target, "modulate:a", 1.0, 0.14).from(0.25)
+	_overlay_motion.tween_property(target, "modulate:a", 1.0, 0.08).from(0.4)
 	target.pivot_offset = target.size * 0.5
 	var initial := Vector2(0.94, 1.0) if panel == "Messages" else Vector2.ONE * 0.97
 	if panel == "Messages":
 		target.pivot_offset.x = target.size.x
-	_overlay_motion.tween_property(target, "scale", Vector2.ONE, 0.18).from(initial)
+	_overlay_motion.tween_property(target, "scale", Vector2.ONE, 0.10).from(initial)
 
 
 func _focus_app() -> void:

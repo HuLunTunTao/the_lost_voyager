@@ -2,10 +2,8 @@
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/organization/organization.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/influence_pie.gd" id="2"]
-[ext_resource type="Texture2D" path="res://resource/ui/tablet/art/06-orbit.png" id="3"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/government_cabinet.tscn" id="4"]
 
-[ext_resource type="Script" path="res://scripts/ui/component/tablet/artwork_motion.gd" id="motion"]
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/organization/command_badge.gd" id="badge"]
 
 [sub_resource type="StyleBoxFlat" id="panel"]
@@ -50,12 +48,65 @@ text_overrun_behavior = 3
 [node name="Directory" type="Button" parent="Header"]
 unique_name_in_owner = true
 size_flags_vertical = 4
-text = "组织管理"
+text = "〈 我的组织"
 
 [node name="Codex" type="Button" parent="Header"]
 unique_name_in_owner = true
 size_flags_vertical = 4
 text = "知识库 〉"
+
+[node name="Browse" type="HBoxContainer" parent="Header"]
+unique_name_in_owner = true
+visible = false
+size_flags_vertical = 4
+
+[node name="Investments" type="Button" parent="Header/Browse"]
+text = "个人投资 〉"
+
+[node name="Directory" type="Button" parent="Header/Browse"]
+text = "全部组织 〉"
+
+[node name="Government" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+theme_override_constants/separation = 6
+
+[node name="Banner" type="HBoxContainer" parent="Government"]
+alignment = 1
+theme_override_constants/separation = 36
+
+[node name="Crest" type="TextureRect" parent="Government/Banner"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(146, 146)
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="Identity" type="VBoxContainer" parent="Government/Banner"]
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="Nation" type="Label" parent="Government/Banner/Identity"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.99, 0.88, 0.64, 1)
+theme_override_font_sizes/font_size = 42
+
+[node name="Leader" type="Label" parent="Government/Banner/Identity"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 24
+
+[node name="Capital" type="Label" parent="Government/Banner/Identity"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.67, 0.82, 0.86, 1)
+theme_override_font_sizes/font_size = 22
+
+[node name="Gold" type="ColorRect" parent="Government"]
+custom_minimum_size = Vector2(0, 3)
+color = Color(0.84, 0.70, 0.44, 1)
+
+[node name="Rule" type="ColorRect" parent="Government"]
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.51, 0.43, 0.29, 1)
 
 [node name="Tabs" type="HFlowContainer" parent="."]
 unique_name_in_owner = true
@@ -79,19 +130,6 @@ horizontal_scroll_mode = 0
 [node name="Summary" type="VBoxContainer" parent="Columns/Side/Scroll"]
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
-
-[node name="Art" type="TextureRect" parent="Columns/Side/Scroll/Summary"]
-unique_name_in_owner = true
-texture = ExtResource("3")
-custom_minimum_size = Vector2(0, 136)
-expand_mode = 1
-stretch_mode = 6
-clip_contents = true
-mouse_filter = 2
-
-[node name="Motion" type="Node2D" parent="Columns/Side/Scroll/Summary/Art"]
-script = ExtResource("motion")
-artwork_path = "res://resource/ui/tablet/motion/06-orbit.tres"
 
 [node name="CommandBadge" type="Control" parent="Columns/Side/Scroll/Summary"]
 unique_name_in_owner = true

@@ -1,13 +1,13 @@
 [gd_resource type="Resource" script_class="TabletAppDefinition" format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/tablet_app_definition.gd" id="1"]
-[ext_resource type="Texture2D" path="res://resource/ui/tablet/icons/governance.svg" id="2"]
+[ext_resource type="Texture2D" path="res://resource/ui/tablet/aviation_icons/organization_power.svg" id="2"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/organization/organization.tscn" id="3"]
 
 [resource]
 script = ExtResource("1")
 id = &"organization"
-title = "组织管理"
+title = "组织与权力"
 icon = ExtResource("2")
 scene = ExtResource("3")
 service = false

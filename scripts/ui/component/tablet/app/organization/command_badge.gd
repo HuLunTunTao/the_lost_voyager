@@ -8,12 +8,14 @@ var _phase := 0.0
 var _motion: Tween
 
 func reveal(color: Color, rank: int) -> void:
+	if tint == color and stripes == rank and _motion:
+		return
 	tint = color
 	stripes = rank
 	if _motion:
 		_motion.kill()
 	_motion = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_motion.tween_method(_advance,0.0,1.0,0.65)
+	_motion.tween_method(_advance,0.0,1.0,0.18)
 
 func _advance(value: float) -> void:
 	_phase = value

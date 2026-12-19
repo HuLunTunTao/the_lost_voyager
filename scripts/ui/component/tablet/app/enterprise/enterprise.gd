@@ -1,10 +1,11 @@
 class_name EnterprisePanel
 extends "res://scripts/ui/component/tablet/app/paged_list.gd"
 
-enum Section { OVERVIEW, ASSETS, VOYAGES, PEOPLE, MONEY, POLICY }
+enum Section { OVERVIEW, ASSETS, VOYAGES, PEOPLE, MONEY, POLICY, INVESTMENTS }
+const CompanyLine := preload("res://scripts/ui/component/tablet/app/company_line.gd")
 const PAGE_LENGTH := 8
 const MANAGER_PAGE_LENGTH := 8
-const TABS := ["概况","货运资产","货运航次","人事","财务与股权","经营方针"]
+const TABS := ["概况","货运资产","货运航次","人事","财务与股权","经营方针","对外投资"]
 ## 每种已实现的业务用一个分组接入；不展示尚不存在的行业或按钮。
 const OPERATIONS := [
 	{"id":"freight","title":"货运","assets":Section.ASSETS,"voyages":Section.VOYAGES},
@@ -13,6 +14,8 @@ const OPERATIONS := [
 @onready var _form: EnterpriseRegistration = $Form
 @onready var _picker_host: VBoxContainer = $PickerHost
 var _managed_ids: Array[String] = []
+var investor: StringName
+var _investors: Array[StringName] = []
 var alert_page := 0
 var voyage_page := 0
 var voyage_filter := 0
@@ -34,8 +37,9 @@ func _ready() -> void:
 	company_name = _form.company
 	capital = _form.capital
 	_form.preview_requested.connect(_preview_registration)
-	for title in ["全部", "亲管", "委托"]:
+	for title in ["全部", "亲管", "其他经理", "个人持股", "我控制的"]:
 		$Header/Filter.add_item(title)
+	$Header/Investor.item_selected.connect(_select_investor)
 	$Header/Filter.select(filter)
 	$Header/Filter.item_selected.connect(_group)
 	$Header/Register.pressed.connect(_register)
@@ -118,6 +122,7 @@ func open_request(request: TabletOpenRequest) -> void:
 		&"assets": section = Section.ASSETS
 		&"voyages": section = Section.VOYAGES
 		&"policy": section = Section.POLICY
+		&"investments": section = Section.INVESTMENTS
 	voyage_page = 0
 	voyage_filter = 0
 	_voyage_query = ""
@@ -165,6 +170,7 @@ func _render() -> void:
 	$Header/List.visible = detail or mode == "register"
 	$Header/Filter.visible = not detail and mode != "register"
 	search.visible = $Header/Filter.visible
+	$Header/Investor.visible = false
 	$Poster.visible = _managed_ids.is_empty() and mode != "register"
 	_form.visible = mode == "register"
 	$Tabs.visible = detail
@@ -272,44 +278,121 @@ func _alerts(host: Control, company := "") -> void:
 			_button(line,"联系人 · "+person.title,_jump.bind("contacts",person.id))
 
 
+func _select_investor(index: int) -> void:
+	investor = _investors[index]
+	offset = 0
+	_refresh()
+
+
+func _investment_scope(access: OrganizationAccess) -> Dictionary:
+	var choices: Array[StringName] = [&""]
+	for id in access.principals:
+		if id != &"player" and not state.equity.investments(id).is_empty():
+			choices.append(id)
+	var picker_node := $Header/Investor as OptionButton
+	picker_node.visible = choices.size() > 1
+	if choices != _investors:
+		_investors = choices
+		picker_node.clear()
+		for id in choices:
+			picker_node.add_item("全部持股主体" if id.is_empty() else OrganizationAccess.title(state,id))
+	if not choices.has(investor):
+		investor = &""
+	picker_node.select(choices.find(investor))
+	var scope := {}
+	if not investor.is_empty():
+		for entry in state.equity.portfolio(investor):
+			scope[entry.id] = entry
+	return scope
+
+
 func _list() -> void:
-	if query.is_empty() and filter == 0:
+	var access := OrganizationAccess.new(state)
+	var scope := _investment_scope(access)
+	if query.is_empty() and filter == 0 and investor.is_empty():
 		_alerts(main)
 	var ids: Array[String] = []
-	var access := OrganizationAccess.new(state)
 	for id in state.equity.companies:
 		var co := service.company(state,id)
 		if not co or not (service.authorized(state,id,access) or state.equity.owners[id].has("player")):
 			continue
+		if not investor.is_empty() and not scope.has(id):
+			continue
 		if not query.is_empty() and not (co.title+str(id)).containsn(query):
 			continue
 		if (filter == 1 and co.manager != "player") or (filter == 2 and co.manager == "player"): continue
+		if filter == 3 and state.equity.owners[id].get("player",0) <= 0:
+			continue
+		if filter == 4 and not access.controls(id):
+			continue
 		ids.append(String(id))
 	if ids.is_empty():
-		_note(main,"暂无匹配的企业。注册企业后可组建舰队、任命经理，经营星际贸易。")
+		_note(main,"当前筛选下没有可经营或个人持股的企业。")
 		return
 	var pages := ceili(ids.size()/20.0)
 	offset = clampi(offset,0,pages-1)
-	_pages(_row(main),offset,pages,ids.size(),_page)
+	var header := VBoxContainer.new()
+	main.add_child(header)
+	if pages > 1:
+		_pages(_row(header),offset,pages,ids.size(),_page)
+	var labels := _row(header)
+	var stake_title := "个人持股" if investor.is_empty() else "主体持股"
+	CompanyLine.add(labels,"企业 / 经理","","我的身份",stake_title,"个人股息 Cr",Callable())
+	_status_cell(labels,"经营状态")
 	for id in ids.slice(offset*20,(offset+1)*20):
 		var co := service.company(state,id)
 		var row := _row(main)
 		row.name = "Company_"+id.validate_node_name()
-		_note(row,"%s · %.2f%% · 出资 %d · 已收股息 %d Cr · 经理 %s" % [
-			co.title,state.equity.owners[id].get("player",0)/100.0,co.contributed.get("player",0),
-			co.payouts.get("player",0),state.equity.title(co.manager)])
-		_button(row,"详情",_jump.bind("organization",KnowledgeRef.key("company",id)))
-		if service.authorized(state,id,access):
-			_button(row,"管理",_jump.bind("enterprise",id))
+		var manage := service.authorized(state,id,access)
+		var units := float(state.equity.owners[id].get("player",0))
+		var role := "经理" if co.manager == "player" else "投资者"
+		if access.controls(id):
+			role = "直接控股" if units > EquityGraph.TOTAL/2.0 else "表决控制"
+		elif units == EquityGraph.TOTAL/2.0:
+			role = "共同表决"
+		var note := "经理 %s   ·   出资 %s" % [state.equity.title(co.manager),TabletReceipt.credits(co.contributed.get("player",0))]
+		if not investor.is_empty():
+			units = scope[id].direct
+			note = "%s  ·  %s  ·  经理 %s" % [state.equity.title(investor),
+					CompanyLine.RELATIONS[scope[id].kind],state.equity.title(co.manager)]
+		elif access.sources.has(id) and units <= EquityGraph.TOTAL/2.0:
+			var sources := PackedStringArray()
+			for holder in access.sources[id]:
+				sources.append(state.equity.title(holder))
+			note = "表决来源  " + " + ".join(sources) + "   ·   " + note
+		CompanyLine.add(row,co.title,note,role,"%.2f%%" % (units/100.0),
+				TabletReceipt.credits(co.payouts.get("player",0)).trim_suffix(" Cr"),_open_company.bind(id))
+		if manage:
+			_status_cell(row,co.status)
 		else:
-			_button(row,"同比补资",_show_top_up.bind(co))
+			_button(row,"同比补资",_show_top_up.bind(co)).custom_minimum_size.x = 154
+
+
+func _status_cell(parent: Control, value: String) -> void:
+	var cell := Label.new()
+	cell.text = value
+	cell.tooltip_text = value
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.custom_minimum_size.x = 154
+	cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cell.add_theme_font_size_override("font_size",20)
+	cell.add_theme_color_override("font_color",Color("#a2c8c5"))
+	parent.add_child(cell)
+
+
+func _open_company(id: StringName) -> void:
+	if service.authorized(state,id):
+		_jump("enterprise",id)
+	else:
+		_jump("organization",KnowledgeRef.key("company",id))
 
 
 func _detail(co: CompanyState) -> void:
 	var banner := _row(main)
-	_button(banner,"组织管理",_jump.bind("organization",KnowledgeRef.key("company",co.id)))
 	banner.name = "CompanyHeading"
 	_title(banner,co.title+"  /  "+TABS[section])
+	_button(banner,"组织档案 〉",_jump.bind("organization",KnowledgeRef.key("company",co.id)))
 	match section:
 		Section.OVERVIEW: _overview(co)
 		Section.ASSETS: _assets(co)
@@ -317,13 +400,36 @@ func _detail(co: CompanyState) -> void:
 		Section.PEOPLE: _people(co)
 		Section.MONEY: _finance(co)
 		Section.POLICY: _policy(co)
+		Section.INVESTMENTS:
+			var rows := state.equity.portfolio(co.id)
+			if rows.is_empty():
+				_note(main,"暂无已披露的对外投资")
+			else:
+				CompanyLine.portfolio(main,state.equity,rows,_open_company)
+			_button(main,"星查查",_jump.bind("eye",co.id))
 
 
 func _overview(co: CompanyState) -> void:
 	var summary := _card(main,"OverviewSummary")
-	_title(summary,"企业摘要")
-	_note(summary,"ICB 余额 %d Cr   ·   累计利润 %+d Cr   ·   已派股息 %d Cr" % [
-		state.ledger.cash(co.id),co.realized,co.paid])
+	var metrics := _row(summary)
+	for item: Array in [["可用资金",state.ledger.cash(co.id)],["累计利润",co.realized],["已派股息",co.paid]]:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = SIZE_EXPAND_FILL
+		metrics.add_child(column)
+		_note(column,item[0],16).add_theme_color_override("font_color",Color("#afd2cb"))
+		_note(column,TabletReceipt.credits(item[1]),36)
+	var holder := state.equity.majority_holder(co.id)
+	if not holder.is_empty():
+		var units := float(state.equity.shareholders(co.id)[holder])
+		var label := "控股股东  ·  %s   %.2f%%" % [state.equity.title(holder),units/100.0]
+		var key := OrganizationAccess.key(state,holder)
+		if key.is_empty():
+			_note(summary,label)
+		else:
+			var link := _button(summary,label+" 〉",_jump.bind("organization",key))
+			link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			link.clip_text = true
+			link.tooltip_text = label
 	_note(summary,"经理 %s   ·   方针 %s   ·   %s" % [
 		state.equity.title(co.manager),service.POLICIES[co.policy],co.status],18)
 	var fleet := service.assets(state,selected)
@@ -334,6 +440,13 @@ func _overview(co: CompanyState) -> void:
 		elif _on_voyage(ship): underway += 1
 	_note(summary,"货船 %d 艘 · 在途 %d · 等候 %d · 待修／重建 %d" % [
 		fleet.size(),underway,fleet.size()-underway-repair,repair],18)
+	var rows := state.equity.portfolio(co.id)
+	if not rows.is_empty():
+		var investments := _card(main,"Investments")
+		var heading := _row(investments)
+		_title(heading,"对外投资")
+		_button(heading,"全部投资 〉",_tab.bind(Section.INVESTMENTS))
+		CompanyLine.portfolio(investments,state.equity,rows,_open_company,true)
 	for r: RegionalState in state.governance.regions.values():
 		if r.holder == co.id and r.kind == RegionalState.Authority.ENTERPRISE:
 			var region_card := _card(main,"Charter_"+String(r.well))

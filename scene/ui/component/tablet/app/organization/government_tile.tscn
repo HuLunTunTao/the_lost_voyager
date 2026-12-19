@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/organization/command_badge.gd" id="badge"]
+
+[sub_resource type="StyleBoxFlat" id="normal"]
+bg_color = Color(0.064, 0.129, 0.18, 1)
+
+[sub_resource type="StyleBoxFlat" id="hover"]
+bg_color = Color(0.105, 0.217, 0.28, 1)
+border_width_bottom = 2
+border_color = Color(0.93, 0.79, 0.49, 1)
+
+[node name="GovernmentTile" type="Button"]
+custom_minimum_size = Vector2(0, 102)
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("normal")
+theme_override_styles/hover = SubResource("hover")
+theme_override_styles/pressed = SubResource("hover")
+
+[node name="Line" type="HBoxContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_right = -18.0
+mouse_filter = 2
+theme_override_constants/separation = 20
+
+[node name="Icon" type="TextureRect" parent="Line"]
+custom_minimum_size = Vector2(74, 74)
+size_flags_vertical = 4
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="Copy" type="VBoxContainer" parent="Line"]
+size_flags_horizontal = 3
+alignment = 1
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Line/Copy"]
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(0.96, 0.96, 0.91, 1)
+text_overrun_behavior = 3
+
+[node name="Note" type="Label" parent="Line/Copy"]
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.62, 0.79, 0.83, 1)
+text_overrun_behavior = 3
+
+[node name="Badge" type="Control" parent="Line/Icon"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("badge")
+
+[node name="Mark" type="Label" parent="Line/Icon"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 36
+horizontal_alignment = 1
+vertical_alignment = 1

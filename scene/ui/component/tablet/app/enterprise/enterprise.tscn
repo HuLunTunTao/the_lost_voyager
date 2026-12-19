@@ -22,6 +22,12 @@ theme_override_font_sizes/font_size = 36
 size_flags_horizontal = 3
 placeholder_text = "搜索名称或 ID"
 
+[node name="Investor" type="OptionButton" parent="Header"]
+custom_minimum_size = Vector2(280, 0)
+fit_to_longest_item = false
+clip_text = true
+tooltip_text = "在可经营或个人持股的企业中，按政府或母公司的投资范围筛选"
+
 [node name="Filter" type="OptionButton" parent="Header"]
 
 
@@ -78,6 +84,10 @@ size_flags_horizontal = 3
 
 [node name="Tab5" type="Button" parent="Tabs"]
 text = "经营方针"
+size_flags_horizontal = 3
+
+[node name="Tab6" type="Button" parent="Tabs"]
+text = "对外投资"
 size_flags_horizontal = 3
 
 [node name="PickerHost" type="VBoxContainer" parent="."]

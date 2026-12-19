@@ -3,7 +3,6 @@ extends VBoxContainer
 signal navigate(request: TabletOpenRequest)
 
 const ICONS := {
-	"mine": preload("res://resource/ui/tablet/icons/profile.svg"),
 	"company": preload("res://resource/ui/tablet/icons/enterprise.svg"),
 	"military": preload("res://resource/ui/tablet/icons/starmap.svg"),
 }
@@ -11,15 +10,23 @@ const TYPES := {"company":"企业", "military":"军事组织", "faction":"政府
 const GOLD := Color("#f0d490")
 const MINT := Color("#89dbcc")
 const PALE := Color("#b4ced6")
+const TILE := preload("res://scene/ui/component/tablet/app/organization/government_tile.tscn")
+var visuals: WellVisualService
+var _expanded := false
+var _world_icons := {}
 var state: UniverseState
 var subject := "mine"
 var section := ""
+var _portfolio: Array[Dictionary] = []
+var _controlled := {}
 var _access: OrganizationAccess
 var _id: StringName
 var _kind := ""
-var _animation: Tween
+const CompanyLine := preload("res://scripts/ui/component/tablet/app/company_line.gd")
 
 func _ready() -> void:
+	%Browse.get_node("Investments").pressed.connect(_select.bind("个人投资"))
+	%Browse.get_node("Directory").pressed.connect(_select.bind("全部组织"))
 	%Directory.pressed.connect(_go.bind("mine"))
 	%Codex.pressed.connect(func() -> void:
 		var request := TabletOpenRequest.new(&"codex",&"link",subject)
@@ -40,6 +47,8 @@ func _go(key: String) -> void:
 	navigate.emit(TabletOpenRequest.new(&"organization",&"link",key))
 
 func _select(tab: String) -> void:
+	if tab != section:
+		_expanded = false
 	section = tab
 	%Content.scroll_vertical = 0
 	_render()
@@ -54,26 +63,50 @@ func refresh() -> void:
 	_id = &"" if subject == "mine" else StringName(KnowledgeRef.parse(subject)[1])
 	%Codex.visible = subject != "mine" and state.knowledge().can_open(subject)
 	%Directory.visible = subject != "mine"
-	%Title.text = "组织管理" if subject == "mine" else OrganizationAccess.title(state,_id)
+	%Browse.visible = subject == "mine"
+	if subject == "mine":
+		var app := load("res://resource/ui/tablet/apps/organization.tres") as TabletAppDefinition
+		%Title.text = app.title
+		%Badge.texture = app.icon
+	else:
+		%Title.text = OrganizationAccess.title(state,_id)
+		%Badge.texture = ICONS.get(_kind)
 	%Title.tooltip_text = %Title.text
-	%Badge.texture = ICONS.get(_kind)
 	%Pie.visible = _kind == "company"
-	%Art.visible = _kind in ["mine","faction"]
+	var government := _kind == "faction"
+	%Government.visible = government
+	%Side.visible = _kind in ["company","military"]
+	%Badge.visible = not government
+	%Title.visible = not government
+	%Subtitle.visible = not government
+	$Header.move_child(%Directory,0 if government else 2)
 	%CommandBadge.visible = _kind == "military"
 	_clear(%Metrics)
 	var tabs := ["概况"]
 	match _kind:
 		"mine":
-			tabs = ["我的组织","个人投资","全部组织"]
-			%Subtitle.text = "自由舰长  /  职务与权益"
-			%Caption.text = "我的组织\n列出你领导、控股或受托管理的组织。\n\n个人投资\n只统计你直接持有的股份。"
+			tabs = ["我的组织","指挥关系","职务一览"]
+			var governments := 0
+			var companies := 0
+			var commands := 0
+			for id in _access.principals:
+				if state.governance.governments.has(id):
+					governments += 1
+				elif state.equity.companies.has(id) and state.equity.visible(id):
+					companies += 1
+			for unit: MilitaryOrganization in state.military.values():
+				if _access.commands(unit):
+					commands += 1
+			%Subtitle.text = "%s     政府首脑 %d     控股企业 %d     指挥军事组织 %d" % [
+					state.equity.title(&"player"),governments,companies,commands]
 		"faction":
 			var gov: GovernmentState = state.governance.governments[_id]
-			%Badge.texture = gov.profile.badge
-			%Subtitle.text = "政府  /  " + _role(_id)
-			%Caption.text = gov.profile.summary
-			_budget(gov)
-			tabs.append("内阁")
+			%Crest.texture = gov.profile.badge
+			%Nation.text = gov.profile.display_name
+			%Nation.tooltip_text = gov.profile.summary
+			%Leader.text = "政府首脑    " + OrganizationAccess.title(state,gov.leader)
+			%Capital.text = "首府        " + (state.get_well(gov.capital).display_name if not gov.capital.is_empty() else "未设首府")
+			tabs = ["行政概况","政府内阁","军事力量","政府投资"]
 		"company":
 			%Subtitle.text = "企业  /  " + _role(_id)
 			_equity()
@@ -86,15 +119,19 @@ func refresh() -> void:
 			%CommandBadge.reveal(gov.profile.color if gov else GOLD if independent else MINT,3 if gov else 1 if independent else 2)
 			%Caption.text = "独立建制" if independent else "政府直属" if gov else "企业直属"
 			_label(%Metrics,unit.title,GOLD,24)
-	if _kind in ["company","faction"]:
+	if _kind == "company":
+		tabs.append("对外投资")
 		tabs.append("组织关系")
 	%Tabs.visible = tabs.size() > 1
 	_clear(%Tabs)
-	if section not in tabs:
+	if section not in tabs and not (_kind == "mine" and section in ["个人投资","全部组织"]):
+		_expanded = false
 		section = tabs[0]
 	for tab: String in tabs:
 		var button := Button.new()
 		button.text = tab
+		if government or _kind == "mine":
+			button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.pressed.connect(_select.bind(tab))
 		%Tabs.add_child(button)
 	_select(section)
@@ -126,14 +163,34 @@ func _clear(host: Node) -> void:
 		child.queue_free()
 
 func _render() -> void:
+	_release_icons()
 	_clear(%Rows)
-	%Columns.visible = section != "内阁"
-	%Cabinet.visible = section == "内阁"
+	# 只统计当前主体独立拥有的控制权，不能混入玩家个人或其他政府的表决权。
+	_controlled.clear()
+	if _kind in ["company","faction"]:
+		_portfolio = state.equity.portfolio(_id)
+		for stake in _portfolio:
+			if stake.kind != 2:
+				_controlled[stake.id] = stake
+	%Columns.visible = section != "政府内阁"
+	%Cabinet.visible = section == "政府内阁"
 	match section:
-		"内阁":
+		"行政概况":
+			_government_overview()
+		"军事力量":
+			_military_group(false)
+		"政府内阁":
 			%Cabinet.bind(state,_id)
-		"我的组织","全部组织","个人投资":
+		"指挥关系":
+			_commands()
+		"职务一览":
+			_positions()
+		"我的组织":
+			_my_organizations()
+		"全部组织","个人投资":
 			_directory()
+		"政府投资","对外投资":
+			_investments(false)
 		"组织关系":
 			_relations()
 		"股东":
@@ -142,15 +199,6 @@ func _render() -> void:
 			_card("星查查","查看股权穿透与交叉持股",_eye)
 		_:
 			_overview()
-	if _animation:
-		_animation.kill()
-	var target: Control = %Cabinet if %Cabinet.visible else %Columns
-	target.modulate.a = 0.25
-	_animation = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_animation.tween_property(target,"modulate:a",1.0,0.22)
-	for row: Control in %Rows.get_children():
-		row.modulate.a = 0.0
-		_animation.parallel().tween_property(row,"modulate:a",1.0,0.20).set_delay(mini(row.get_index(),6)*0.035)
 
 func _label(host: Control, message: String, color: Color = PALE, pixels: int = 18) -> Label:
 	var label := Label.new()
@@ -170,9 +218,17 @@ func _card(title: String, note: String, action: Callable = Callable()) -> void:
 	panel.name = "Row%d" % %Rows.get_child_count()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#152d37")
+	if _kind == "faction":
+		style.bg_color = Color("#17283e")
+		style.border_width_bottom = 1
+	elif _kind == "military":
+		style.bg_color = Color("#292f32")
+		style.corner_radius_top_right = 12
+	elif _kind == "company":
+		style.bg_color = Color("#112b31")
 	style.set_content_margin_all(12)
 	style.border_width_left = 3
-	style.border_color = MINT if action.is_valid() else Color("#49626e")
+	style.border_color = GOLD if _kind == "faction" else MINT if action.is_valid() else Color("#49626e")
 	panel.add_theme_stylebox_override("panel",style)
 	%Rows.add_child(panel)
 	var line := HBoxContainer.new()
@@ -198,31 +254,104 @@ func _link(id: StringName, note: String) -> void:
 	var key := OrganizationAccess.key(state,id)
 	_card(OrganizationAccess.title(state,id),note,_go.bind(key) if not key.is_empty() else Callable())
 
+func _commands() -> void:
+	for unit: MilitaryOrganization in state.military.values():
+		if not _access.commands(unit):
+			continue
+		var origin := "独立建制" if unit.superior.is_empty() else OrganizationAccess.title(state,unit.superior)
+		var source := "直接任职" if unit.commander == &"player" else "通过上级指挥"
+		_link(unit.id,"%s  /  %s  ·  %s %s" % [origin,source,unit.office,OrganizationAccess.title(state,unit.commander)])
+	if %Rows.get_child_count() == 0:
+		_heading("暂无可指挥的军事组织")
+
+func _positions() -> void:
+	# 控股和通过上级指挥并不意味着本人在下属组织任职。
+	for id in state.governance.governments:
+		var gov: GovernmentState = state.governance.governments[id]
+		if gov.leader == &"player":
+			_link(id,"政府首脑")
+		for role in GovernanceService.OFFICE_ORDER:
+			if gov.offices.get(role,{}).get("holder","") == "player":
+				_link(id,GovernanceService.OFFICE_INFO[role].title)
+	for unit: MilitaryOrganization in state.military.values():
+		if unit.commander == &"player":
+			_link(unit.id,unit.office)
+	for co: CompanyState in state.equity.companies.values():
+		if co.manager == "player" and state.equity.visible(co.id):
+			_link(co.id,"经理")
+	for region: RegionalState in state.governance.regions.values():
+		if region.administrator == &"player":
+			_card(state.get_well(region.well).display_name,"区域负责人",navigate.emit.bind(GovernanceMoney.request(region.well)))
+	if %Rows.get_child_count() == 0:
+		_heading("尚未担任组织职务")
+
+func _my_organizations() -> void:
+	var military_grid: GridContainer
+	var has_government := false
+	for id in state.governance.governments:
+		if not _access.controls(id):
+			continue
+		if not has_government:
+			_heading("政府")
+			has_government = true
+		var gov: GovernmentState = state.governance.governments[id]
+		var regions := 0
+		var forces := 0
+		for region: RegionalState in state.governance.regions.values():
+			if region.holder == id:
+				regions += 1
+		for unit: MilitaryOrganization in state.military.values():
+			if unit.superior == id:
+				forces += 1
+		var note := "政府首脑    ·    %d 个辖区    ·    %d 支直属部队" % [regions,forces]
+		_tile(%Rows,gov.profile.badge,gov.profile.display_name,note,_go.bind(OrganizationAccess.key(state,id)))
+	for unit: MilitaryOrganization in state.military.values():
+		if not _access.commands(unit):
+			continue
+		if not military_grid:
+			_heading("军事组织")
+			military_grid = GridContainer.new()
+			military_grid.columns = 2
+			military_grid.add_theme_constant_override("h_separation",16)
+			%Rows.add_child(military_grid)
+		var note := "直接任职  ·  "+unit.office if unit.commander == &"player" else "通过"+OrganizationAccess.title(state,unit.superior)+"指挥"
+		var gov: GovernmentState = state.governance.governments.get(unit.superior)
+		_unit_tile(military_grid,unit,note,gov.profile.color if gov else GOLD)
+	var has_company := false
+	for co: CompanyState in state.equity.companies.values():
+		if not state.equity.visible(co.id):
+			continue
+		var units := float(state.equity.owners.get(co.id,{}).get("player",0))
+		if not _access.controls(co.id) and co.manager != "player" and units != EquityGraph.TOTAL / 2.0:
+			continue
+		if not has_company:
+			_heading("控股、共同表决与受托经营的企业")
+			has_company = true
+		CompanyLine.add(%Rows,co.title,"",_role(co.id),"〉","",_investment_open.bind(co.id))
+	for region: RegionalState in state.governance.regions.values():
+		if region.administrator == &"player" and state.governance.can_manage(state,region):
+			_region(region)
+	if %Rows.get_child_count() == 0:
+		_heading("尚未担任组织职务")
+		_label(%Rows,"在「全部组织」中查阅政府、企业和军事组织的公开档案。")
+
 func _directory() -> void:
-	for group: Dictionary in [state.governance.governments,state.equity.companies,state.military]:
+	_heading(section)
+	for group: Dictionary in [state.governance.governments,state.military,state.equity.companies]:
 		var started := false
 		for id in group:
 			var key := OrganizationAccess.key(state,id)
 			if key.is_empty():
 				continue
-			var co: CompanyState = state.equity.companies.get(id)
-			var unit: MilitaryOrganization = state.military.get(id)
 			var units := float(state.equity.owners.get(id,{}).get("player",0))
-			if section == "我的组织" and not (_access.controls(id) or (co and (co.manager == "player" or units == EquityGraph.TOTAL / 2.0)) or (unit and _access.commands(unit))):
-				continue
 			if section == "个人投资" and units <= 0:
 				continue
 			if not started:
 				_heading(TYPES[key.get_slice("/",0)])
 				started = true
 			_link(id,"个人持股 %.2f%%" % (units/100.0) if section == "个人投资" else _role(id))
-	if section == "我的组织":
-		for region: RegionalState in state.governance.regions.values():
-			if region.administrator == &"player" and state.governance.can_manage(state,region):
-				_region(region)
-	if %Rows.get_child_count() == 0:
-		_heading("暂无个人持股" if section == "个人投资" else "尚未担任组织职务")
-		_label(%Rows,"在「全部组织」中查阅政府、企业和军事组织的公开档案。")
+	if %Rows.get_child_count() == 1:
+		_label(%Rows,"暂无个人持股" if section == "个人投资" else "暂无公开组织")
 
 func _region(region: RegionalState) -> void:
 	var status := "正式辖区" if region.kind == RegionalState.Authority.GOVERNMENT else "企业治权"
@@ -242,8 +371,12 @@ func _overview() -> void:
 			if unit.superior.is_empty():
 				_card("独立军事组织","无上级组织")
 			else:
+				if state.equity.companies.has(unit.superior):
+					for government in state.governance.governments:
+						for stake in state.equity.portfolio(government):
+							if stake.id == unit.superior and stake.kind != 2:
+								_link(government,"通过控股企业指挥  ·  "+_control_note(stake))
 				_link(unit.superior,"直属上级")
-				_sources(unit.superior)
 			if not unit.superior.is_empty():
 				var stem := ColorRect.new()
 				stem.custom_minimum_size = Vector2(3,22)
@@ -256,18 +389,17 @@ func _overview() -> void:
 			if _access.commands(unit):
 				_label(%Rows,"你担任指挥职务" if unit.commander == &"player" else "你通过上级组织行使控制权",MINT)
 			return
-		"faction":
-			var gov: GovernmentState = state.governance.governments[_id]
-			_heading("政府首脑")
-			_card(OrganizationAccess.title(state,gov.leader),"首府 · "+state.get_well(gov.capital).display_name if not gov.capital.is_empty() else "未设首府")
 		"company":
+			var holder := state.equity.majority_holder(_id)
+			if not holder.is_empty():
+				_link(holder,"控股股东  ·  %.2f%%" % (state.equity.shareholders(_id)[holder]/100.0))
 			_company()
 	var count := 0
 	for region: RegionalState in state.governance.regions.values():
 		if region.holder != _id:
 			continue
 		if count == 0:
-			_heading("辖区" if _kind == "faction" else "区域治权")
+			_heading("区域治权")
 		count += 1
 		_region(region)
 	_units()
@@ -278,7 +410,7 @@ func _company() -> void:
 	if not co.managed:
 		_heading("企业概况")
 		_card("经营成果","营业损益 %+d Cr    合并损益 %+.2f Cr" % [co.operating_result,co.consolidated_result])
-		_investments()
+	_investments(true)
 	_sources(_id)
 	if co.managed:
 		_heading("企业管理")
@@ -332,19 +464,29 @@ func _units() -> void:
 func _relations() -> void:
 	_sources(_id)
 	_units()
-	_investments()
 	if %Rows.get_child_count() == 0:
 		_label(%Rows,"暂无公开组织关系")
 
-func _investments() -> void:
-	var started := false
-	for child in state.equity.companies:
-		var units := float(state.equity.shareholders(child).get(_id,0))
-		if units > 0 and state.equity.visible(child):
-			if not started:
-				_heading("对外投资")
-				started = true
-			_link(child,"持股 %.2f%%" % (units/100.0))
+func _investment_open(id: StringName) -> void:
+	_go(KnowledgeRef.key("company",id))
+
+func _investments(preview: bool) -> void:
+	var rows := _portfolio
+	if rows.is_empty():
+		if not preview:
+			_label(%Rows,"暂无已披露的对外投资")
+		return
+	var title := "政府投资" if _kind == "faction" else "对外投资"
+	if preview:
+		_heading(title)
+	CompanyLine.portfolio(%Rows,state.equity,rows,_investment_open,preview)
+	if preview:
+		var more := Button.new()
+		more.text = "查看全部投资 〉"
+		more.pressed.connect(_select.bind(title))
+		%Rows.add_child(more)
+	elif _kind == "company":
+		_card("星查查","分析持股路径与交叉持股",_eye)
 
 func _equity() -> void:
 	var entries: Array[Dictionary] = []
@@ -372,22 +514,170 @@ func _sample(entry: Dictionary) -> void:
 		if entry.holder:
 			%Caption.text += "\n你可以代表该股东表决"
 
-func _budget(gov: GovernmentState) -> void:
-	var total := state.governance.government_balance(state,_id)
-	_label(%Metrics,"辖区金库合计    %d Cr" % total,GOLD,21)
+func _exit_tree() -> void:
+	_release_icons()
+
+func _release_icons() -> void:
+	if not _world_icons.is_empty() and is_instance_valid(visuals):
+		visuals.ready_texture.disconnect(_world_ready)
+		visuals.detach_consumer(self)
+	_world_icons.clear()
+
+func _world_ready(generation: int, id: StringName, kind: StringName, _version: int) -> void:
+	if generation == visuals.generation and kind == &"icon" and _world_icons.has(id):
+		_world_icons[id].texture = visuals.get_icon(id)
+
+func _group_grid(title: String, count: int, columns: int, action: Callable, caption: String) -> GridContainer:
+	var header := HBoxContainer.new()
+	%Rows.add_child(header)
+	_label(header,title,GOLD,25)
+	if action.is_valid():
+		var link := Button.new()
+		link.flat = true
+		link.text = caption
+		link.pressed.connect(action)
+		header.add_child(link)
+	var rule := ColorRect.new()
+	rule.color = Color("#43586a")
+	rule.custom_minimum_size.y = 2
+	%Rows.add_child(rule)
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.add_theme_constant_override("h_separation",16)
+	grid.add_theme_constant_override("v_separation",12)
+	%Rows.add_child(grid)
+	if count == 0:
+		_label(grid,"暂无"+title)
+	return grid
+
+func _tile(grid: Container, texture: Texture2D, title: String, note: String, action: Callable) -> TextureRect:
+	var button := TILE.instantiate() as Button
+	grid.add_child(button)
+	button.get_node("Line/Copy/Title").text = title
+	button.get_node("Line/Copy/Note").text = note
+	button.tooltip_text = title + "  ·  " + note
+	button.pressed.connect(action)
+	var icon := button.get_node("Line/Icon") as TextureRect
+	icon.texture = texture
+	return icon
+
+func _toggle_regions() -> void:
+	_expanded = not _expanded
+	_render()
+	%Content.scroll_vertical = 0
+	%Rows.get_child(0).get_child(1).grab_focus()
+
+func _control_note(stake: Dictionary) -> String:
+	if stake.kind == 1:
+		return "间接控制  ·  直接持股 %.2f%%" % (stake.direct/100.0)
+	return "政府全资  100%" if stake.direct == EquityGraph.TOTAL else "政府控股  %.2f%%" % (stake.direct/100.0)
+
+func _region_tile(grid: GridContainer, region: RegionalState, note: String) -> void:
+	var icon := _tile(grid,ICONS.military,state.get_well(region.well).display_name,note,
+			navigate.emit.bind(GovernanceMoney.request(region.well)))
+	if is_instance_valid(visuals):
+		if _world_icons.is_empty():
+			visuals.attach_consumer(self)
+			visuals.ready_texture.connect(_world_ready)
+		_world_icons[region.well] = icon
+		icon.texture = visuals.get_icon(region.well)
+		visuals.request_icon(region.well)
+
+func _government_overview() -> void:
+	var gov: GovernmentState = state.governance.governments[_id]
+	var regions: Array[RegionalState] = []
+	var charters: Array[RegionalState] = []
 	for region: RegionalState in state.governance.regions.values():
-		if region.holder != _id or region.kind != RegionalState.Authority.GOVERNMENT:
-			continue
-		var cash := state.ledger.cash(region.treasury)
-		_label(%Metrics,"%s    %d Cr" % [state.get_well(region.well).display_name,cash])
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size.y = 8
-		bar.show_percentage = false
-		bar.max_value = maxi(total,1)
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = gov.profile.color
-		bar.add_theme_stylebox_override("fill",fill)
-		%Metrics.add_child(bar)
-		bar.create_tween().tween_property(bar,"value",float(cash),0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if region.kind == RegionalState.Authority.ENTERPRISE:
+			if _controlled.has(region.holder) and (region.deadline < 0 or region.deadline > state.economy.cycle):
+				charters.append(region)
+		elif region.holder == _id:
+			if region.well == gov.capital:
+				regions.push_front(region)
+			else:
+				regions.append(region)
+	var caption := "正式辖区 %d    控股企业治权 %d  〉" % [regions.size(),charters.size()]
+	var grid := _group_grid("区域治权",regions.size()+charters.size(),3,_toggle_regions,"收起治权" if _expanded else caption)
+	var shown := regions.size() if _expanded else mini(regions.size(),3 if charters.is_empty() else 2)
+	for region in regions.slice(0,shown):
+		var note := "首府" if region.well == gov.capital else "正式辖区"
+		if not region.recognized:
+			note += "  ·  未获承认"
+		if _expanded:
+			note += "  ·  金库 " + TabletReceipt.credits(state.ledger.cash(region.treasury))
+		_region_tile(grid,region,note)
+	if _expanded:
+		_label(%Rows,"正式辖区金库合计    " + TabletReceipt.credits(state.governance.government_balance(state,_id)),GOLD,22)
+		if not charters.is_empty():
+			grid = _group_grid("控股企业治权",charters.size(),2,Callable(),"")
+	for region in charters if _expanded else charters.slice(0,3-shown):
+		var note := "企业治权  ·  " + state.equity.title(region.holder)
+		if not region.recognized:
+			note += "  ·  未获承认"
+		if region.deadline >= 0:
+			note += "  ·  剩余 %d 周期" % (region.deadline-state.economy.cycle)
+		_region_tile(grid,region,note)
+	_military_group(true)
+	var controlled := _controlled.values()
+	var invest := _select.bind("政府投资")
+	grid = _group_grid("政府控股企业",controlled.size(),2,invest,"%d 家  〉" % controlled.size())
+	for row in controlled.slice(0,2):
+		var note := _control_note(row)
+		var title := state.equity.title(row.id)
+		var icon := _tile(grid,null,title,note,_investment_open.bind(row.id))
+		# 企业数据尚无独立徽标，以字号首字和稳定的企业色作为识别标记。
+		var mark := icon.get_node("Mark") as Label
+		mark.text = title.left(1)
+		var color := Color.from_hsv(float(String(row.id).hash() % 360)/360.0,0.38,0.96)
+		var frame := StyleBoxFlat.new()
+		frame.bg_color = color.darkened(0.78)
+		frame.border_color = color
+		frame.set_border_width_all(2)
+		frame.set_corner_radius_all(14)
+		mark.add_theme_stylebox_override("normal",frame)
+		mark.add_theme_color_override("font_color",color)
+		mark.show()
+	var footer := HBoxContainer.new()
+	%Rows.add_child(footer)
+	var minority := _portfolio.size()-controlled.size()
+	var text := "另有 %d 家参股企业" % minority if minority > 0 else ""
 	if _access.controls(_id):
-		_label(%Metrics,"政府持股账户    %d Cr" % state.ledger.cash(_id),MINT)
+		text += ("     " if minority > 0 else "") + "政府持股账户  " + TabletReceipt.credits(state.ledger.cash(_id))
+	_label(footer,text,PALE,20)
+	var more := Button.new()
+	more.flat = true
+	more.text = "查看政府投资 〉"
+	more.pressed.connect(invest)
+	footer.add_child(more)
+
+func _military_group(preview: bool) -> void:
+	var direct: Array[MilitaryOrganization] = []
+	var affiliated: Array[MilitaryOrganization] = []
+	for unit: MilitaryOrganization in state.military.values():
+		if unit.superior == _id:
+			direct.append(unit)
+		elif _controlled.has(unit.superior):
+			affiliated.append(unit)
+	var tint: Color = state.governance.governments[_id].profile.color
+	var grid: GridContainer
+	var shown := direct.size()
+	if preview:
+		var caption := "政府直属 %d    控股企业下属 %d  〉" % [direct.size(),affiliated.size()]
+		grid = _group_grid("军事力量",direct.size()+affiliated.size(),2,_select.bind("军事力量"),caption)
+		shown = mini(shown,2 if affiliated.is_empty() else 1)
+	else:
+		grid = _group_grid("政府直属部队",direct.size(),2,Callable(),"")
+	for unit in direct.slice(0,shown):
+		var note: String = "政府直属  ·  "+unit.office+"  "+OrganizationAccess.title(state,unit.commander)
+		_unit_tile(grid,unit,note,tint)
+	if not preview:
+		grid = _group_grid("控股企业下属部队",affiliated.size(),2,Callable(),"")
+	for unit in affiliated if not preview else affiliated.slice(0,2-shown):
+		var note := state.equity.title(unit.superior)+"  ·  "+_control_note(_controlled[unit.superior])
+		_unit_tile(grid,unit,note,GOLD)
+
+func _unit_tile(grid: GridContainer, unit: MilitaryOrganization, note: String, tint: Color) -> void:
+	var icon := _tile(grid,null,unit.title,note,_go.bind(KnowledgeRef.key("military",unit.id)))
+	var badge := icon.get_node("Badge")
+	badge.show()
+	badge.reveal(tint,3 if not unit.superior.is_empty() else 1)

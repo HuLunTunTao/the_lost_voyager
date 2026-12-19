@@ -17,6 +17,7 @@ var enterprise := EnterpriseService.new()
 var governance := GovernanceService.new()
 var military := {
 	&"qiming_guard": MilitaryOrganization.new(&"qiming_guard", "启明星域卫队", &"qiming_civil", "卫队总长"),
+	&"shield_escort": MilitaryOrganization.new(&"shield_escort", "盾卫护航队", &"qiming_shield", "护航队长"),
 	&"iron_guard": MilitaryOrganization.new(&"iron_guard", "赤铁防卫军", &"iron_civil", "总司令"),
 	&"freeport_guard": MilitaryOrganization.new(&"freeport_guard", "自由港警备队", &"shattered_freeport", "警备队长"),
 	&"independent_wing": MilitaryOrganization.new(&"independent_wing", "远航独立舰团", &"", "舰团长"),

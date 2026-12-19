@@ -5,6 +5,7 @@ extends RefCounted
 const TOTAL := 10000.0
 const NAMES := {
 	"player":"自由舰长", "tycoon":"天穹财阀", "xingjian":"小明", "xiaohu":"小胡", "bailu":"小蓝", "lingyin":"小红", "ajiu":"小方", "fund":"星云 VC",
+	"qiming_shield":"启明盾卫私人军事公司",
 	"holding":"天穹控股", "spv":"碎星离岸 SPV", "float":"流通股池",
 	"stlg":"星穹物流", "qiming_commerce":"启明商业", "red_iron_mining":"赤铁矿业",
 	"shattered_freeport":"碎星自由港", "startup":"星见动力"
@@ -12,6 +13,7 @@ const NAMES := {
 var companies: Dictionary = {}
 var government_titles: Dictionary = {}
 var owners: Dictionary = {
+	"qiming_shield":{"qiming_civil":6000.0,"fund":4000.0},
 	"holding":{"tycoon":10000.0}, "spv":{"tycoon":10000.0}, "fund":{"tycoon":6000.0,"xingjian":4000.0},
 	"stlg":{"holding":5500.0,"red_iron_mining":800.0,"float":3700.0},
 	"qiming_commerce":{"holding":6000.0,"float":4000.0},
@@ -163,3 +165,52 @@ func settle(id: StringName, amount: int) -> Dictionary:
 		if companies.has(parent):
 			companies[parent].consolidated_result += amount * float(affected[parent])
 	return affected
+
+
+## 只从当前主体出发，按已披露的股份逐层取得控制。来源保留首次过半时的证据，
+## 避免把取得控制后才解锁的交叉持股反算成取得控制的原因。
+func portfolio(subject: StringName) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if not visible(subject):
+		return rows
+	var controlled := {subject:true}
+	var frontier := [subject]
+	var stakes := {}
+	while not frontier.is_empty():
+		var following := []
+		for holder in frontier:
+			var children := investments(holder)
+			for child in children:
+				var units := float(children[child])
+				if units <= 0 or controlled.has(child) or not companies.has(child):
+					continue
+				if not stakes.has(child):
+					stakes[child] = {"id":child,"direct":0.0,"votes":0.0,"sources":{}}
+				var stake: Dictionary = stakes[child]
+				if holder == subject:
+					stake.direct = units
+				stake.sources[holder] = units
+				stake.votes += units
+				if stake.votes > TOTAL / 2.0 and not following.has(child):
+					following.append(child)
+		for child in following:
+			controlled[child] = true
+		frontier = following
+	for stake: Dictionary in stakes.values():
+		stake.kind = 0 if stake.direct > TOTAL / 2.0 else 1 if controlled.has(stake.id) else 2
+		# 不把子公司持有的少数股权算作本主体的直接投资。
+		if stake.kind != 2 or stake.direct > 0:
+			rows.append(stake)
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.kind != b.kind:
+			return a.kind < b.kind
+		return a.direct > b.direct if a.direct != b.direct else String(a.id) < String(b.id))
+	return rows
+
+
+func majority_holder(company: StringName) -> StringName:
+	var disclosed := shareholders(company)
+	for holder in disclosed:
+		if holder != "float" and visible(holder) and disclosed[holder] > TOTAL / 2.0:
+			return holder
+	return &""

@@ -1,0 +1,71 @@
+[gd_scene format=3]
+
+[sub_resource type="StyleBoxFlat" id="base"]
+bg_color = Color(0.0667, 0.1686, 0.1922, 1)
+border_width_bottom = 1
+border_color = Color(0.1569, 0.2627, 0.2902, 1)
+content_margin_left = 12.0
+content_margin_right = 12.0
+
+[sub_resource type="StyleBoxFlat" id="hover"]
+bg_color = Color(0.1294, 0.2667, 0.2863, 1)
+border_width_left = 3
+border_color = Color(0.5216, 0.8706, 0.7922, 1)
+content_margin_left = 12.0
+content_margin_right = 12.0
+
+[node name="CompanyLine" type="Button"]
+custom_minimum_size = Vector2(0, 62)
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("base")
+theme_override_styles/hover = SubResource("hover")
+theme_override_styles/pressed = SubResource("hover")
+
+[node name="Cells" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_right = -12.0
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Identity" type="VBoxContainer" parent="Cells"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+alignment = 1
+
+[node name="Title" type="Label" parent="Cells/Identity"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8980, 0.9569, 0.9294, 1)
+theme_override_font_sizes/font_size = 21
+text_overrun_behavior = 3
+
+[node name="Note" type="Label" parent="Cells/Identity"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.6039, 0.7373, 0.7569, 1)
+theme_override_font_sizes/font_size = 16
+text_overrun_behavior = 3
+
+[node name="Kind" type="Label" parent="Cells"]
+layout_mode = 2
+custom_minimum_size = Vector2(88, 0)
+theme_override_colors/font_color = Color(0.9412, 0.8314, 0.5647, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+
+[node name="Stake" type="Label" parent="Cells"]
+layout_mode = 2
+custom_minimum_size = Vector2(86, 0)
+theme_override_colors/font_color = Color(0.5373, 0.8588, 0.8000, 1)
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 2
+
+[node name="Value" type="Label" parent="Cells"]
+layout_mode = 2
+custom_minimum_size = Vector2(148, 0)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+text_overrun_behavior = 3

@@ -62,7 +62,7 @@ func _run() -> void:
 		and shell.manager.definitions.has(&"codex")
 		and shell.manager.definitions.has(&"governance")
 		and s.tablet.desktop.has(&"organization"),
-		"默认图标去重且组织管理有入口"
+		"默认图标去重且组织与权力有入口"
 	)
 	check(
 		shell.dock.get_child(0).name == "Anchored"

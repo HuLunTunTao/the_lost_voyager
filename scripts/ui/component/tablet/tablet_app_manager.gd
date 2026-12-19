@@ -186,6 +186,7 @@ func _create(id: StringName) -> Control:
 			view.navigate.connect(_link)
 			view.notice.connect(notice.emit)
 		&"organization":
+			view.visuals = _visual_service()
 			view.state = state
 			view.navigate.connect(navigate.emit)
 		&"profile", &"quest":
