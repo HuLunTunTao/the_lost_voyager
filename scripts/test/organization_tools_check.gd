@@ -24,7 +24,7 @@ func _run() -> void:
 	var dev: Node = station._developer_tools
 	var tabs := dev.find_children("*","TabContainer",true,false)[0] as TabContainer
 	var ui := dev.find_child("OrganizationTools",true,false)
-	check(tabs.get_tab_count() == 4 and dev._entity_marker == null,"港内不建飞行工具")
+	check(tabs.get_tab_count() == 5 and dev._entity_marker == null,"港内不建飞行工具")
 	await _key(KEY_F10)
 	check(dev._open and PlayerInputService.top_modal() == &"developer_tools","F10 打开")
 	await _key(KEY_ESCAPE)
@@ -85,7 +85,7 @@ func _run() -> void:
 	var well := current_scene as GravityWellGround
 	dev = well._developer_tools
 	tabs = dev.find_children("*","TabContainer",true,false)[0]
-	check(tabs.get_tab_count() == 8 and dev._entity_marker != null,"太空井保留飞行功能")
+	check(tabs.get_tab_count() == 9 and dev._entity_marker != null,"太空井保留飞行功能")
 	await _key(KEY_F10)
 	check(dev._open,"出港打开工具")
 	ui = dev.find_child("OrganizationTools",true,false)

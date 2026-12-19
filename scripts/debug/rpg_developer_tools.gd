@@ -241,6 +241,11 @@ func _build_ui() -> void:
 	notifications.add_child(notification_panel)
 	if _flight:
 		_build_flight_tabs(tabs)
+	var test_points := _tab(tabs,"测试点")
+	var test_points_panel := preload("res://scene/debug/developer_test_points.tscn").instantiate() as RpgDeveloperTestPoints
+	test_points_panel.state = state
+	test_points_panel.status_changed.connect(_set_status)
+	test_points.add_child(test_points_panel)
 
 
 func _inspect_organization(subject: String) -> void:
