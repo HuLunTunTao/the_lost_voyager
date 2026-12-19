@@ -11,7 +11,7 @@ const PRESETS := [
 	["政府联合控股 55%", "就任所选政府首脑。政府持有控股公司 60%，政府与控股公司分别持有运输企业 25% 和 30%。"],
 	["政府逐层控股", "就任所选政府首脑。政府持有控股公司 60%，控股公司持有运输企业 70%。"],
 	["个人控股 65%", "玩家持有运输企业 65%，其余由小胡持有。"],
-	["各持一半 50%", "玩家与小胡各持一半，可提交任免意向，控制权不向下传递。"],
+	["各持一半 50%", "玩家与小胡各持一半，可在股东会提议任免，50% 不能独自通过；控制权不向下传递。"],
 	["少数股东 10%", "玩家拥有少数股权，无控股权。"],
 	["无持股", "小胡全资持有运输企业。可单独切换经理职务。"],
 ]
@@ -148,9 +148,9 @@ func _apply() -> void:
 		owners[FREIGHT] = {"xiaohu":EquityGraph.TOTAL-units}
 		if units > 0:
 			owners[FREIGHT]["player"] = units
-	# 表决意向依赖旧股权，经理职务和已有资产则独立保留。
-	state.equity.companies[FREIGHT].votes.clear()
 	state.equity.invalidate()
+	state.corporate_governance.discard_company(state,FREIGHT)
+	state.corporate_governance.discard_company(state,HOLDING)
 	_reload()
 	_select(%Unit,GUARD)
 	_changed("已应用 · "+PRESETS[preset][0]+"。已有经理和资产保留。")

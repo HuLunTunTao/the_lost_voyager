@@ -155,12 +155,13 @@ func _run() -> void:
 	panel = shell.get_active_app_node()
 	check(panel.investor == ids[0],"返回投资列表保留持股主体")
 	shell.go_back()
-	check(s.enterprise.appoint(s,"player",ids[1],"lingyin").ok,"间接控股任免")
+	check(pass_manager(s, StringName(ids[1]), &"lingyin", &"qiming_civil").ok
+		and s.enterprise.company(s,ids[1]).manager=="lingyin","间接控股任免")
 	gov.leader = old
 	check(not OrganizationAccess.new(s).commands(s.military.shield_escort),"卸任后失去护航队指挥权")
 	check(not OrganizationAccess.new(s).controls(ids[1]),"卸任且经理不传递表决权")
 	check(not s.governance.majority(s,ids[1]),"卸任后治理表决失去来源")
-	check(not s.enterprise.appoint(s,"player",ids[1],"player").ok,"拒绝过期权限")
+	check(not s.corporate_governance.player_can_instruct(s,&"qiming_civil"),"卸任后政府票不再由玩家代表")
 	s.equity.owners[ids[0]] = {"player":5000.0,"xiaohu":5000.0}
 	check(not OrganizationAccess.new(s).controls(ids[0]),"半数不能传递控制")
 	check(not s.governance.majority(s,ids[0]),"半数不能取得治理控制")

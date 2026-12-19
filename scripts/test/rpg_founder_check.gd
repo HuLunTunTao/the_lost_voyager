@@ -63,7 +63,14 @@ func _run() -> void:
 		check(not e.top_up(s,"player",co.id,100,q).ok,"重复补资")
 		s.equity.owners[co.id] = {"player":5000.0,"xiaohu":5000.0}
 		s.equity.invalidate()
-		check(not e.appoint(s,"player",co.id,"player").ok and co.manager=="xiaohu","平股单方不得任免")
+		var proposal_result := s.corporate_governance.propose_manager(s,co.id,&"player",&"player")
+		check(proposal_result.ok,"平股可提交任免议案")
+		if proposal_result.ok:
+			s.corporate_governance.cast_vote(s,proposal_result.id,&"player",CompanyProposal.Vote.YES)
+		check(co.manager=="xiaohu","平股单方不得任免")
 		e.review(s)
-		check(co.manager=="player","双方一致")
+		check(co.manager=="xiaohu","旧自动确认已移除")
+		if proposal_result.ok:
+			s.corporate_governance.advance(s)
+			check(co.manager=="xiaohu" and proposal_result.proposal.status==CompanyProposal.Status.REJECTED,"平股另一方的票不可忽略")
 	done("rpg_founder")

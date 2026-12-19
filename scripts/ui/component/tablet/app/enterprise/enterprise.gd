@@ -1,12 +1,18 @@
 class_name EnterprisePanel
 extends "res://scripts/ui/component/tablet/app/paged_list.gd"
 
-enum Section { OVERVIEW, ASSETS, VOYAGES, PEOPLE, MONEY, POLICY, INVESTMENTS }
+enum Section { OVERVIEW, ASSETS, VOYAGES, PEOPLE, MONEY, POLICY, INVESTMENTS, MEETINGS }
 const Activity := preload("res://scripts/rpg/company_activity.gd")
 const CompanyLine := preload("res://scripts/ui/component/tablet/app/company_line.gd")
 const PAGE_LENGTH := 8
 const MANAGER_PAGE_LENGTH := 8
-const TABS := ["概况","货运资产","货运航次","人事","财务与股权","经营方针","对外投资"]
+const TABS := ["概况","货运资产","货运航次","人事","财务与股权","经营方针","对外投资","股东会"]
+const MEETING_GOLD := Color("#f0d490")
+const MEETING_MINT := Color("#89dbcc")
+const MEETING_PALE := Color("#b4ced6")
+const MEETING_INK := Color("#e5eee9")
+const MEETING_NO := Color("#ff9b83")
+const MEETING_MUTED := Color("#738d96")
 ## 每种已实现的业务用一个分组接入；不展示尚不存在的行业或按钮。
 const OPERATIONS := [
 	{"id":"freight","title":"货运","assets":Section.ASSETS,"voyages":Section.VOYAGES},
@@ -30,6 +36,7 @@ var _manager_filter := 0
 var _manager_page := 0
 var _manager_rows: VBoxContainer
 var _manager_pager: HBoxContainer
+var _meeting_focus_id := 0
 
 
 func _ready() -> void:
@@ -75,7 +82,7 @@ func _update_ids() -> void:
 	var ids: Array[String] = []
 	var access := OrganizationAccess.new(state)
 	for id in state.equity.companies:
-		if service.authorized(state,id,access):
+		if service.accessible(state,id,access):
 			ids.append(String(id))
 	if ids != _managed_ids:
 		_managed_ids = ids
@@ -130,6 +137,7 @@ func open_request(request: TabletOpenRequest) -> void:
 		&"voyages": section = Section.VOYAGES
 		&"policy": section = Section.POLICY
 		&"investments": section = Section.INVESTMENTS
+		&"meeting": section = Section.MEETINGS
 	voyage_page = 0
 	voyage_filter = 0
 	_voyage_query = ""
@@ -234,12 +242,12 @@ func _title(parent: Control, text: String) -> Label:
 	return heading
 
 
-func _card(parent: Control, id := "") -> VBoxContainer:
+func _card(parent: Control, id := "", accent := Color("#335462")) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	if not id.is_empty(): panel.name = id
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#122631")
-	style.border_color = Color("#335462")
+	style.border_color = accent
 	style.border_width_left = 2
 	style.border_width_bottom = 1
 	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
@@ -323,7 +331,7 @@ func _list() -> void:
 	var ids: Array[String] = []
 	for id in state.equity.companies:
 		var co := service.company(state,id)
-		if not co or not (service.authorized(state,id,access) or state.equity.owners[id].has("player")):
+		if not co or not service.accessible(state,id,access):
 			continue
 		if not investor.is_empty() and not scope.has(id):
 			continue
@@ -391,7 +399,7 @@ func _status_cell(parent: Control, value: String) -> void:
 
 
 func _open_company(id: StringName) -> void:
-	if service.authorized(state,id):
+	if service.accessible(state,id):
 		_jump("enterprise",id)
 	else:
 		_jump("organization",KnowledgeRef.key("company",id))
@@ -418,6 +426,7 @@ func _detail(co: CompanyState) -> void:
 			else:
 				CompanyLine.portfolio(main,state.equity,rows,_open_company)
 			_button(main,"星查查",_jump.bind("eye",co.id))
+		Section.MEETINGS: _meeting(co)
 
 
 func _overview(co: CompanyState, activity: Activity) -> void:
@@ -765,17 +774,10 @@ func _people(co: CompanyState) -> void:
 	if fleet.is_empty(): _note(roles,"目前无舰船岗位。",18)
 	for ship: ConvoyState in fleet:
 		_note(roles,"%s · %s" % [ship.title,"船长未分配" if ship.captain.is_empty() else "船长 "+state.equity.title(ship.captain)],18)
-	if not _can_appoint(co):
-		_note(roles,"仅持股达到任免门槛的股东可提交任免。",18)
-		return
-	_button(roles,"选择经理候选人",_show_manager_picker).name = "OpenManagerPicker"
-	if co.manager != "player":
-		_button(roles,"收回管理",_confirm_manager.bind("player","由你重新担任经理"))
-
-
-func _can_appoint(co: CompanyState) -> bool:
-	var direct := float(state.equity.owners.get(co.id,{}).get("player",0))
-	return direct >= EquityGraph.TOTAL/2.0 or OrganizationAccess.new(state).controls(co.id)
+	_note(roles,"经理任免须由股东会表决。",18)
+	_button(roles,"前往股东会",_choose.bind(selected,Section.MEETINGS)).name = "OpenShareholderMeeting"
+	if not _proposal_proposer(co).is_empty():
+		_button(roles,"发起经理任免议案",_show_manager_picker).name = "OpenManagerPicker"
 
 
 func _show_manager_picker() -> void:
@@ -824,6 +826,7 @@ func _show_manager_picker() -> void:
 
 func _manager_conflict(candidate: PersonState, co: CompanyState) -> String:
 	if co.manager == candidate.id: return "已在本企业任职"
+	if candidate.id == "player": return ""
 	if not candidate.employer.is_empty(): return "已任职于 "+state.equity.title(candidate.employer)
 	if candidate.job != "待聘": return "当前岗位："+candidate.job
 	return ""
@@ -839,13 +842,16 @@ func _render_manager_rows() -> void:
 	var co := service.company(state,selected)
 	if not co: return
 	var ids: Array = service.call("manager_roster",state) if service.has_method("manager_roster") else service.CANDIDATES
+	if not ids.has("player"):
+		ids.append("player")
 	var visible: Array[PersonState] = []
+	var query := _manager_query.strip_edges()
 	for id in ids:
 		var person: PersonState = state.people.get(id)
-		if not person or id == "player": continue
+		if not person: continue
 		var conflict := _manager_conflict(person,co)
 		if (_manager_filter == 1 and not conflict.is_empty()) or (_manager_filter == 2 and conflict.is_empty()): continue
-		if not (person.title+" "+person.id+" "+person.job+" "+conflict).containsn(_manager_query.strip_edges()): continue
+		if not query.is_empty() and not (person.title+" "+person.id+" "+person.job+" "+conflict).containsn(query): continue
 		visible.append(person)
 	var pages := maxi(1,ceili(visible.size()/float(MANAGER_PAGE_LENGTH)))
 	_manager_page = clampi(_manager_page,0,pages-1)
@@ -854,10 +860,10 @@ func _render_manager_rows() -> void:
 		var row := _row(_manager_rows)
 		row.name = "Candidate_"+person.id.validate_node_name()
 		var conflict := _manager_conflict(person,co)
-		_note(row,"%s · 风险偏好 %d · %s" % [person.title,person.risk,"可委托" if conflict.is_empty() else conflict],18)
-		var action := _button(row,"委托",_confirm_manager.bind(person.id,"委托给 "+person.title))
+		_note(row,"%s · 风险偏好 %d · %s" % [person.title,person.risk,"可提名" if conflict.is_empty() else conflict],18)
+		var action := _button(row,"提名",_confirm_manager.bind(person.id,"提名 "+person.title+" 为企业经理"))
 		action.name = "Appoint"
-		action.disabled = not conflict.is_empty() or not _can_appoint(co)
+		action.disabled = not conflict.is_empty() or _proposal_proposer(co).is_empty()
 	if visible.is_empty(): _note(_manager_rows,"没有符合条件的候选人。",18)
 	if not path.is_empty():
 		var replacement := _manager_rows.get_node_or_null(path) as Button
@@ -876,16 +882,512 @@ func _step_manager(step: int) -> void:
 
 func _confirm_manager(id: String, prompt: String) -> void:
 	var co := service.company(state,selected)
-	if not co or not _can_appoint(co): return
+	if not co or _proposal_proposer(co).is_empty(): return
 	var person: PersonState = state.people.get(id)
 	if not person: return
 	var policy_index := 0 if person.risk < 35 else (2 if person.risk > 65 else 1)
-	_confirm(prompt+" · 经营方针："+service.POLICIES[co.policy if id=="player" else policy_index],_appoint.bind(selected,id))
+	_confirm(prompt+" · 提交后由股东会表决 · 经营方针："+service.POLICIES[co.policy if id=="player" else policy_index],_propose_manager.bind(selected,id))
 
 
-func _appoint(company: String, person: String) -> Dictionary:
-	var result := service.appoint(state,"player",company,person)
-	if result.ok: _clear_picker()
+func _proposal_proposer(co: CompanyState) -> StringName:
+	var owners: Dictionary = state.equity.owners.get(co.id,{})
+	if float(owners.get("player",0.0)) > 0.0:
+		return &"player"
+	var holders := owners.keys()
+	holders.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
+	for holder in holders:
+		if float(owners[holder]) > 0.0 and state.corporate_governance.player_can_instruct(state,StringName(holder)):
+			return StringName(holder)
+	return &""
+
+
+func _propose_manager(company: String, person: String) -> Dictionary:
+	var co := service.company(state,company)
+	if co == null: return {"ok":false,"reason":"企业不存在"}
+	var result := state.corporate_governance.propose_manager(
+		state,StringName(company),_proposal_proposer(co),StringName(person))
+	if not result.ok: return result
+	result = _commit_sole_owner(result.proposal)
+	_clear_picker()
+	section = Section.MEETINGS
+	state.tablet.messages.sync(state)
+	return result
+
+
+func _commit_sole_owner(proposal: CompanyProposal) -> Dictionary:
+	if proposal == null or not proposal.is_open() or proposal.eligible.size() != 1:
+		return {"ok":true,"reason":"议案已提交"}
+	var holder := StringName(proposal.eligible.keys()[0])
+	if not state.corporate_governance.player_can_instruct(state,holder):
+		return {"ok":true,"reason":"议案已提交"}
+	return state.corporate_governance.cast_vote(state,proposal.id,holder,CompanyProposal.Vote.YES)
+
+
+func _meeting_label(parent: Control, value: String, color: Color = MEETING_PALE, pixels: int = 18) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	label.add_theme_font_size_override("font_size", pixels)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+	return label
+
+
+func _meeting_badge(parent: Control, value: String, tint: Color) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	label.size_flags_vertical = SIZE_SHRINK_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", tint)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(tint.r,tint.g,tint.b,0.14)
+	style.border_color = Color(tint.r,tint.g,tint.b,0.55)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.set_content_margin(SIDE_LEFT,8.0)
+	style.set_content_margin(SIDE_RIGHT,8.0)
+	style.set_content_margin(SIDE_TOP,2.0)
+	style.set_content_margin(SIDE_BOTTOM,2.0)
+	label.add_theme_stylebox_override("normal",style)
+	parent.add_child(label)
+	return label
+
+
+func _meeting_rule_icon(parent: Control, value: String, tint: Color) -> void:
+	_meeting_badge(parent,value,tint)
+
+
+func _meeting_proposal_subject(proposal: CompanyProposal) -> String:
+	if proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER:
+		return "任命 %s 为企业经理" % OrganizationAccess.title(state,proposal.candidate)
+	return "罢免现任经理"
+
+
+func _meeting_proposal_short(proposal: CompanyProposal) -> String:
+	if proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER:
+		return "任命 " + OrganizationAccess.title(state,proposal.candidate)
+	return "罢免经理"
+
+
+func _meeting_status_color(proposal: CompanyProposal) -> Color:
+	if proposal.status == CompanyProposal.Status.PASSED:
+		return MEETING_MINT
+	if proposal.status == CompanyProposal.Status.REJECTED:
+		return MEETING_NO
+	if proposal.status == CompanyProposal.Status.UNEXECUTED:
+		return MEETING_GOLD
+	return MEETING_GOLD
+
+
+func _meeting_rule_label(proposal: CompanyProposal) -> String:
+	return "重大议案 · 至少三分之二" if proposal.rule == CompanyProposal.Rule.SUPERMAJORITY else "普通议案 · 超过 50%"
+
+
+func _meeting_select(proposal_id: int) -> void:
+	_meeting_focus_id = proposal_id
+	_refresh()
+
+
+func _meeting(co: CompanyState) -> void:
+	var header := _card(main,"ShareholderMeeting")
+	var heading := _row(header)
+	var title := _title(heading,"股东会")
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	_meeting_badge(heading,"按登记日股权计票",MEETING_PALE)
+	var rules := HFlowContainer.new()
+	rules.name = "MeetingRules"
+	rules.add_theme_constant_override("h_separation",8)
+	rules.add_theme_constant_override("v_separation",6)
+	header.add_child(rules)
+	_meeting_rule_icon(rules,"一股一票",MEETING_MINT)
+	_meeting_rule_icon(rules,"普通议案超过 50%",MEETING_GOLD)
+	_meeting_rule_icon(rules,"重大议案至少三分之二",MEETING_PALE)
+	_meeting_label(header,"达到不可逆结果立即结算；截止时未投按弃权。",MEETING_PALE,16)
+	var current := _row(header)
+	var current_caption := _meeting_label(current,"现任经理",MEETING_PALE,16)
+	current_caption.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	current_caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_meeting_badge(current,OrganizationAccess.title(state,co.manager) if not co.manager.is_empty() else "空缺",MEETING_GOLD)
+
+	var active := state.corporate_governance.active_for(state,co.id)
+	var agenda_heading := _row(main)
+	var agenda_title := _title(agenda_heading,"待决议程")
+	agenda_title.size_flags_horizontal = SIZE_EXPAND_FILL
+	_meeting_badge(agenda_heading,"%d 项" % active.size(),MEETING_GOLD)
+	if active.is_empty():
+		_meeting_label(main,"暂无进行中的议案。",MEETING_PALE,18)
+		_meeting_focus_id = 0
+	else:
+		var selected: CompanyProposal = active[0]
+		for proposal in active:
+			if proposal.id == _meeting_focus_id:
+				selected = proposal
+				break
+		_meeting_focus_id = selected.id
+		if active.size() > 1:
+			var agenda := VBoxContainer.new()
+			agenda.name = "ProposalAgenda"
+			agenda.size_flags_horizontal = SIZE_EXPAND_FILL
+			agenda.add_theme_constant_override("separation",6)
+			if active.size() > 4:
+				var scroller := ScrollContainer.new()
+				scroller.name = "ProposalAgendaScroll"
+				scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+				scroller.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+				scroller.custom_minimum_size.y = 4 * 48
+				scroller.size_flags_horizontal = SIZE_EXPAND_FILL
+				scroller.size_flags_vertical = SIZE_SHRINK_BEGIN
+				scroller.add_child(agenda)
+				main.add_child(scroller)
+			else:
+				main.add_child(agenda)
+			for proposal in active:
+				var tab := _button(agenda,"#%04d   %s   ·   第 %d 周期截止" % [
+					proposal.id,_meeting_proposal_short(proposal),proposal.deadline_cycle],
+					_meeting_select.bind(proposal.id))
+				tab.name = "AgendaProposal_%04d" % proposal.id
+				tab.theme_type_variation = &"Active" if proposal.id == _meeting_focus_id else &""
+				tab.add_theme_font_size_override("font_size",18)
+				tab.custom_minimum_size.y = 36
+				tab.size_flags_horizontal = SIZE_EXPAND_FILL
+		_meeting_proposal(selected)
+
+	_meeting_actions(co,active)
+	_meeting_register(co)
+	_meeting_history(co)
+
+
+func _meeting_actions(co: CompanyState, active: Array[CompanyProposal]) -> void:
+	var card := _card(main,"ShareholderActions")
+	var heading := _row(card)
+	_title(heading,"发起议案")
+	_meeting_badge(heading,"同一经理职位最多 1 项待决",MEETING_PALE)
+	var can_propose := not _proposal_proposer(co).is_empty()
+	if not can_propose:
+		_meeting_label(card,"只有登记股东可以发起议案。",MEETING_GOLD,16)
+	else:
+		_meeting_label(card,"不同事项可同时存在，并在待决议程中切换。",MEETING_PALE,16)
+	var actions := _row(card)
+	var open := _button(actions,"发起经理任命议案",_show_manager_picker)
+	open.name = "OpenManagerPicker"
+	open.disabled = not can_propose or not active.is_empty()
+	open.theme_type_variation = &"Active" if not open.disabled else &""
+	if not co.manager.is_empty():
+		var dismiss := _button(actions,"发起罢免经理议案",_ask_dismissal.bind(co))
+		dismiss.name = "OpenDismissal"
+		dismiss.disabled = not can_propose or not active.is_empty()
+
+
+func _meeting_table_header(parent: Control) -> void:
+	var header := _row(parent)
+	var name := _meeting_label(header,"股东",MEETING_MUTED,16)
+	name.size_flags_horizontal = SIZE_EXPAND_FILL
+	var share := _meeting_label(header,"表决权",MEETING_MUTED,16)
+	share.custom_minimum_size.x = 90
+	share.size_flags_horizontal = SIZE_SHRINK_END
+	share.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var state_cell := _meeting_label(header,"投票",MEETING_MUTED,16)
+	state_cell.custom_minimum_size.x = 100
+	state_cell.size_flags_horizontal = SIZE_SHRINK_END
+	state_cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var action := _meeting_label(header,"操作",MEETING_MUTED,16)
+	action.custom_minimum_size.x = 236
+	action.size_flags_horizontal = SIZE_SHRINK_END
+	action.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func _meeting_vote_button(parent: Control, value: String, tint: Color, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = value
+	button.name = value.validate_node_name()
+	button.custom_minimum_size = Vector2(64,34)
+	button.add_theme_font_size_override("font_size",16)
+	button.add_theme_color_override("font_color",tint)
+	button.add_theme_color_override("font_hover_color",MEETING_INK)
+	button.add_theme_color_override("font_pressed_color",MEETING_INK)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state_name in ["normal","hover","pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(tint.r,tint.g,tint.b,0.12 if state_name == "normal" else 0.24)
+		style.border_color = Color(tint.r,tint.g,tint.b,0.55)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(6)
+		style.set_content_margin(SIDE_LEFT,6.0)
+		style.set_content_margin(SIDE_RIGHT,6.0)
+		button.add_theme_stylebox_override(state_name,style)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+func _proposal_voter_label(proposal: CompanyProposal, holder: StringName) -> String:
+	if proposal.no_representative.has(holder):
+		return "无表决代表"
+	if not proposal.ballots.has(holder):
+		return "未投票"
+	match int(proposal.ballots[holder]):
+		CompanyProposal.Vote.YES:
+			return "赞成"
+		CompanyProposal.Vote.NO:
+			return "反对"
+		CompanyProposal.Vote.ABSTAIN:
+			return "主动弃权"
+		CompanyProposal.Vote.UNREACHED:
+			return "未及投票"
+		CompanyProposal.Vote.UNVOTED:
+			return "逾期未投"
+	return "未知"
+
+
+func _proposal_voter_color(proposal: CompanyProposal, holder: StringName) -> Color:
+	if proposal.no_representative.has(holder) or not proposal.ballots.has(holder):
+		return MEETING_MUTED
+	match int(proposal.ballots[holder]):
+		CompanyProposal.Vote.YES:
+			return MEETING_MINT
+		CompanyProposal.Vote.NO:
+			return MEETING_NO
+		CompanyProposal.Vote.ABSTAIN:
+			return MEETING_GOLD
+	return MEETING_MUTED
+
+
+func _meeting_proposal(proposal: CompanyProposal) -> void:
+	var card := _card(main,"Proposal_%04d" % proposal.id,_meeting_status_color(proposal))
+	var top := _row(card)
+	var title := _meeting_label(top,"第 %04d 号 · %s" % [proposal.id,_meeting_proposal_subject(proposal)],
+		MEETING_INK,24)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	_meeting_badge(top,proposal.status_label(),_meeting_status_color(proposal))
+	_meeting_badge(top,_meeting_rule_label(proposal),MEETING_PALE)
+	_meeting_label(card,"提案人 %s   ·   第 %d 周期提出   ·   第 %d 周期截止" % [
+		OrganizationAccess.title(state,proposal.proposer),proposal.created_cycle,proposal.deadline_cycle],
+		MEETING_PALE,16)
+	_proposal_tally(card,proposal)
+	card.add_child(HSeparator.new())
+	_meeting_table_header(card)
+	var all_holders := proposal.eligible.keys()
+	all_holders.sort_custom(func(a: Variant, b: Variant) -> bool:
+		var left := float(proposal.eligible[a])
+		var right := float(proposal.eligible[b])
+		return left > right if left != right else String(a) < String(b))
+	for holder: StringName in all_holders:
+		var row := _row(card)
+		row.name = "Voter_" + String(holder)
+		var weight := float(proposal.eligible[holder])
+		var can_cast := (
+			proposal.is_open()
+			and not proposal.no_representative.has(holder)
+			and state.corporate_governance.player_can_instruct(state,holder)
+		)
+		var name_box := HBoxContainer.new()
+		name_box.size_flags_horizontal = SIZE_EXPAND_FILL
+		name_box.add_theme_constant_override("separation",6)
+		row.add_child(name_box)
+		var name_label := _meeting_label(name_box,OrganizationAccess.title(state,holder),
+			MEETING_MINT if can_cast else MEETING_INK,18)
+		name_label.size_flags_horizontal = SIZE_SHRINK_BEGIN
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		if can_cast:
+			_meeting_badge(name_box,"你",MEETING_MINT)
+		var share := _meeting_label(row,"%.2f%%" % (weight / 100.0),MEETING_PALE,18)
+		share.custom_minimum_size.x = 90
+		share.size_flags_horizontal = SIZE_SHRINK_END
+		share.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var state_label := _meeting_badge(row,_proposal_voter_label(proposal,holder),
+			_proposal_voter_color(proposal,holder))
+		state_label.custom_minimum_size.x = 100
+		state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if proposal.ballot_reasons.has(holder):
+			state_label.tooltip_text = "投票理由：" + String(proposal.ballot_reasons[holder])
+		if can_cast and not proposal.ballots.has(holder):
+			var action_box := HBoxContainer.new()
+			action_box.custom_minimum_size.x = 236
+			action_box.alignment = BoxContainer.ALIGNMENT_END
+			action_box.add_theme_constant_override("separation",6)
+			row.add_child(action_box)
+			var yes := _meeting_vote_button(action_box,"赞成",MEETING_MINT,
+				_meeting_vote.bind(proposal.id,holder,CompanyProposal.Vote.YES))
+			yes.name = "VoteYes_" + String(holder).validate_node_name()
+			var no := _meeting_vote_button(action_box,"反对",MEETING_NO,
+				_meeting_vote.bind(proposal.id,holder,CompanyProposal.Vote.NO))
+			no.name = "VoteNo_" + String(holder).validate_node_name()
+			var abstain := _meeting_vote_button(action_box,"弃权",MEETING_GOLD,
+				_meeting_vote.bind(proposal.id,holder,CompanyProposal.Vote.ABSTAIN))
+			abstain.name = "VoteAbstain_" + String(holder).validate_node_name()
+		else:
+			var spacer := Control.new()
+			spacer.custom_minimum_size.x = 236
+			row.add_child(spacer)
+	if not proposal.is_open():
+		_meeting_label(card,"决议 %s · %s" % [proposal.status_label(),proposal.reason],
+			_meeting_status_color(proposal),18)
+	elif state.corporate_governance.player_pending_weight(state,proposal) > 0.0:
+		_meeting_label(card,"你还有可投表决权，已投出的票不能撤回。",MEETING_GOLD,16)
+
+
+func _meeting_vote_parts(votes: Dictionary) -> Array[Dictionary]:
+	var parts: Array[Dictionary] = [
+		{"label":"赞成","value":float(votes.get("yes",0.0)),"color":MEETING_MINT},
+		{"label":"反对","value":float(votes.get("no",0.0)),"color":MEETING_NO},
+		{"label":"主动弃权","value":float(votes.get("abstain",0.0)),"color":MEETING_GOLD},
+	]
+	for key in ["pending","unreached","unvoted","no_representative"]:
+		var value := float(votes.get(key,0.0))
+		if value <= 0.0:
+			continue
+		var label: String = {
+			"pending":"未投票","unreached":"未及投票",
+			"unvoted":"逾期未投","no_representative":"无表决代表",
+		}[key]
+		parts.append({"label":label,"value":value,"color":MEETING_MUTED})
+	return parts
+
+
+func _meeting_stat(parent: Control, value: String, caption: String, color: Color) -> void:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation",0)
+	parent.add_child(box)
+	_meeting_label(box,value,color,24)
+	_meeting_label(box,caption,MEETING_PALE,16)
+
+
+func _proposal_tally(parent: Control, proposal: CompanyProposal) -> void:
+	var parts := _meeting_vote_parts(proposal.tally())
+	var bar := HBoxContainer.new()
+	bar.name = "VoteBar"
+	bar.custom_minimum_size.y = 14
+	bar.add_theme_constant_override("separation",2)
+	for part in parts:
+		if float(part.value) <= 0.0:
+			continue
+		var segment := PanelContainer.new()
+		var style := StyleBoxFlat.new()
+		style.bg_color = part.color
+		style.set_corner_radius_all(3)
+		segment.add_theme_stylebox_override("panel",style)
+		segment.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		segment.size_flags_horizontal = SIZE_EXPAND_FILL
+		segment.size_flags_stretch_ratio = maxf(0.01,float(part.value))
+		segment.custom_minimum_size.y = 14
+		bar.add_child(segment)
+	parent.add_child(bar)
+	var stats := HBoxContainer.new()
+	stats.name = "VoteStats"
+	stats.add_theme_constant_override("separation",12)
+	for part in parts:
+		if float(part.value) <= 0.0 and part.label not in ["赞成","反对","主动弃权"]:
+			continue
+		_meeting_stat(stats,"%.2f%%" % (float(part.value) / 100.0),part.label,part.color)
+	parent.add_child(stats)
+
+
+func _meeting_register(co: CompanyState) -> void:
+	var card := _card(main,"ShareholderRegister")
+	var heading := _row(card)
+	var title := _title(heading,"股东名册")
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	var owners: Dictionary = state.equity.owners.get(co.id,{})
+	_meeting_badge(heading,"%d 名" % owners.size(),MEETING_PALE)
+	var columns := _row(card)
+	var name_column := _meeting_label(columns,"股东",MEETING_MUTED,16)
+	name_column.size_flags_horizontal = SIZE_EXPAND_FILL
+	var share_column := _meeting_label(columns,"持股",MEETING_MUTED,16)
+	share_column.custom_minimum_size.x = 90
+	share_column.size_flags_horizontal = SIZE_SHRINK_END
+	share_column.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var role_column := _meeting_label(columns,"表决代表",MEETING_MUTED,16)
+	role_column.custom_minimum_size.x = 130
+	role_column.size_flags_horizontal = SIZE_SHRINK_END
+	var holders := owners.keys()
+	holders.sort_custom(func(a: Variant, b: Variant) -> bool:
+		var left := float(owners[a])
+		var right := float(owners[b])
+		return left > right if left != right else String(a) < String(b))
+	for holder in holders:
+		if float(owners[holder]) <= 0.0:
+			continue
+		var row := _row(card)
+		var can_cast := state.corporate_governance.player_can_instruct(state,StringName(holder))
+		var name_box := HBoxContainer.new()
+		name_box.size_flags_horizontal = SIZE_EXPAND_FILL
+		name_box.add_theme_constant_override("separation",6)
+		row.add_child(name_box)
+		var name := _meeting_label(name_box,OrganizationAccess.title(state,StringName(holder)),
+			MEETING_INK,18)
+		name.size_flags_horizontal = SIZE_SHRINK_BEGIN
+		name.autowrap_mode = TextServer.AUTOWRAP_OFF
+		if StringName(co.manager) == StringName(holder):
+			_meeting_badge(name_box,"经理",MEETING_GOLD)
+		var share := _meeting_label(row,"%.2f%%" % (float(owners[holder]) / 100.0),MEETING_PALE,18)
+		share.custom_minimum_size.x = 90
+		share.size_flags_horizontal = SIZE_SHRINK_END
+		share.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var role_box := HBoxContainer.new()
+		role_box.custom_minimum_size.x = 130
+		row.add_child(role_box)
+		var has_representative := not state.corporate_governance.representative_actor(state,holder).is_empty()
+		_meeting_badge(role_box,
+			"由你表决" if can_cast else ("其他股东" if has_representative else "无表决代表"),
+			MEETING_MINT if can_cast else (MEETING_PALE if has_representative else MEETING_MUTED))
+
+
+func _meeting_history(co: CompanyState) -> void:
+	var history := state.corporate_governance.history_for(co.id)
+	if history.is_empty():
+		return
+	var card := _card(main,"ShareholderHistory")
+	var heading := _row(card)
+	var title := _title(heading,"历史决议")
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	_meeting_badge(heading,"%d 项" % history.size(),MEETING_PALE)
+	var first := true
+	for proposal in history:
+		if not first:
+			card.add_child(HSeparator.new())
+		first = false
+		var row := _row(card)
+		var title_text := _meeting_label(row,"#%04d  %s" % [proposal.id,_meeting_proposal_subject(proposal)],
+			MEETING_INK,18)
+		title_text.size_flags_horizontal = SIZE_EXPAND_FILL
+		_meeting_badge(row,proposal.status_label(),_meeting_status_color(proposal))
+		var detail := _meeting_label(card,"%s · 第 %d → %d 周期" % [
+			proposal.reason,proposal.created_cycle,proposal.closed_cycle],MEETING_PALE,16)
+		detail.size_flags_horizontal = SIZE_EXPAND_FILL
+		var pills := HFlowContainer.new()
+		pills.add_theme_constant_override("h_separation",6)
+		pills.add_theme_constant_override("v_separation",4)
+		card.add_child(pills)
+		for part in _meeting_vote_parts(proposal.tally()):
+			if float(part.value) <= 0.0:
+				continue
+			_meeting_badge(pills,"%s %.2f%%" % [part.label,float(part.value) / 100.0],part.color)
+
+
+func _meeting_vote(proposal_id: int, holder: StringName, choice: int) -> void:
+	var result := state.corporate_governance.cast_vote(state,proposal_id,holder,choice)
+	feedback.text = result.reason
+	state.tablet.messages.sync(state)
+	_refresh()
+
+
+func _ask_dismissal(co: CompanyState) -> void:
+	if _proposal_proposer(co).is_empty():
+		return
+	_confirm("发起罢免现任经理 %s 的议案？" % state.equity.title(co.manager),_propose_dismissal.bind(co))
+
+
+func _propose_dismissal(co: CompanyState) -> Dictionary:
+	var result := state.corporate_governance.propose_dismissal(
+		state,co.id,_proposal_proposer(co))
+	if not result.ok: return result
+	result = _commit_sole_owner(result.proposal)
+	section = Section.MEETINGS
+	state.tablet.messages.sync(state)
 	return result
 
 
@@ -918,7 +1420,7 @@ func _policy(co: CompanyState) -> void:
 	_title(pane,"当前经营方针："+service.POLICIES[co.policy])
 	_note(pane,"受托自动扩张："+("允许" if co.expansion else "禁止"),18)
 	if co.manager != "player":
-		_note(pane,"当前由受托经理经营。控股者可从人事页提交收回管理。",18)
+		_note(pane,"当前由受托经理经营。经理任免须在股东会表决。",18)
 		return
 	for i in service.POLICIES.size():
 		var value: String = service.POLICIES[i]

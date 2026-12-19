@@ -34,8 +34,24 @@ func setup_firms(s: UniverseState) -> Array:
 		check(co.ok,"登记失败")
 		ids.append(co.id)
 		check(service.buy_ship(s,"player",co.id,"qiming_hub",service.quote(s)).ok,"交付失败")
-	check(service.appoint(s,"player",ids[1],"ajiu").ok,"委托失败")
+	check(pass_manager(s,ids[1],"ajiu").ok,"委托失败")
 	return ids
+
+
+## 测试夹具：以玩家可代表的全部登记票投赞成，直到议案结束。
+func pass_manager(s: UniverseState, company: StringName, candidate: StringName, proposer: StringName = &"player") -> Dictionary:
+	var result := s.corporate_governance.propose_manager(s, company, proposer, candidate)
+	if not result.ok:
+		return result
+	var proposal: CompanyProposal = result.proposal
+	for holder in proposal.eligible.keys():
+		if not proposal.is_open():
+			break
+		if s.corporate_governance.player_can_instruct(s, StringName(holder)):
+			result = s.corporate_governance.cast_vote(
+				s, proposal.id, StringName(holder), CompanyProposal.Vote.YES)
+	return result
+
 
 func _run() -> void:
 	pass

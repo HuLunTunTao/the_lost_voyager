@@ -14,6 +14,7 @@ var last_well_entry_mode: StringName = &"undock"
 var ledger := AccountLedger.new()
 var people := {}
 var enterprise := EnterpriseService.new()
+var corporate_governance := CorporateGovernanceService.new()
 var governance := GovernanceService.new()
 var military := {
 	&"qiming_guard": MilitaryOrganization.new(&"qiming_guard", "启明星域卫队", &"qiming_civil", "卫队总长"),

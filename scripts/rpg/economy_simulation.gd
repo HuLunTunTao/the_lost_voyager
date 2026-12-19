@@ -43,6 +43,7 @@ func _tick(s: UniverseState) -> void:
 	cycle += 1
 	s.ledger.cycle = cycle
 	s.governance.begin_period(s)
+	s.corporate_governance.advance(s)
 	s.venture.start(s)
 	for station in INDUSTRY:
 		var market := s.market_for(station)

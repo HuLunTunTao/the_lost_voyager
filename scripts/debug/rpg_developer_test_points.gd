@@ -36,8 +36,8 @@ const POINTS: Array[Dictionary] = [
 		"id": &"control_half",
 		"title": "控制 · 各持一半 50 / 50",
 		"detail": "「远星物流」玩家与小胡各持 50%，经理仍是玩家。",
-		"where": "平板 → 组织 → 远星物流；企业 → 人事",
-		"expect": "预期：显示「共同表决」，不算控制；任免需要另一方同意。",
+		"where": "平板 → 企业 → 远星物流 → 股东会",
+		"expect": "预期：显示「共同表决」，不算控制；可在股东会提议，50% 不能独自通过。",
 	},
 	{
 		"id": &"finance_dividend_ready",
@@ -121,7 +121,14 @@ const POINTS: Array[Dictionary] = [
 		"title": "控制 · 50/50 且经理缺位",
 		"detail": "远星物流由玩家与小胡各持 50%，经理空缺，但玩家仍可打开管理界面。",
 		"where": "平板 → 企业 → 远星物流 → 人事",
-		"expect": "预期：共同表决不算控制；经理任免要双方同意，可提交意向后推进一周期。",
+		"expect": "预期：共同表决不算控制；可在股东会发起经理任免议案，50% 不能独自通过，要推进周期取得另一方赞成。",
+	},
+	{
+		"id": &"shareholder_five_way",
+		"title": "股东会 · 五人各 20%",
+		"detail": "远星物流由玩家、小明、小胡、小蓝、小红各持 20%，经理是小胡。玩家发起任命自己为经理的议案。",
+		"where": "平板 → 企业 → 远星物流 → 股东会",
+		"expect": "预期：玩家 20% 赞成不能通过；推进周期后小蓝、小明赞成，小胡反对，小红弃权，60% 立即通过。",
 	},
 	{
 		"id": &"finance_dividend_cooldown",
@@ -259,6 +266,16 @@ static func apply_point(s: UniverseState, id: StringName) -> Dictionary:
 			var co := _prepare_company(s,FREIGHT,FREIGHT_TITLE,{"player":5000.0,"xiaohu":5000.0})
 			co.manager = ""
 			co.status = "经理缺位"
+		&"shareholder_five_way":
+			var five := _prepare_company(s,FREIGHT,FREIGHT_TITLE,{
+				"player":2000.0,"xingjian":2000.0,"xiaohu":2000.0,"bailu":2000.0,"lingyin":2000.0})
+			for holder in ["xingjian","xiaohu","bailu","lingyin"]:
+				s.people[holder].health_of_relation = 0
+			s.people.xiaohu.job = "经理"
+			s.people.xiaohu.employer = String(FREIGHT)
+			s.people.xingjian.health_of_relation = 20
+			s.people.bailu.health_of_relation = 20
+			five.manager = "xiaohu"
 		&"finance_dividend_cooldown":
 			var co := _prepare_company(s,FREIGHT,FREIGHT_TITLE,{"player":7000.0,"xiaohu":3000.0})
 			co.realized = 1000
@@ -310,11 +327,11 @@ static func _prepare_company(
 	co.paid = 0
 	co.payouts = {}
 	co.completed = []
-	co.votes.clear()
 	co.last_dividend = -10
 	co.last_expansion = -1
 	co.status = "待派单"
 	s.equity.owners[id] = owners.duplicate(true)
+	s.corporate_governance.discard_company(s,id)
 	if not s.ledger.balances.has(String(id)):
 		s.ledger.open(String(id))
 	_set_cash(s,String(id),cash)

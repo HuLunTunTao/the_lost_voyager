@@ -34,7 +34,7 @@ func _run() -> void:
 	var freight := RpgDeveloperTestPoints.FREIGHT
 	var holding := RpgDeveloperTestPoints.HOLDING
 	var warehouse := RpgDeveloperTestPoints.WAREHOUSE
-	check(RpgDeveloperTestPoints.POINTS.size()==22,"测试点目录完整")
+	check(RpgDeveloperTestPoints.POINTS.size()==23,"测试点目录完整")
 	check(RpgDeveloperTestPoints.apply_point(s,&"control_personal").ok,"个人控股测试点")
 	check(OrganizationAccess.new(s).controls(freight)
 		and s.equity.owners[freight].get("player",0)==6500,"个人 65% 取得控制")
@@ -123,4 +123,12 @@ func _run() -> void:
 	check(s.governance.region(&"qiming_hub").holder==freight
 		and s.governance.region(&"qiming_hub").authority_source==&"conquest"
 		and not s.governance.region(&"qiming_hub").recognized,"强制接管完成测试点")
+	RpgDeveloperTestPoints.apply_point(s,&"shareholder_five_way")
+	var five_result := s.corporate_governance.propose_manager(s,freight,&"player",&"player")
+	check(five_result.ok,"五人各 20% 可发起经理议案")
+	if five_result.ok:
+		s.corporate_governance.cast_vote(s,five_result.id,&"player",CompanyProposal.Vote.YES)
+		s.corporate_governance.advance(s)
+		check(five_result.proposal.status==CompanyProposal.Status.PASSED
+			and s.enterprise.company(s,freight).manager=="player","五人各 20% 的 60% 赞成立即通过")
 	done("developer_test_points")

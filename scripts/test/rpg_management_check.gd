@@ -4,12 +4,12 @@ func _run() -> void:
 	var s := UniverseState.create_new()
 	var ids := setup_firms(s)
 	var e := s.enterprise
-	check(not e.appoint(s,"player",ids[0],"ajiu").ok,"重复任职")
-	check(not e.appoint(s,"player","stlg","bailu").ok,"上市公司")
+	check(not pass_manager(s, StringName(ids[0]), &"ajiu").ok,"重复任职")
+	check(not pass_manager(s, &"stlg", &"bailu").ok,"上市公司")
 	check(not e.buy_ship(s,"player",ids[1],"qiming_hub",e.quote(s)).ok,"委托后购船")
-	check(e.appoint(s,"player",ids[1],"player").ok,"撤回")
+	check(pass_manager(s, StringName(ids[1]), &"player").ok,"撤回")
 	check(not e.policy(s,"ajiu",ids[1],0,true).ok,"旧授权")
-	check(e.appoint(s,"player",ids[0],"bailu").ok and not s.recruit_wingmate("bailu").ok,"岗位冲突")
+	check(pass_manager(s, StringName(ids[0]), &"bailu").ok and not s.recruit_wingmate("bailu").ok,"岗位冲突")
 	RpgSession.start_new_session()
 	for i in 6:
 		await process_frame
@@ -88,7 +88,7 @@ func _run() -> void:
 	freighter.waiting_repair = true
 	freighter.status = "待修"
 	freighter.history.append({"trip":1, "from":&"qiming_hub","to":&"red_iron_belt","item":&"compute_chip","qty":6,"cost":600,"fee":30,"sale":0,"repair":0,"net":-630,"loss":true})
-	e.appoint(s,"player",co_id,"lingyin")
+	pass_manager(s, StringName(co_id), &"lingyin")
 	shell.select_app("home")
 	shell._toggle("Messages")
 	_press(shell.inbox,"联系 小红")

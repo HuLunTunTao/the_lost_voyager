@@ -23,5 +23,4 @@ var contributed := {}
 var last_dividend := -10
 var last_expansion := -1
 var completed: Array[int] = []
-var votes := {}
 var stats := {"sales":0, "deliveries":0, "empty":0, "loss":0, "wages":0, "ships":0, "last_sale":0}

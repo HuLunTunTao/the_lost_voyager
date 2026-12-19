@@ -7,6 +7,7 @@ signal posted(row: Dictionary)
 var entries: Array[Dictionary] = []
 var _active: Dictionary = {}
 var _offers: Dictionary = {}
+var _meetings: Dictionary = {}
 var _serial := 0
 
 
@@ -103,7 +104,60 @@ func sync(s: UniverseState) -> void:
 			_offers[key].summary = "邀请已结束。"
 			_offers.erase(key)
 			changed.emit()
+	_sync_meetings(s)
 	_trim()
+
+
+func _sync_meetings(s: UniverseState) -> void:
+	var live := {}
+	var dirty := false
+	for proposal in s.corporate_governance.proposals:
+		var weight := s.corporate_governance.player_vote_weight(s, proposal)
+		if weight <= 0.0:
+			continue
+		var subject := (
+			"任命 %s 为企业经理" % OrganizationAccess.title(s, proposal.candidate)
+			if proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER
+			else "罢免现任经理"
+		)
+		var title := "第 %04d 号议案 · %s" % [proposal.id, subject]
+		var pending := proposal.is_open() and s.corporate_governance.player_pending_weight(s, proposal) > 0.0
+		var summary := "你的表决权 %.2f%% · " % (weight / 100.0)
+		if proposal.is_open():
+			summary += (
+				"截止第 %d 周期" % proposal.deadline_cycle
+				if pending else "已投票，等待第 %d 周期结算" % proposal.deadline_cycle
+			)
+		else:
+			summary += proposal.status_label()
+			if not proposal.reason.is_empty():
+				summary += " · " + proposal.reason
+		var text := "股东会 · %s" % s.equity.title(proposal.company)
+		if _meetings.has(proposal.id):
+			var old: Dictionary = _meetings[proposal.id]
+			if old.title != title or old.text != text or old.summary != summary or old.pending != pending:
+				old.title = title
+				old.text = text
+				old.summary = summary
+				old.pending = pending
+				dirty = true
+			live[proposal.id] = old
+			continue
+		var target := TabletOpenRequest.new(&"enterprise", &"message", String(proposal.company))
+		target.page = &"meeting"
+		_meetings[proposal.id] = _add(
+			s.economy.cycle, text, target, pending, false, &"enterprise",
+			"股东会", title, summary
+		)
+		live[proposal.id] = _meetings[proposal.id]
+	for id in _meetings.keys():
+		if not live.has(id):
+			_meetings[id].pending = false
+			_meetings[id].summary = "议案记录已失效。"
+			_meetings.erase(id)
+			dirty = true
+	if dirty:
+		changed.emit()
 
 
 func _trim() -> void:

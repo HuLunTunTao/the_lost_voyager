@@ -176,6 +176,20 @@ func authorized(s: UniverseState, id: String, access: OrganizationAccess = null)
 		return true
 	return (access if access else OrganizationAccess.new(s)).controls(id)
 
+
+## 持股、被代表的持股以及议案登记日投票人，都能进入企业详情参与治理。
+func accessible(s: UniverseState, id: String, access: OrganizationAccess = null) -> bool:
+	if authorized(s, id, access):
+		return true
+	if not company(s, id):
+		return false
+	var key := StringName(id)
+	return (
+		s.corporate_governance.player_has_interest(s, key)
+		or s.corporate_governance.player_has_snapshot_ballot(s, key)
+	)
+
+
 func can_manage(s: UniverseState) -> bool:
 	var access := OrganizationAccess.new(s)
 	for id in s.equity.companies:
@@ -231,39 +245,61 @@ func top_up(s: UniverseState, actor: String, id: String, amount: int, q: Diction
 		co.contributed[holder] = int(co.contributed.get(holder,0)) + int(portions[holder])
 	return _ok(s, id, "补资到账")
 
-func appoint(s: UniverseState, actor: String, id: String, person: String) -> Dictionary:
+## 只供股东会已通过的经理任免议案调用；权限判断在议案层。
+func manager_appointment_error(s: UniverseState, id: String, person: String) -> String:
 	var co := company(s, id)
+	if co == null:
+		return "企业不存在或不在营"
 	var p: PersonState = s.people.get(person)
-	if not co or not p or (person != "player" and not p.can_manage_enterprise):
-		return _fail("无效人选")
+	if p == null or (person != "player" and not p.can_manage_enterprise):
+		return "无效人选"
 	if co.manager == person:
-		return _fail("已任职")
-	var units := float(s.equity.owners[id].get(actor, 0))
-	var has_majority := actor == "player" and OrganizationAccess.new(s).controls(id)
-	if not has_majority and units < EquityGraph.TOTAL / 2:
-		return _fail("无任免权")
-	if person != "player" and (p.job != "待聘" or p.employer != ""
+		return "已任职"
+	if person != "player" and (p.job != "待聘" or not p.employer.is_empty()
 			or s.governance.has_assignment(person)):
-		return _fail("岗位冲突")
-	if not has_majority and units == EquityGraph.TOTAL / 2:
-		co.votes[actor] = person
-		for holder in s.equity.owners[id]:
-			if co.votes.get(holder) != person:
-				return _fail("已登记意向，等待另一半股东同意")
-	co.votes.clear()
+		return "岗位冲突"
+	return ""
+
+
+func apply_manager_appointment(s: UniverseState, id: String, person: String) -> Dictionary:
+	var error := manager_appointment_error(s, id, person)
+	if not error.is_empty():
+		return _fail(error)
+	var co := company(s, id)
 	if co.manager not in ["","player"]:
 		var old: PersonState = s.people[co.manager]
 		old.employer = ""
 		old.job = "待聘"
 	co.manager = person
+	if co.status == "经理缺位":
+		co.status = "待派单"
 	s.governance.manager_changed(s,id)
 	if person != "player":
+		var p: PersonState = s.people[person]
 		p.employer = id
 		p.known = true
 		s.knowledge_changed.emit()
 		p.job = "经理"
 		co.policy = 0 if p.risk < 35 else (2 if p.risk > 65 else 1)
 	return _ok(s, id, "经理已更新")
+
+
+func apply_manager_dismissal(s: UniverseState, id: String) -> Dictionary:
+	var co := company(s, id)
+	if co == null:
+		return _fail("企业不存在或不在营")
+	if co.manager.is_empty():
+		return _fail("经理已经空缺")
+	if co.manager not in ["","player"]:
+		var old: PersonState = s.people.get(co.manager)
+		if old:
+			old.employer = ""
+			old.job = "待聘"
+	co.manager = ""
+	co.status = "经理缺位"
+	s.governance.manager_changed(s, StringName(id))
+	return _ok(s, id, "经理已卸任")
+
 
 func policy(s: UniverseState, actor: String, id: String, mode: int, allowed: bool) -> Dictionary:
 	var co := company(s, id)
@@ -481,18 +517,6 @@ func review(s: UniverseState) -> void:
 		var co := company(s,id)
 		if not co:
 			continue
-		if co.votes.get("player","") != "" and s.equity.owners[id].get("xiaohu",0) == EquityGraph.TOTAL / 2:
-			# 平股企业的合伙人独立确认，不把首位股东意向当作双方同意。
-			var candidate: String = co.votes.player
-			var nominee: PersonState = s.people.get(candidate)
-			if nominee and (candidate == "player" or nominee.job == "待聘"):
-				if appoint(s,"xiaohu",id,candidate).ok:
-					# 任命会同步通知监听者；不能跨该通知沿用市场/在航快照。
-					scan.clear()
-					cursors.clear()
-					groups = _group_fleet(s)
-					occupied = _occupied_lanes(s)
-				continue
 		if co.manager in ["","player"]:
 			continue
 		var fleet: Array[ConvoyState] = []

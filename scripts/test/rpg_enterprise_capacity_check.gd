@@ -69,7 +69,7 @@ func _firm(s: UniverseState, name_text: String, manager := "ajiu", capital := 60
 	var id: String = result.id
 	check(service.policy(s, "player", id, 2, expand).ok, "设置扩张授权")
 	if manager != "player":
-		check(service.appoint(s, "player", id, manager).ok, "委托经理")
+		check(pass_manager(s, StringName(id), StringName(manager)).ok, "委托经理")
 	return id
 
 func _authorization_and_selectors() -> void:
@@ -79,7 +79,7 @@ func _authorization_and_selectors() -> void:
 	var cash := s.ledger.cash(id)
 	s.advance_economy(12.0)
 	check(svc.assets(s, id).is_empty() and s.ledger.cash(id) == cash, "禁扩张不得自动购首船")
-	check(svc.appoint(s, "player", id, "player").ok, "撤回委托")
+	check(pass_manager(s, StringName(id), &"player").ok, "撤回委托")
 	check(svc.buy_ship(s, "player", id, _well(0), svc.quote(s)).ok, "未授权自动扩张不应阻止手动购船")
 	check(svc.can_deliver_to(s, _well(0)) and not svc.can_deliver_to(s,&"missing"), "交付井必须存在且有主站市场")
 	var station: WellStationDef = s.wells[_well(0)].primary()
@@ -94,11 +94,11 @@ func _authorization_and_selectors() -> void:
 	check(not svc.buy_ship(s, "player", id, _well(0), svc.quote(s)).ok, "执行时必须再次校验井")
 	var p := PersonState.new("fixture_manager", "测试经理", 50)
 	s.people[p.id] = p
-	check(not svc.manager_roster(s).has(p.id) and not svc.appoint(s,"player",id,p.id).ok,"非经理角色")
+	check(not svc.manager_roster(s).has(p.id) and not pass_manager(s, StringName(id), StringName(p.id)).ok,"非经理角色")
 	p.can_manage_enterprise = true
 	check(svc.manager_roster(s).has(p.id) and svc.manager_roster(s).has("bailu") and not svc.manager_roster(s).has("player"), "选择器应包含数据角色而非固定候选列表")
-	check(svc.appoint(s,"player",id,p.id).ok,"真正可委任的候选数据可进入经理岗位")
-	check(not svc.appoint(s, "player", id, "missing").ok, "不存在的候选人")
+	check(pass_manager(s, StringName(id), StringName(p.id)).ok,"真正可委任的候选数据可进入经理岗位")
+	check(not pass_manager(s, StringName(id), &"missing").ok, "不存在的候选人")
 
 func _real_trip(s: UniverseState, ship: ConvoyState) -> void:
 	var fleet := s.economy.fleet
@@ -117,7 +117,7 @@ func _real_expansion() -> void:
 	var service := s.enterprise
 	var id := _firm(s,"需真实三趟","player")
 	check(service.buy_ship(s,"player",id,_well(0),service.quote(s)).ok, "首船")
-	check(service.appoint(s,"player",id,"ajiu").ok, "三趟前委托")
+	check(pass_manager(s, StringName(id), &"ajiu").ok, "三趟前委托")
 	var co := service.company(s,id)
 	var ship := service.assets(s,id)[0]
 	s.economy.cycle = 1

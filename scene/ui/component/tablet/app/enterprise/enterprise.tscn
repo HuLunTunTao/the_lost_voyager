@@ -95,6 +95,10 @@ size_flags_horizontal = 3
 text = "对外投资"
 size_flags_horizontal = 3
 
+[node name="Tab7" type="Button" parent="Tabs"]
+text = "股东会"
+size_flags_horizontal = 3
+
 [node name="PickerHost" type="VBoxContainer" parent="."]
 visible = false
 size_flags_vertical = 3
