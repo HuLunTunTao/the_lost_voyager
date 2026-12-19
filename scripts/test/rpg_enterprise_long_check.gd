@@ -29,7 +29,7 @@ func simulate(seed_value: int, scenario: String, fixed: bool, verbose: bool) -> 
 	for i in 1000:
 		if fixed:
 			fixture(s)
-		s.advance_economy(12.0)
+		s.advance_time(12.0)
 		if not answered and svc.offer.get("status","") == "待答复":
 			var cash := s.credits
 			svc.answer(s,"player",svc.offer.id,scenario=="B")

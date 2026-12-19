@@ -19,12 +19,12 @@ func _run() -> void:
 	check(s.people.xiaohu.health_of_relation==20,"重复介绍")
 	check(s.recruit_wingmate(&"bailu").ok and not s.recruit_wingmate(&"bailu").ok and s.people.bailu.job=="随队","招募")
 	var cash := l.cash("xiaohu")
-	s.advance_economy(12)
+	s.advance_time(12)
 	var fleet := s.economy.fleet
 	var ship: ConvoyState = fleet.ships.express1
 	fleet.arrive(s,ship,ship.trip)
 	check(l.cash("xiaohu")==cash and s.people.xiaohu.location(s).contains("→"),"中途发薪或位置错误")
-	s.advance_economy(6)
+	s.advance_time(6)
 	fleet.arrive(s,ship,ship.trip)
 	fleet.arrive(s,ship,ship.trip)
 	check(l.cash("xiaohu")==cash+20 and l.page("xiaohu")[0].ref=="express1/1","工资")

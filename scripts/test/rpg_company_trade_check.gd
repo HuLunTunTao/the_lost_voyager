@@ -7,16 +7,16 @@ func _run() -> void:
 	var fleet := s.economy.fleet
 	var c: ConvoyState = s.enterprise.assets(s,ids[0])[0]
 	var before := s.ledger.cash(c.company)
-	s.advance_economy(12)
+	s.advance_time(12)
 	var qty := c.quantity
 	var cost := c.cost
 	var target := s.market_for(s.wells[c.destination].station_id)
 	check(qty>0 and s.ledger.cash(c.company)==before-cost-30,"出港资金")
 	c.physical = true
-	s.advance_economy(13)
+	s.advance_time(13)
 	check(c.phase==ConvoyState.Phase.OUTBOUND,"前后台重复")
 	fleet.arrive(s,c,c.trip)
-	s.advance_economy(6)
+	s.advance_time(6)
 	fleet.arrive(s,c,c.trip,ConvoyState.Phase.OUTBOUND)
 	check(c.phase==ConvoyState.Phase.INBOUND,"错误阶段")
 	var sale: int = target.preview_trade(c.commodity,qty,false).total
@@ -34,9 +34,9 @@ func _run() -> void:
 	check(c.waiting_repair and co.stats.loss==1 and c.history.size()==2,"待修")
 	var loss := co.realized
 	s.ledger.external(c.company,400,"测试补资")
-	s.advance_economy(2)
+	s.advance_time(2)
 	check(not c.waiting_repair and co.realized==loss-400 and s.ledger.cash(c.company)==0,"重建费")
-	s.advance_economy(60)
+	s.advance_time(60)
 	check(c.phase==ConvoyState.Phase.DOCKED and c.status=="缺周转金","无钱不能开船")
 	var spare := UniverseState.create_new()
 	fixture(spare)
@@ -46,7 +46,7 @@ func _run() -> void:
 	spare.economy.fleet.dispatch(spare,empty)
 	check(empty.quantity==0 and empty.airborne(),"空载调度")
 	spare.economy.fleet.arrive(spare,empty,empty.trip)
-	spare.advance_economy(6)
+	spare.advance_time(6)
 	spare.economy.fleet.arrive(spare,empty,empty.trip)
 	check(spare.ledger.cash("xiaohu")==1900 and empty.history[0].net==-30,"空载发薪")
 	_digest()
@@ -59,10 +59,10 @@ func _digest() -> void:
 	s.feed.record_delivery(EconomyEvent.new(&"delivery", &"stlg", -10, "第 2 趟"), {"qty":8,"sale":410})
 	s.feed.record_delivery(EconomyEvent.new(&"delivery", &"red_iron_mining", 30, "其他企业"), {"qty":6,"sale":450})
 	check(not s.news_feed[0].has("voyages"),"未结束就发简报")
-	s.advance_economy(12.0)
+	s.advance_time(12.0)
 	var posts := s.news_feed.filter(func(row): return row.has("voyages") and row.company == &"stlg")
 	check(posts.size()==1 and posts[0].amount==60 and posts[0].voyages==2 and posts[0].quantity==14 and posts[0].sales==1120,"企业简报未汇总")
-	s.advance_economy(12.0)
+	s.advance_time(12.0)
 	var after := s.news_feed.filter(func(row): return row.has("voyages"))
 	check(after.size()==2,"简报重复发布或混入别家企业")
 
@@ -73,7 +73,7 @@ func _physical() -> void:
 	var s := RpgSession.state
 	var ids := setup_firms(s)
 	fixture(s)
-	s.advance_economy(12.0)
+	s.advance_time(12.0)
 	var ship: ConvoyState = s.enterprise.assets(s,ids[0])[0]
 	var trip := ship.trip
 	RpgSession.undock_to_well()
@@ -103,7 +103,7 @@ func _physical() -> void:
 	node.position = node.get_node("Pilot").waypoint
 	ground._traffic._process(0.0)
 	check(ship.phase==ConvoyState.Phase.JUMPING and ship.history.is_empty(),"物化出港")
-	s.advance_economy(6.0)
+	s.advance_time(6.0)
 	RpgSession.enter_gravity_well(ship.destination)
 	for i in 7:
 		await process_frame
@@ -113,6 +113,6 @@ func _physical() -> void:
 	node.position = node.get_node("Pilot").waypoint
 	ground._traffic._process(0.0)
 	check(ship.phase==ConvoyState.Phase.DOCKED and ship.history.size()==1 and ship.history[0].sale>0,"物化结算")
-	s.advance_economy(6.0)
+	s.advance_time(6.0)
 	var posts := s.news_feed.filter(func(row): return row.has("voyages") and row.company == ship.company)
 	check(posts.size()==1 and posts[0].amount==ship.history[0].net,"真实交付未进周期简报")

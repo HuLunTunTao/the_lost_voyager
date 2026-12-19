@@ -117,7 +117,7 @@ func _snapshot_and_deadline() -> void:
 	s.equity.invalidate()
 	check(not _vote(s,proposal,&"xiaohu",CompanyProposal.Vote.YES).ok, "新股东不在登记名册不能投")
 	check(_vote(s,proposal,&"player",CompanyProposal.Vote.YES).ok, "原股东仍按登记日份额投票")
-	s.economy.cycle = proposal.deadline_cycle
+	s.clock.cycle = proposal.deadline_cycle
 	s.corporate_governance.advance(s)
 	check(proposal.status == CompanyProposal.Status.REJECTED, "截止后按登记日快照结算")
 	check(proposal.ballots[&"xingjian"] == CompanyProposal.Vote.UNVOTED, "截止时未投记为逾期未投")
@@ -125,7 +125,7 @@ func _snapshot_and_deadline() -> void:
 
 	id = _company(s,{"player":7000.0,"xiaohu":3000.0})
 	proposal = _proposal(s, id, &"player")
-	s.economy.cycle += 3
+	s.clock.cycle += 3
 	s.corporate_governance.advance(s)
 	check(proposal.status == CompanyProposal.Status.REJECTED and proposal.ballots[&"player"] == CompanyProposal.Vote.UNVOTED,
 		"逾期未投到期按弃权结算")
@@ -210,8 +210,8 @@ func _different_slots_can_coexist() -> void:
 	other.kind = CompanyProposal.Kind.DISMISS_MANAGER
 	other.slot = &"future_other_motion"
 	other.eligible = first.eligible.duplicate()
-	other.created_cycle = s.economy.cycle
-	other.deadline_cycle = s.economy.cycle + 3
+	other.created_cycle = s.clock.cycle
+	other.deadline_cycle = s.clock.cycle + 3
 	s.corporate_governance.proposals.append(other)
 	check(s.corporate_governance.active_for(s,id).size() == 2, "未来不同事项可以同时进入待决议程")
 	check(not s.corporate_governance.propose_manager(s,id,&"player",&"bailu").ok,

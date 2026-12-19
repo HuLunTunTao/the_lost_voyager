@@ -66,11 +66,11 @@ func cooperate(s: UniverseState) -> void:
 
 func quote(s: UniverseState) -> Dictionary:
 	_ticket += 1
-	return {"id":_ticket, "until":s.economy.cycle + 2}
+	return {"id":_ticket, "until":s.clock.cycle + 2}
 
 func _claim(s: UniverseState, actor: String, q: Dictionary) -> bool:
 	var seq := int(q.get("id", 0))
-	if seq <= int(_used.get(actor, 0)) or seq > _ticket or s.economy.cycle > int(q.get("until",-1)):
+	if seq <= int(_used.get(actor, 0)) or seq > _ticket or s.clock.cycle > int(q.get("until",-1)):
 		return false
 	_used[actor] = seq
 	return true
@@ -217,7 +217,7 @@ func _purchase_ship(s: UniverseState, co: CompanyState, well: StringName, count:
 		return _fail("公司还缺 %d Cr" % (PRICE - s.ledger.cash(co.id)))
 	_vessel += 1
 	s.economy.fleet.add(s, key, "货运 %06d" % _vessel, co.id, well, CAP)
-	s.economy.fleet.ships[key].ready_cycle = s.economy.cycle + 1
+	s.economy.fleet.ships[key].ready_cycle = s.clock.cycle + 1
 	co.stats.ships += 1
 	co.status = "待派单"
 	return {"ok":true, "code":"ok", "id":key, "reason":"货船已交付"}
@@ -322,7 +322,7 @@ func _reserve(mode: int, capital: int, ships: Array[ConvoyState]) -> int:
 	return result
 
 func _dividend_due(s: UniverseState, co: CompanyState) -> bool:
-	return s.economy.cycle - co.last_dividend >= 10 and co.realized > co.paid
+	return s.clock.cycle - co.last_dividend >= 10 and co.realized > co.paid
 
 func distributable(s: UniverseState, co: CompanyState) -> int:
 	if not _dividend_due(s, co):
@@ -367,7 +367,7 @@ func _pay_dividend(s: UniverseState, co: CompanyState, amount: int) -> Dictionar
 			rows.append([id, holder, parts[holder], "股息", id])
 	if not s.ledger.batch(rows):
 		return _fail("分红未入账")
-	co.last_dividend = s.economy.cycle
+	co.last_dividend = s.clock.cycle
 	co.paid += amount
 	for holder in ids:
 		co.payouts[holder] = int(co.payouts.get(holder, 0)) + int(parts[holder])
@@ -404,7 +404,7 @@ func _prospect(s: UniverseState) -> Dictionary:
 func _close_offer(s: UniverseState, result: String) -> void:
 	offer.status = result
 	s.people.xiaohu.note(result)
-	s.people.xiaohu.next_review = s.economy.cycle + (12 if result == "已拒绝" else 1)
+	s.people.xiaohu.next_review = s.clock.cycle + (12 if result == "已拒绝" else 1)
 	s.market_changed.emit()
 
 func pending() -> bool:
@@ -413,7 +413,7 @@ func pending() -> bool:
 func answer(s: UniverseState, actor: String, request: int, accept: bool) -> Dictionary:
 	if actor != "player" or offer.get("id",-1) != request or offer.get("status","") != "待答复":
 		return _fail("无效或重复回复")
-	if s.economy.cycle >= offer.until:
+	if s.clock.cycle >= offer.until:
 		_close_offer(s,"已过期")
 		return _fail("邀约已过期")
 	if not accept:
@@ -458,12 +458,12 @@ func consider(s: UniverseState) -> void:
 	if founded != "" or ship.phase != ConvoyState.Phase.DOCKED or hu.vessel != ship.id:
 		return
 	if pending():
-		if s.economy.cycle >= offer.until:
+		if s.clock.cycle >= offer.until:
 			_close_offer(s,"已过期")
 		elif offer.status == "等待靠港":
 			_accept(s)
 		return
-	if s.economy.cycle < hu.next_review or _sample == ship.trip:
+	if s.clock.cycle < hu.next_review or _sample == ship.trip:
 		return
 	_sample = ship.trip
 	var plan := _prospect(s)
@@ -473,7 +473,7 @@ func consider(s: UniverseState) -> void:
 		_launch(s, plan)
 	elif hu.known and hu.willing and hu.health_of_relation + hu.social >= 80:
 		_message += 1
-		offer = plan.merged({"id":_message,"until":s.economy.cycle+8,"status":"待答复","founder":"xiaohu","recipient":"player"})
+		offer = plan.merged({"id":_message,"until":s.clock.cycle+8,"status":"待答复","founder":"xiaohu","recipient":"player"})
 		inbox.push_front(offer)
 		if inbox.size() > 10:
 			inbox.pop_back()
@@ -504,7 +504,7 @@ func _occupied_lanes(s: UniverseState) -> Dictionary:
 	return occupied
 
 func review(s: UniverseState) -> void:
-	if pending() and s.economy.cycle >= offer.until:
+	if pending() and s.clock.cycle >= offer.until:
 		_close_offer(s,"已过期")
 	var ids := s.equity.companies.keys()
 	ids.sort()
@@ -523,7 +523,7 @@ func review(s: UniverseState) -> void:
 		if groups.has(String(id)):
 			fleet = groups[String(id)]
 		var cash := s.ledger.cash(id)
-		var resize := cash >= PRICE + 800 and _can_expand(co, fleet, s.economy.cycle)
+		var resize := cash >= PRICE + 800 and _can_expand(co, fleet, s.clock.cycle)
 		var dividend := _dividend_due(s, co) and mini(co.realized - co.paid, cash - 800) >= 4
 		if not resize and not dividend:
 			continue
@@ -549,7 +549,7 @@ func review(s: UniverseState) -> void:
 						fleet.append(vessel)
 						groups[String(id)] = fleet
 						occupied[FreightRoutes.lane_key(route.origin, route.dest)] = true
-						co.last_expansion = s.economy.cycle
+						co.last_expansion = s.clock.cycle
 						held_cash = maxi(_reserve(co.policy, working, fleet), new_capital + (held_cash if fleet.size() > 1 else 0))
 						changed = true
 		if dividend:

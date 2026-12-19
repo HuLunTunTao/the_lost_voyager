@@ -30,10 +30,10 @@ func _run() -> void:
 		t.update_traffic(p,1.0)
 		check(t.rows.size()==mini(size,12),"交通数量：%d" % size)
 	if not t.rows.is_empty():
-		var before := s.economy.seconds
+		var before := s.clock.seconds
 		for c: ConvoyState in s.economy.fleet.ships.values(): c.phase=ConvoyState.Phase.DOCKED
 		t.update_traffic(p,1.0)
-		check(t.rows.is_empty() and s.economy.seconds==before,"离开在途状态清除标记，不推进经济")
+		check(t.rows.is_empty() and s.clock.seconds==before,"离开在途状态清除标记，不推进经济")
 	var wid := s.current_well_id
 	var company := s.get_station_operator(s.current_well().station_id)
 	s.set_control(wid,&"south")

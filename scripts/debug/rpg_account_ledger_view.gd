@@ -72,7 +72,7 @@ func _use_original() -> void:
 
 func _use_isolated() -> void:
 	world = UniverseState.create_new()
-	world.advance_economy(240.0)
+	world.advance_time(240.0)
 	_refresh()
 
 func _show() -> void:
@@ -110,7 +110,7 @@ func _refresh() -> void:
 	if not filter.is_empty():
 		ids = ids.filter(func(key): return (str(key) + world.equity.title(key)).containsn(filter))
 	ids.sort()
-	about.text = "%s · T+%d · 最新 100 条/账户" % ["隔离新局" if world != original else "正式会话", world.economy.cycle]
+	about.text = "%s · T+%d · 最新 100 条/账户" % ["隔离新局" if world != original else "正式会话", world.clock.cycle]
 	locked = true
 	picker.clear()
 	var pages := maxi(1, ceili(ids.size() / float(PAGE_SIZE)))

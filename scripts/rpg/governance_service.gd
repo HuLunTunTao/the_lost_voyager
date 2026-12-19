@@ -260,7 +260,7 @@ func appoint_office(s: UniverseState, actor: StringName, gov_id: StringName, rol
 		return _failure("该人选不属于此招募来源")
 	_release_office(s,gov_id,role)
 	var info: Dictionary = OFFICE_INFO[role]
-	government.offices[role] = {"holder":person.id, "source":source, "payer":payer, "salary":int(info.salary), "since":s.economy.cycle}
+	government.offices[role] = {"holder":person.id, "source":source, "payer":payer, "salary":int(info.salary), "since":s.clock.cycle}
 	person.job = String(info.title)
 	person.known = true
 	s.market_changed.emit()
@@ -407,7 +407,7 @@ func _success(reason: String) -> Dictionary:
 
 func charter_quote(s: UniverseState, id: StringName, company: StringName) -> Dictionary:
 	var r := region(id)
-	if not is_open(r,s.economy.cycle):
+	if not is_open(r,s.clock.cycle):
 		return _failure("本任期的申请窗口尚未开放或已经关闭")
 	if not r.reservation.is_empty():
 		return _failure("下一任已经预约")
@@ -426,7 +426,7 @@ func reserve_charter(s: UniverseState, request: Dictionary) -> Dictionary:
 		return _failure("报价无效或已使用，请重新预览")
 	_quotes.erase(company)
 	var r := region(request.well)
-	if not is_open(r,s.economy.cycle) or r.term != request.term or not r.reservation.is_empty():
+	if not is_open(r,s.clock.cycle) or r.term != request.term or not r.reservation.is_empty():
 		return _failure("任期或名额已经变化")
 	var q := qualification(s, company)
 	if q.is_empty() or not q.ok:
@@ -515,7 +515,7 @@ func occupy(s: UniverseState, company: StringName, well_id: StringName) -> Dicti
 
 func _transition(s: UniverseState, r: RegionalState, to: StringName, as_company: bool, origin: StringName = &"authorized") -> void:
 	var previous := r.holder
-	r.terms.push_front({"holder":previous,"start":r.start,"end":s.economy.cycle,"term":r.term})
+	r.terms.push_front({"holder":previous,"start":r.start,"end":s.clock.cycle,"term":r.term})
 	if r.terms.size() > 24:
 		r.terms.pop_back()
 	r.term += 1
@@ -525,8 +525,8 @@ func _transition(s: UniverseState, r: RegionalState, to: StringName, as_company:
 	r.kind = RegionalState.Authority.ENTERPRISE if as_company else RegionalState.Authority.GOVERNMENT
 	r.authority_source = origin if as_company else &"government"
 	r.recognized = origin != &"conquest"
-	r.start = s.economy.cycle
-	r.deadline = s.economy.cycle + TERM_LENGTH if as_company and origin != &"conquest" else -1
+	r.start = s.clock.cycle
+	r.deadline = s.clock.cycle + TERM_LENGTH if as_company and origin != &"conquest" else -1
 	r.share_bps = SHARE if as_company else 0
 	r.pending = {}
 	r.reservation = {}
@@ -548,7 +548,7 @@ func can_manage(s: UniverseState, r: RegionalState, actor: StringName = &"player
 	if r.kind == RegionalState.Authority.GOVERNMENT:
 		var government: GovernmentState = governments.get(r.holder)
 		return government != null and actor == government.leader
-	if r.deadline >= 0 and s.economy.cycle >= r.deadline:
+	if r.deadline >= 0 and s.clock.cycle >= r.deadline:
 		return false
 	var co := s.enterprise.company(s,r.holder)
 	return co != null and not actor.is_empty() and (co.manager == actor or (r.administrator == actor and director_valid(s,r)))
@@ -577,7 +577,7 @@ func delegates(s: UniverseState, r: RegionalState) -> Array[String]:
 
 func assign(s: UniverseState, id: StringName, term: int, representative: StringName, strategy: int) -> Dictionary:
 	var r := region(id)
-	if not r or r.kind != RegionalState.Authority.ENTERPRISE or r.term != term or not majority(s,r.holder) or (r.deadline >= 0 and s.economy.cycle >= r.deadline):
+	if not r or r.kind != RegionalState.Authority.ENTERPRISE or r.term != term or not majority(s,r.holder) or (r.deadline >= 0 and s.clock.cycle >= r.deadline):
 		return _failure("只有控制该企业方可任免")
 	if strategy < 0 or strategy > 2:
 		return _failure("方针无效")
@@ -612,19 +612,19 @@ func policy(s: UniverseState, id: StringName, actor: StringName, term: int, vers
 	var r := region(id)
 	if not r or not can_manage(s,r,actor) or r.term != term or r.version != version:
 		return _failure("权限、任期或报价已改变")
-	if r.deadline >= 0 and s.economy.cycle+1 >= r.deadline:
+	if r.deadline >= 0 and s.clock.cycle+1 >= r.deadline:
 		return _failure("本任期已没有可生效周期")
 	if bps < 0 or bps > TAX_LIMIT or bps % 100 != 0 or budget < 0 or budget >= COST.size():
 		return _failure("政策范围无效")
 	if not r.pending.is_empty() and r.pending.actor != actor:
 		return _failure("已有另一名获权人提交的待生效政策")
 	r.version += 1
-	r.pending = {"actor":actor,"rate":bps,"service":budget,"cycle":s.economy.cycle+1,
+	r.pending = {"actor":actor,"rate":bps,"service":budget,"cycle":s.clock.cycle+1,
 		"term":r.term,"mandate":r.mandate}
-	return _success("政策已排程，星历 %s 生效" % GameCalendar.short_label(s.economy.cycle+1))
+	return _success("政策已排程，星历 %s 生效" % GameCalendar.short_label(s.clock.cycle+1))
 
 func _notice(s: UniverseState, r: RegionalState, title: String, company: StringName, requested_term: int) -> void:
-	s.tablet.messages.region_event(s.economy.cycle,r.well,company,requested_term,title)
+	s.tablet.messages.region_event(s.clock.cycle,r.well,company,requested_term,title)
 
 func close_period(s: UniverseState) -> void:
 	for r: RegionalState in regions.values():
@@ -655,7 +655,7 @@ func close_period(s: UniverseState) -> void:
 			s.well_changed.emit(r.well, UniverseState.Change.INFO)
 
 func begin_period(s: UniverseState) -> void:
-	var cycle := s.economy.cycle
+	var cycle := s.clock.cycle
 	_pay_offices(s)
 	for r: RegionalState in regions.values():
 		if r.deadline == cycle:

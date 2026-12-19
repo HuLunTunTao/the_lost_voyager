@@ -73,7 +73,7 @@ func _run() -> void:
 		and s.governance.governments[&"iron_civil"].leader==&"player","多政府测试点")
 	RpgDeveloperTestPoints.apply_point(s,&"charter_window")
 	var rim := s.governance.region(GovernanceService.RIM)
-	check(s.governance.is_open(rim,s.economy.cycle)
+	check(s.governance.is_open(rim,s.clock.cycle)
 		and s.governance.qualification(s,freight).get("ok",false),"企业治权申请测试点")
 	RpgDeveloperTestPoints.apply_point(s,&"force_takeover")
 	var required := int(s.governance.conquest_quote(s,freight,&"qiming_hub").get("required",0))

@@ -126,8 +126,8 @@ func _run() -> void:
 		other.slot = &"future_other_motion"
 		other.proposer = &"player"
 		other.eligible = another.proposal.eligible.duplicate()
-		other.created_cycle = s.economy.cycle
-		other.deadline_cycle = s.economy.cycle + 3
+		other.created_cycle = s.clock.cycle
+		other.deadline_cycle = s.clock.cycle + 3
 		s.corporate_governance.proposals.append(other)
 		panel._refresh()
 		await process_frame
@@ -150,8 +150,8 @@ func _run() -> void:
 			more.slot = &"future_more_%d" % i
 			more.proposer = &"player"
 			more.eligible = another.proposal.eligible.duplicate()
-			more.created_cycle = s.economy.cycle
-			more.deadline_cycle = s.economy.cycle + 3
+			more.created_cycle = s.clock.cycle
+			more.deadline_cycle = s.clock.cycle + 3
 			s.corporate_governance.proposals.append(more)
 		panel._refresh()
 		await process_frame

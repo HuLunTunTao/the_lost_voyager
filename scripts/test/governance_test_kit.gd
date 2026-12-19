@@ -1,7 +1,7 @@
 extends "res://scripts/test/enterprise_checks.gd"
 
 func advance(s: UniverseState, cycles: int) -> void:
-	s.advance_economy(float(cycles * EconomySimulation.PERIOD))
+	s.advance_time(float(cycles * GameClock.PERIOD))
 
 func charter_company(s: UniverseState, name_text := "领航运输") -> StringName:
 	s.credits = 11000
@@ -23,6 +23,6 @@ func same_accounts(s: UniverseState) -> bool:
 
 func charter_open(s: UniverseState) -> RegionalState:
 	var r := s.governance.region(GovernanceService.RIM)
-	if s.economy.cycle < r.deadline-GovernanceService.WINDOW:
-		advance(s,r.deadline-GovernanceService.WINDOW-s.economy.cycle)
+	if s.clock.cycle < r.deadline-GovernanceService.WINDOW:
+		advance(s,r.deadline-GovernanceService.WINDOW-s.clock.cycle)
 	return r

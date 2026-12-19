@@ -33,12 +33,12 @@ func _simulate(seed: int, case_id: String) -> void:
 			var row: Dictionary = each.periods.back()
 			check(row.opening+row.retained-row.cost==row.closing and row.tax==row.retained+row.share,
 				"财政、税款拆分守恒")
-		if case_id=="rotation" and s.economy.cycle==20:
+		if case_id=="rotation" and s.clock.cycle==20:
 			var quote := s.governance.charter_quote(s,r.well,firm)
 			check(quote.ok and s.governance.reserve_charter(s,quote).ok,"长测有效预约")
-		if case_id=="rotation" and s.economy.cycle==30:
+		if case_id=="rotation" and s.clock.cycle==30:
 			check(r.holder==firm,"长测已接任")
-		if case_id=="rotation" and s.economy.cycle==150:
+		if case_id=="rotation" and s.clock.cycle==150:
 			check(r.holder==GovernanceService.FALLBACK,"长测期满归还")
 	var stops := {}
 	var totals := {}

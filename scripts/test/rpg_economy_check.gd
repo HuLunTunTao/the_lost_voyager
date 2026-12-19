@@ -28,9 +28,9 @@ func _run() -> void:
 	check(s.credits == 698 and graph.owners.stlg.player == 4, "买入记账")
 	exchange.order(s, &"stlg", &"sell", 4)
 	check(s.credits == 1096 and not graph.owners.stlg.has("player"), "卖出记账")
-	s.advance_economy(11.9)
-	check(s.economy.cycle == 0, "提前结算")
-	s.advance_economy(0.2)
+	s.advance_time(11.9)
+	check(s.clock.cycle == 0, "提前结算")
+	s.advance_time(0.2)
 	var fleet := s.economy.fleet
 	var c: ConvoyState = fleet.ships.iron
 	check(c.airborne() and c.quantity > 0, "矿运未发货")
@@ -39,7 +39,7 @@ func _run() -> void:
 	var price: int = exchange.prices.stlg
 	c.physical = true
 	c.targeted = true
-	s.advance_economy(5)
+	s.advance_time(5)
 	check(c.phase == ConvoyState.Phase.OUTBOUND, "物化商船被后台结算")
 	var loot := fleet.destroy(s, c, c.trip)
 	check(loot > 0 and fleet.destroy(s, c, c.trip) == 0, "残骸重复结算")
@@ -56,7 +56,7 @@ func _run() -> void:
 	s.venture.invest(s)
 	check(graph.owners.startup.player > 500 and fleet.ships.size() == 5, "创投入股")
 	for i in 1000:
-		s.advance_economy(12.0)
+		s.advance_time(12.0)
 		for market: StationMarketState in s.markets.values():
 			for cid in s.commodities:
 				var stock := market.stock_of(cid)
@@ -77,7 +77,7 @@ func _run() -> void:
 
 func _delivery_check() -> void:
 	var s := UniverseState.create_new(47)
-	s.advance_economy(12)
+	s.advance_time(12)
 	var fleet := s.economy.fleet
 	var c: ConvoyState = fleet.ships.express1
 	var dest := s.market_for(s.wells[c.destination].station_id)
@@ -87,7 +87,7 @@ func _delivery_check() -> void:
 	var journey := c.trip
 	fleet.arrive(s, c, journey)
 	check(c.phase == ConvoyState.Phase.JUMPING and dest.stock_of(cid) == stock, "出港提前售货")
-	s.advance_economy(6)
+	s.advance_time(6)
 	check(c.phase == ConvoyState.Phase.INBOUND and c.well == c.destination, "跃迁到达失败")
 	fleet.arrive(s, c, journey)
 	var result: int = s.equity.companies.stlg.operating_result

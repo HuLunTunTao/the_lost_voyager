@@ -217,7 +217,7 @@ func _government_layout_check() -> void:
 	check(s.governance.government_balance(s,id) == balance,"企业治权不并入政府金库")
 	check(not s.governance.can_manage(s,s.governance.region(rim),s.governance.governments[id].leader),"首脑不自动担任企业治权管理人")
 	await _capture("qiming_charter")
-	s.governance.region(rim).deadline = s.economy.cycle
+	s.governance.region(rim).deadline = s.clock.cycle
 	page.refresh()
 	check(page.get_node("%Rows").find_children("*","GridContainer",true,false).size() == 3,"排除到期企业治权")
 	s.governance.region(rim).deadline += 5

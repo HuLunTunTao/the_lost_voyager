@@ -34,6 +34,9 @@ var credits: int:
 func _init() -> void:
 	ledger.open("player")
 	ledger.external("player", INITIAL_CREDITS, "新局初始资金")
+	clock.second_elapsed.connect(_on_clock_second_elapsed)
+	clock.cycle_ending.connect(_on_clock_cycle_ending)
+	clock.cycle_started.connect(_on_clock_cycle_started)
 
 ## commodity_id -> int
 var cargo: Dictionary = {}
@@ -100,6 +103,7 @@ var news_feed: Array[Dictionary] = []
 signal market_changed
 signal news_changed
 
+var clock := GameClock.new()
 var economy := EconomySimulation.new()
 var equity := EquityGraph.new()
 var exchange := StockExchange.new()
@@ -107,11 +111,24 @@ var venture := VentureSimulation.new()
 var feed := SpaceNetFeed.new()
 var net_tab := 0
 
-func advance_economy(delta: float) -> void:
-	var previous := economy.cycle
-	economy.advance(self, delta)
-	if previous != economy.cycle:
+func advance_time(delta: float) -> void:
+	var previous := clock.cycle
+	clock.advance(delta)
+	if previous != clock.cycle:
 		tablet.messages.sync(self)
+
+
+func _on_clock_second_elapsed() -> void:
+	economy.step_second(self)
+
+
+func _on_clock_cycle_ending() -> void:
+	economy.finish_cycle(self)
+
+
+func _on_clock_cycle_started(now_cycle: int) -> void:
+	economy.begin_cycle(self, now_cycle)
+
 
 func record_event(event: EconomyEvent) -> void:
 	var affected := equity.settle(event.company, event.amount)
@@ -145,7 +162,7 @@ func reveal_intel(price: int) -> String:
 	knowledge_changed.emit()
 	feed.post(self, EconomyEvent.new(&"intel", &"shattered_freeport", 0, "黑匣子揭露碎星离岸 SPV 的代持关系"))
 	var text := "星查查已解锁碎星离岸 SPV"
-	tablet.messages.intel_unlocked(economy.cycle, text)
+	tablet.messages.intel_unlocked(clock.cycle, text)
 	return text
 
 static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> UniverseState:
@@ -713,7 +730,7 @@ func accept_quest(quest_id: StringName) -> bool:
 		return false
 	q.status = RpgQuestState.Status.ACTIVE
 	_sync_cargo_quests(false)
-	tablet.messages.quest_update(economy.cycle, q, "已接取")
+	tablet.messages.quest_update(clock.cycle, q, "已接取")
 	return true
 
 
@@ -730,7 +747,7 @@ func record_pirate_kill(well_id: StringName) -> void:
 		q.status = RpgQuestState.Status.READY_TO_TURN_IN
 		push_news("空域战报", "碎星边缘海盗小队遭自由编队重创", "酒馆赏金板已点亮结算标记。")
 
-	tablet.messages.quest_update(economy.cycle, q, q.status_label())
+	tablet.messages.quest_update(clock.cycle, q, q.status_label())
 
 
 func turn_in_quest(quest_id: StringName) -> Dictionary:
@@ -754,7 +771,7 @@ func turn_in_quest(quest_id: StringName) -> Dictionary:
 		push_news("赏金结算", "碎星边缘清剿悬赏已由小方结清", "海盗频道吐槽：现在连自由舰长都带护航编队了？")
 	ledger.external("player", q.reward_credits, "任务奖励")
 	q.status = RpgQuestState.Status.COMPLETED
-	tablet.messages.quest_update(economy.cycle, q, "已完成")
+	tablet.messages.quest_update(clock.cycle, q, "已完成")
 	knowledge_changed.emit()
 	return {"ok": true, "reward": q.reward_credits, "note": q.reward_note}
 
@@ -772,7 +789,7 @@ func push_news(tag: String, title: String, detail: String, extra: Dictionary = {
 		"tag": tag,
 		"title": title,
 		"detail": detail,
-		"cycle": economy.cycle,
+		"cycle": clock.cycle,
 	}.merged(extra))
 	if news_feed.size() > 100:
 		news_feed.resize(100)
@@ -789,7 +806,7 @@ func _sync_cargo_quests(notify: bool = true) -> void:
 	q.progress = mini(q.target, cargo_qty(&"fusion_cell"))
 	q.status = RpgQuestState.Status.READY_TO_TURN_IN if q.progress >= q.target else RpgQuestState.Status.ACTIVE
 	if notify and before != q.progress:
-		tablet.messages.quest_update(economy.cycle, q, q.status_label())
+		tablet.messages.quest_update(clock.cycle, q, q.status_label())
 
 
 func _find_weapon_shop_entry(shop_weapon_id: StringName) -> Dictionary:

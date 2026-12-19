@@ -40,12 +40,12 @@ func _run() -> void:
 
 	var s := UniverseState.create_new()
 	var news := {}
-	s.economy.seconds = 6
-	s.economy.remainder = 0.25
-	check(is_equal_approx(s.economy.cycle_progress(),0.5208333333), "当前周期进度由整秒与余量派生")
-	check(s.economy.cycle_progress_percent() == 52, "当前周期百分比向下取整")
-	s.economy.remainder = 0.0
-	s.economy.cycle = 359
+	s.clock.seconds = 6
+	s.clock.remainder = 0.25
+	check(is_equal_approx(s.clock.cycle_progress(),0.5208333333), "当前周期进度由整秒与余量派生")
+	check(s.clock.cycle_progress_percent() == 52, "当前周期百分比向下取整")
+	s.clock.remainder = 0.0
+	s.clock.cycle = 359
 	s.push_news("星网快讯","测试新闻","正文")
 	news = s.news_feed[0]
 	check(int(news.get("cycle",-1)) == 359, "新闻自动记录发生周期")
@@ -73,19 +73,19 @@ func _run() -> void:
 	var calendar_width := calendar_font.get_string_size(
 		calendar.text,HORIZONTAL_ALIGNMENT_LEFT,-1,calendar.get_theme_font_size("font_size")).x
 	check(calendar_width <= calendar.size.x + 0.5, "星历和周期百分比不被顶栏截断")
-	s.economy.seconds = 9
+	s.clock.seconds = 9
 	await process_frame
 	await process_frame
 	check(calendar.text == "◢ 星历 318·359 · 75%", "平板顶栏每帧刷新周期进度")
 	check(topbar._calendar_label.text == "318·359 · 75%", "未开平板顶栏每帧刷新周期进度")
-	s.economy.cycle = 360
-	s.economy.seconds = 12
+	s.clock.cycle = 360
+	s.clock.seconds = 12
 	shell._refresh()
 	check(calendar.text == "◢ 星历 319·000 · 0%", "跨年后顶栏刷新并归零进度")
 	topbar.refresh(s,"启明港")
 	check(topbar._calendar_label.text == "319·000 · 0%", "未开平板顶栏随周期刷新")
-	s.economy.cycle = 725
-	s.economy.seconds = 725 * 12 + 6
+	s.clock.cycle = 725
+	s.clock.seconds = 725 * 12 + 6
 	shell._refresh()
 	check(calendar.text == "◢ 星历 320·005 · 50%", "跨年后的年内周期")
 	topbar.queue_free()

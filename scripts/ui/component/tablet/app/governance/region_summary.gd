@@ -17,6 +17,6 @@ func bind(state: UniverseState, id: StringName) -> void:
 	%Risk.text = GovernanceMoney.risk(state.get_well_danger(id))
 	%Term.visible = region.deadline >= 0
 	if %Term.visible:
-		%Term.value = 100.0*float(region.deadline-state.economy.cycle)/maxi(1,region.deadline-region.start)
+		%Term.value = 100.0*float(region.deadline-state.clock.cycle)/maxi(1,region.deadline-region.start)
 		%Term.tooltip_text = "企业治权至 %s · 剩 %d 周期" % [
-			GameCalendar.short_label(region.deadline),maxi(0, region.deadline-state.economy.cycle)]
+			GameCalendar.short_label(region.deadline),maxi(0, region.deadline-state.clock.cycle)]

@@ -123,7 +123,7 @@ func refresh() -> void:
 		%Authority.text = "地方政府  /  正式治权" if _region else "公开航行区域"
 	%TermMeter.visible = limited
 	if limited:
-		var left := maxi(0,_region.deadline-state.economy.cycle)
+		var left := maxi(0,_region.deadline-state.clock.cycle)
 		%Term.text = "任期 %02d  ·  至 %s  ·  剩 %d 周期" % [
 			_region.term,GameCalendar.short_label(_region.deadline),left]
 		%TermMeter.value = 100.0*left/maxi(1,_region.deadline-_region.start)
@@ -188,7 +188,7 @@ func refresh() -> void:
 		%Samples.text = "近 12 期  ·  与前 12 期差 %s" % GovernanceMoney.amount(newer-older)
 	else:
 		%Samples.text = "近 12 期  ·  已结算 %d / 12 期" % count
-	(%Chart as FiscalChart).bind(rows,state.economy.cycle,well_id)
+	(%Chart as FiscalChart).bind(rows,state.clock.cycle,well_id)
 	if pane == &"ledger" and not editable or pane == &"delegates" and not %ShowDelegates.visible:
 		pane = &""
 		%Feedback.text = "当前任期权限已失效，已返回区域概览。"
@@ -457,7 +457,7 @@ func _charter(rebuild := true) -> void:
 	var terms := "每任 %d 周期 · %s 分成" % [GovernanceService.TERM_LENGTH,GovernanceMoney.percent(GovernanceService.SHARE)]
 	if not _region.reservation.is_empty():
 		terms += "\n下一任已预约 · " + state.equity.title(_region.reservation.company)
-	elif state.governance.is_open(_region,state.economy.cycle):
+	elif state.governance.is_open(_region,state.clock.cycle):
 		terms += "\n申请开放至 %s（不含）" % GameCalendar.short_label(_region.deadline)
 	elif _region.deadline >= 0:
 		terms += "\n%s 开放申请" % GameCalendar.short_label(_region.deadline-GovernanceService.WINDOW)
@@ -482,7 +482,7 @@ func _charter(rebuild := true) -> void:
 	else:
 		%Charter.get_node("Estimate").text = "历史样本不足。分成不保证覆盖授权费。"
 	%Charter.get_node("Register").visible = not state.enterprise.can_manage(state)
-	%Charter.get_node("Offer").disabled = _show_stale or not bool(q.get("ok",false)) or not state.governance.is_open(_region,state.economy.cycle) or not _region.reservation.is_empty()
+	%Charter.get_node("Offer").disabled = _show_stale or not bool(q.get("ok",false)) or not state.governance.is_open(_region,state.clock.cycle) or not _region.reservation.is_empty()
 
 func _quote() -> void:
 	var quote := state.governance.charter_quote(state,well_id,_candidate_company)

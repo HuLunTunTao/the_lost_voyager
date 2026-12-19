@@ -33,9 +33,9 @@ func receipt(s: UniverseState, text: String, target: TabletOpenRequest) -> void:
 	var station := s.get_station(target.station_id)
 	if target.app == &"trade":
 		var source := station.display_name + " · 交易所" if station else "交易所"
-		_add(s.economy.cycle, text, target, false, false, &"trade", source, "货物成交", text)
+		_add(s.clock.cycle, text, target, false, false, &"trade", source, "货物成交", text)
 	else:
-		_add(s.economy.cycle, text, target, false, false, &"finance", "证券交易所",
+		_add(s.clock.cycle, text, target, false, false, &"finance", "证券交易所",
 			s.equity.title(target.subject) + " · 证券清算", text)
 	_trim()
 
@@ -68,7 +68,7 @@ func sync(s: UniverseState) -> void:
 		var request := TabletOpenRequest.new(&"enterprise", &"message", a.company, a.ship, a.trip)
 		if not _active.has(key):
 			_active[key] = _add(
-				s.economy.cycle, "%s · %s · %s" % [s.equity.title(a.company), ship.title, a.status], request, true,
+				s.clock.cycle, "%s · %s · %s" % [s.equity.title(a.company), ship.title, a.status], request, true,
 				false, &"enterprise", s.equity.title(a.company), ship.title + " · " + str(a.status),
 				"前往企业管理查看舰船状态和航次详情。"
 			)
@@ -95,7 +95,7 @@ func sync(s: UniverseState) -> void:
 		var request := TabletOpenRequest.new(&"contacts", &"message", "xiaohu")
 		var pending: bool = offer.status in ["待答复", "等待靠港"]
 		if pending: request.page = str(offer.id)
-		_offers[offer.id] = _add(s.economy.cycle, text, request, pending, true, &"contacts",
+		_offers[offer.id] = _add(s.clock.cycle, text, request, pending, true, &"contacts",
 			"小胡", "合伙邀请 #%d" % offer.id, str(offer.status) + (" · 前往联系人查看邀请" if pending else ""))
 	for key in _offers.keys():
 		if not s.enterprise.inbox.any(func(o: Dictionary) -> bool: return o.id == key):
@@ -146,7 +146,7 @@ func _sync_meetings(s: UniverseState) -> void:
 		var target := TabletOpenRequest.new(&"enterprise", &"message", String(proposal.company))
 		target.page = &"meeting"
 		_meetings[proposal.id] = _add(
-			s.economy.cycle, text, target, pending, false, &"enterprise",
+			s.clock.cycle, text, target, pending, false, &"enterprise",
 			"股东会", title, summary
 		)
 		live[proposal.id] = _meetings[proposal.id]

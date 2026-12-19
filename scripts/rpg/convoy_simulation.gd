@@ -18,7 +18,7 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	var market := FreightRoutes.market_at(s, c.well)
 	if not market:
 		return
-	if c.phase != ConvoyState.Phase.DOCKED or c.ready_cycle > s.economy.cycle:
+	if c.phase != ConvoyState.Phase.DOCKED or c.ready_cycle > s.clock.cycle:
 		return
 	var co: CompanyState = s.equity.companies[c.company]
 	if co.managed and co.manager.is_empty():
@@ -166,7 +166,7 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool) -> bool:
 			s.governance.record_sale(s,receipt,c.quantity,true)
 			co.stats.sales += c.quantity
 			co.stats.deliveries += 1
-			co.stats.last_sale = s.economy.cycle
+			co.stats.last_sale = s.clock.cycle
 		else:
 			co.stats.empty += 1
 	if c.quantity > 0:

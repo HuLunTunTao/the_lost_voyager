@@ -60,5 +60,5 @@ func _feedback() -> void:
 	var delta := GovernanceService.portion(gross,bps,true)-GovernanceService.portion(gross,_region.tax_bps,true)
 	%Actual.text = "草案 · %s · %d Cr / 周期" % [GovernanceService.SERVICE[_tier],GovernanceService.COST[_tier]]
 	%Impact.text = ("现有成交额不变时：税款差额 %s · 星历 %s 生效" % [
-		GovernanceMoney.amount(delta),GameCalendar.short_label(_state.economy.cycle+1)]) if _version == _region.version else "现行政策版本有变化。用「还原」重新核对。"
-	%Apply.disabled = not _dirty or _version != _region.version or (_region.deadline>=0 and _state.economy.cycle+1>=_region.deadline)
+		GovernanceMoney.amount(delta),GameCalendar.short_label(_state.clock.cycle+1)]) if _version == _region.version else "现行政策版本有变化。用「还原」重新核对。"
+	%Apply.disabled = not _dirty or _version != _region.version or (_region.deadline>=0 and _state.clock.cycle+1>=_region.deadline)

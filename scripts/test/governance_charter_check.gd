@@ -17,7 +17,7 @@ func _run() -> void:
 	var player := s.credits
 	var firm: Dictionary = s.equity.owners[id].duplicate()
 	var port := s.get_station_operator(&"shattered_outpost")
-	advance(s,r.deadline-s.economy.cycle)
+	advance(s,r.deadline-s.clock.cycle)
 	check(r.holder==id and r.term==term+1 and g.can_manage(s,r),"到期切换")
 	check(s.credits==player and s.equity.owners[id]==firm and s.get_station_operator(&"shattered_outpost")==port,"账户、股权与运营方独立")
 	check(not g.policy(s,r.well,&"player",term,r.version,800,2).ok,"旧任期命令无效")

@@ -584,12 +584,12 @@ func _refresh_calendar_label() -> void:
 	var label := status.get_node_or_null("Calendar") as Label
 	if label == null:
 		return
-	var percent: int = _state.economy.cycle_progress_percent()
-	var text := "◢ 星历 %s · %d%%" % [GameCalendar.short_label(_state.economy.cycle),percent]
+	var percent: int = _state.clock.cycle_progress_percent()
+	var text := "◢ 星历 %s · %d%%" % [GameCalendar.short_label(_state.clock.cycle),percent]
 	if label.text != text:
 		label.text = text
 	var tooltip := "%s\n当前周期已过 %d%%" % [
-		GameCalendar.full_label(_state.economy.cycle),percent]
+		GameCalendar.full_label(_state.clock.cycle),percent]
 	if label.tooltip_text != tooltip:
 		label.tooltip_text = tooltip
 

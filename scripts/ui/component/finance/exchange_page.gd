@@ -53,7 +53,7 @@ func select_stock(id: StringName) -> void:
 
 func _sync_chart() -> void:
 	var ex := state.exchange
-	var cycle := state.economy.cycle
+	var cycle := state.clock.cycle
 	var history: Array = ex.history[ticker]
 	var current: Dictionary = ex.current[ticker]
 	if _shown != ticker or _cycle != cycle:

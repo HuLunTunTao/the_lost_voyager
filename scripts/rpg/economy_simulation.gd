@@ -1,7 +1,6 @@
 class_name EconomySimulation
 extends RefCounted
 
-const PERIOD := 12
 const INDUSTRY := {
 	"tide_port":{"fusion_cell":-2,"synth_milk_tea":2},
 	"forge_station":{"red_iron_ore":-2,"fusion_cell":2,"synth_milk_tea":-1},
@@ -11,9 +10,6 @@ const INDUSTRY := {
 }
 var fleet := ConvoySimulation.new()
 var rng := RandomNumberGenerator.new()
-var cycle := 0
-var seconds := 0
-var remainder := 0.0
 var shortages: Dictionary = {}
 
 func setup(s: UniverseState, seed_value: int) -> void:
@@ -25,32 +21,18 @@ func setup(s: UniverseState, seed_value: int) -> void:
 	fleet.add(s, &"iron", "赤铁矿运 01", &"red_iron_mining", &"red_iron_belt", 12)
 	fleet.add(s, &"rim", "碎星自由货运", &"shattered_freeport", &"shattered_rim", 6)
 
-func advance(s: UniverseState, delta: float) -> void:
-	if not is_finite(delta) or delta <= 0:
-		return
-	remainder += delta
-	while remainder >= 1.0:
-		remainder -= 1.0
-		seconds += 1
-		fleet.step(s, rng)
-		if seconds % PERIOD == 0:
-			_tick(s)
+func step_second(s: UniverseState) -> void:
+	fleet.step(s, rng)
 
 
-func cycle_progress() -> float:
-	return clampf((float(seconds % PERIOD) + remainder) / float(PERIOD), 0.0, 1.0)
-
-
-func cycle_progress_percent() -> int:
-	return mini(99, floori(cycle_progress() * 100.0))
-
-
-func _tick(s: UniverseState) -> void:
+func finish_cycle(s: UniverseState) -> void:
 	# 先结清过去 12 秒的简报；交易、利润和试航剧情仍按单趟即时结算。
-	s.feed.publish_deliveries(s, cycle)
+	s.feed.publish_deliveries(s, s.clock.cycle)
 	s.governance.close_period(s)
-	cycle += 1
-	s.ledger.cycle = cycle
+
+
+func begin_cycle(s: UniverseState, now_cycle: int) -> void:
+	s.ledger.cycle = now_cycle
 	s.governance.begin_period(s)
 	s.corporate_governance.advance(s)
 	s.venture.start(s)
@@ -66,7 +48,7 @@ func _tick(s: UniverseState) -> void:
 	# 轮换调度优先级，避免同一艘船抢走所有高收益航线。
 	var all := fleet.ships.values()
 	for i in all.size():
-		fleet.dispatch(s, all[(i + cycle - 1) % all.size()])
+		fleet.dispatch(s, all[(i + now_cycle - 1) % all.size()])
 	for station in INDUSTRY:
 		var market := s.market_for(station)
 		if not market:

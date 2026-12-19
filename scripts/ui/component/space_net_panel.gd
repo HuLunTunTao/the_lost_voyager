@@ -45,7 +45,7 @@ func select_stock(id: StringName) -> void:
 
 func _refresh_ticker() -> void:
 	%Ticker.text = "SPACE NET   /   星历 %s     STLG  %d   ·   QCOM  %d      可用余额  %d Cr" % [
-		GameCalendar.short_label(state.economy.cycle), state.exchange.prices.stlg, state.exchange.prices.qiming_commerce, state.credits]
+		GameCalendar.short_label(state.clock.cycle), state.exchange.prices.stlg, state.exchange.prices.qiming_commerce, state.credits]
 
 func refresh() -> void:
 	if is_visible_in_tree() and not is_queued_for_deletion():

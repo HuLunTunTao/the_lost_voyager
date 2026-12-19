@@ -31,7 +31,7 @@ func _init(state: UniverseState, id: StringName) -> void:
 	for region: RegionalState in state.governance.regions.values():
 		if region.kind != RegionalState.Authority.ENTERPRISE:
 			continue
-		if region.deadline >= 0 and region.deadline <= state.economy.cycle:
+		if region.deadline >= 0 and region.deadline <= state.clock.cycle:
 			continue
 		if region.holder == id:
 			direct.append(region)
@@ -81,7 +81,7 @@ func charter_note(state: UniverseState, region: RegionalState) -> String:
 		parts.append("未获承认")
 	if region.deadline >= 0:
 		parts.append("至 %s · 剩 %d 周期" % [
-			GameCalendar.short_label(region.deadline),region.deadline-state.economy.cycle])
+			GameCalendar.short_label(region.deadline),region.deadline-state.clock.cycle])
 	else:
 		parts.append("无固定期限")
 	parts.append("可治理" if state.governance.can_manage(state,region) else "仅查看")

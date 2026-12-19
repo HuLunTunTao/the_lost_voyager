@@ -48,8 +48,8 @@ func _propose(
 	proposal.slot = slot
 	proposal.candidate = candidate
 	proposal.proposer = proposer
-	proposal.created_cycle = s.economy.cycle
-	proposal.deadline_cycle = s.economy.cycle + VOTE_CYCLES
+	proposal.created_cycle = s.clock.cycle
+	proposal.deadline_cycle = s.clock.cycle + VOTE_CYCLES
 	proposal.eligible = eligible
 	for holder in eligible:
 		if not _can_have_representative(s, holder):
@@ -108,7 +108,7 @@ func cast_vote(
 		return _fail("议案不存在")
 	if not proposal.is_open():
 		return _fail("议案已结束")
-	if s.economy.cycle >= proposal.deadline_cycle:
+	if s.clock.cycle >= proposal.deadline_cycle:
 		return _fail("议案已截止")
 	if not proposal.eligible.has(holder):
 		return _fail("不在本议案登记股东名册")
@@ -136,7 +136,7 @@ func advance(s: UniverseState) -> void:
 	for proposal in proposals:
 		if not proposal.is_open():
 			continue
-		if s.economy.cycle >= proposal.deadline_cycle:
+		if s.clock.cycle >= proposal.deadline_cycle:
 			_close(s, proposal, proposal.passes(), false)
 			changed = true
 			continue
@@ -182,7 +182,7 @@ func _close(s: UniverseState, proposal: CompanyProposal, passed: bool, early: bo
 		proposal.ballots[holder] = (
 			CompanyProposal.Vote.UNREACHED if early else CompanyProposal.Vote.UNVOTED
 		)
-	proposal.closed_cycle = s.economy.cycle
+	proposal.closed_cycle = s.clock.cycle
 	proposal.early = early
 	proposal.status = CompanyProposal.Status.PASSED if passed else CompanyProposal.Status.REJECTED
 	if not passed:

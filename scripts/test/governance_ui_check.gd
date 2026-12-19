@@ -100,7 +100,7 @@ func _run() -> void:
 	gov.get_node("%Confirm").pressed.emit()
 	await process_frame
 	check(r.reservation.get("company")==company and not gov.get_node("%Policy").visible,"付费不立刻取得治理权")
-	advance(s,r.deadline-s.economy.cycle)
+	advance(s,r.deadline-s.clock.cycle)
 	await process_frame
 	check(r.holder==company and gov.get_node("%Policy").visible,"到期后治理编辑栏")
 	var editor := gov.get_node("%Policy") as RegionalPolicyEditor

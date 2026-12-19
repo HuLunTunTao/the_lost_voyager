@@ -228,18 +228,18 @@ static func apply_point(s: UniverseState, id: StringName) -> Dictionary:
 		&"finance_dividend_ready":
 			var co := _prepare_company(s,FREIGHT,FREIGHT_TITLE,{"player":7000.0,"xiaohu":3000.0})
 			co.realized = 1000
-			co.last_dividend = s.economy.cycle - 10
+			co.last_dividend = s.clock.cycle - 10
 		&"finance_loss":
 			var co := _prepare_company(s,FREIGHT,FREIGHT_TITLE,{"player":7000.0,"xiaohu":3000.0})
 			co.realized = -500
-			co.last_dividend = s.economy.cycle - 10
+			co.last_dividend = s.clock.cycle - 10
 		&"finance_dividend_chain":
 			var holding := _prepare_company(s,HOLDING,HOLDING_TITLE,{"player":6000.0,"xiaohu":4000.0})
 			var freight := _prepare_company(s,FREIGHT,FREIGHT_TITLE,{String(HOLDING):6000.0,"player":4000.0})
 			holding.realized = 0
-			holding.last_dividend = s.economy.cycle - 10
+			holding.last_dividend = s.clock.cycle - 10
 			freight.realized = 1000
-			freight.last_dividend = s.economy.cycle - 10
+			freight.last_dividend = s.clock.cycle - 10
 		&"government_leader":
 			_ensure_government_leader(s,&"qiming_civil")
 		&"two_governments":
@@ -281,17 +281,17 @@ static func apply_point(s: UniverseState, id: StringName) -> Dictionary:
 			co.realized = 1000
 			co.paid = 300
 			co.payouts = {"player":210,"xiaohu":90}
-			co.last_dividend = s.economy.cycle
+			co.last_dividend = s.clock.cycle
 		&"finance_loss_with_paid":
 			var co := _prepare_company(s,FREIGHT,FREIGHT_TITLE,{"player":7000.0,"xiaohu":3000.0})
 			co.realized = -500
 			co.paid = 300
 			co.payouts = {"player":210,"xiaohu":90}
-			co.last_dividend = s.economy.cycle - 20
+			co.last_dividend = s.clock.cycle - 20
 		&"finance_rounding":
 			var co := _prepare_company(s,FREIGHT,FREIGHT_TITLE,{"player":8500.0,"xiaohu":1500.0})
 			co.realized = 101
-			co.last_dividend = s.economy.cycle - 10
+			co.last_dividend = s.clock.cycle - 10
 		&"governance_high_defense":
 			_prepare_high_defense(s)
 		&"governance_pending_policy":
@@ -400,8 +400,8 @@ static func _prepare_charter_window(s: UniverseState) -> void:
 	region.kind = RegionalState.Authority.ENTERPRISE
 	region.authority_source = &"authorized"
 	region.recognized = true
-	region.start = s.economy.cycle
-	region.deadline = s.economy.cycle + GovernanceService.WINDOW
+	region.start = s.clock.cycle
+	region.deadline = s.clock.cycle + GovernanceService.WINDOW
 	region.share_bps = GovernanceService.SHARE
 	region.reservation = {}
 	region.pending = {}

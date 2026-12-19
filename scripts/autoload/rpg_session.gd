@@ -211,4 +211,4 @@ func _process(delta: float) -> void:
 		return
 	var scene := get_tree().current_scene
 	if scene is GravityWellGround or scene is StationInterior:
-		state.advance_economy(delta)
+		state.advance_time(delta)

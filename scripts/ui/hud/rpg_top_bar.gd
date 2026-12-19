@@ -106,14 +106,14 @@ func refresh(state: UniverseState, location: String) -> void:
 func _refresh_calendar() -> void:
 	if _state == null:
 		return
-	var percent: int = _state.economy.cycle_progress_percent()
-	var text := "%s · %d%%" % [GameCalendar.short_label(_state.economy.cycle),percent]
+	var percent: int = _state.clock.cycle_progress_percent()
+	var text := "%s · %d%%" % [GameCalendar.short_label(_state.clock.cycle),percent]
 	if text == _calendar_stamp:
 		return
 	_calendar_stamp = text
 	_calendar_label.text = text
 	_calendar_label.tooltip_text = "%s\n当前周期已过 %d%%" % [
-		GameCalendar.full_label(_state.economy.cycle),percent]
+		GameCalendar.full_label(_state.clock.cycle),percent]
 
 
 func _process(_delta: float) -> void:

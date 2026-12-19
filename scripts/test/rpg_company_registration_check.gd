@@ -15,7 +15,7 @@ func _run() -> void:
 	var other := e.register(s,"player","B",0,e.quote(s))
 	check(other.ok and s.ledger.cash(other.id)==0 and s.credits==200,"空公司")
 	q = e.quote(s)
-	s.advance_economy(36)
+	s.advance_time(36)
 	check(not e.top_up(s,"player",co.id,1,q).ok,"过期")
 	s.credits = 2000
 	check(e.top_up(s,"player",co.id,1000,e.quote(s)).ok,"补资")

@@ -290,12 +290,12 @@ func _sample() -> UniverseState:
 func _window() -> void:
 	var world := _sample()
 	var r := world.governance.region(GovernanceService.RIM)
-	var cycles := maxi(0,r.deadline-GovernanceService.WINDOW-world.economy.cycle)
-	world.advance_economy(cycles*EconomySimulation.PERIOD)
+	var cycles := maxi(0,r.deadline-GovernanceService.WINDOW-world.clock.cycle)
+	world.advance_time(cycles*GameClock.PERIOD)
 	_refresh()
 
 func _periods(count: int) -> void:
-	_sample().advance_economy(count*EconomySimulation.PERIOD)
+	_sample().advance_time(count*GameClock.PERIOD)
 	_refresh()
 
 func _transfer() -> void:
@@ -319,7 +319,7 @@ func _refresh() -> void:
 		influence_parts.append("%s %d" % [
 			world.governance.polity_name(world,StringName(entry.id)),int(entry.score)])
 	var text := "%s · T+%d · %s · 任期 %d\n截止 T+%d · 实际风险 %d · 金库 %s\n%s\n%s\n%s" % [
-		"隔离试验" if sample else "正式会话",world.economy.cycle,
+		"隔离试验" if sample else "正式会话",world.clock.cycle,
 		world.get_controlling_faction(well).display_name,r.term,r.deadline,world.get_well_danger(well),
 		GovernanceMoney.amount(world.ledger.cash(r.treasury)),r.note,
 		" · ".join(influence_parts) if not influence_parts.is_empty() else "区域影响力：无",

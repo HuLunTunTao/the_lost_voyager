@@ -77,7 +77,7 @@ func _authorization_and_selectors() -> void:
 	var svc := s.enterprise
 	var id := _firm(s, "禁止扩张", "ajiu", 6000, false)
 	var cash := s.ledger.cash(id)
-	s.advance_economy(12.0)
+	s.advance_time(12.0)
 	check(svc.assets(s, id).is_empty() and s.ledger.cash(id) == cash, "禁扩张不得自动购首船")
 	check(pass_manager(s, StringName(id), &"player").ok, "撤回委托")
 	check(svc.buy_ship(s, "player", id, _well(0), svc.quote(s)).ok, "未授权自动扩张不应阻止手动购船")
@@ -120,7 +120,7 @@ func _real_expansion() -> void:
 	check(pass_manager(s, StringName(id), &"ajiu").ok, "三趟前委托")
 	var co := service.company(s,id)
 	var ship := service.assets(s,id)[0]
-	s.economy.cycle = 1
+	s.clock.cycle = 1
 	for i in 3:
 		_price(s,0,true,100,true)
 		_price(s,1,false,100,true)
@@ -151,7 +151,7 @@ func _real_expansion() -> void:
 	check(s.ledger.cash(id) <= before - EnterpriseService.PRICE,"企业出资购船")
 	service.review(s)
 	check(service.assets(s,id).size()==2,"同周期禁止第二次扩张")
-	s.economy.cycle += 1
+	s.clock.cycle += 1
 	service.review(s)
 	check(service.assets(s,id).size()==2,"不得重复预订等待派单的航线")
 	var new_ship: ConvoyState = assets.back()
@@ -176,7 +176,7 @@ func _capital_and_revalidation() -> void:
 	check(assets.size()==1 and assets[0].well == _well(2), "资金足后才能购买")
 	var market := FreightRoutes.market_at(s, _well(2))
 	market.entries[&"compute_chip"].stock = 0
-	s.economy.cycle += 1
+	s.clock.cycle += 1
 	var before := s.ledger.cash(id)
 	s.economy.fleet.dispatch(s, assets[0])
 	check(assets[0].phase == ConvoyState.Phase.DOCKED and assets[0].planned_destination == &"" and s.ledger.cash(id)==before, "预约不是承诺，库存变化后不得以陈旧报价开船")

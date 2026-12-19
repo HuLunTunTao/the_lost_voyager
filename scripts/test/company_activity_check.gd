@@ -64,7 +64,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	check(not page.get_node("CompanyTags/Subsidiary").visible and page.get_node("CompanyTags/Investment").visible,"失控后仅保留参股")
-	s.governance.region(rim).deadline = s.economy.cycle
+	s.governance.region(rim).deadline = s.clock.cycle
 	check(Activity.new(s,child).direct.is_empty(),"到期治权不计入现有业务")
 	shell.queue_free()
 	await process_frame

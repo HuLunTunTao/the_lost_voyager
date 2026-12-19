@@ -26,7 +26,7 @@ func _run() -> void:
 	await _frames()
 	var station := current_scene as StationInterior
 	var state := RpgSession.state
-	state.advance_economy(12 * 32)
+	state.advance_time(12 * 32)
 	Engine.time_scale = 0.75
 	station.open_tablet(&"finance")
 	await _frames()
@@ -59,7 +59,7 @@ func _run() -> void:
 		if index == 1:
 			check(panel.eye.chart.company == panel.eye.subject, "中心实体未绑定")
 			await _navigation(panel.eye)
-		state.advance_economy(12)
+		state.advance_time(12)
 		await _frames()
 	panel._inspect(&"startup")
 	await _frames()
@@ -117,7 +117,7 @@ func _run() -> void:
 	await _frames()
 	state = RpgSession.state
 	var ground := current_scene as GravityWellGround
-	state.advance_economy(12)
+	state.advance_time(12)
 	await _frames()
 	var c: ConvoyState = state.economy.fleet.ships.express1
 	check(c.physical, "未物化")
@@ -147,13 +147,13 @@ func _run() -> void:
 	await _frames()
 	state = RpgSession.state
 	ground = current_scene as GravityWellGround
-	state.advance_economy(12)
+	state.advance_time(12)
 	await _frames()
 	c = state.economy.fleet.ships.express1
 	ground.get_player_ship().position = Vector2(0, 800)
 	await _capture("ship")
-	var deadline := state.economy.seconds + 18
-	while c.physical and state.economy.seconds < deadline:
+	var deadline := state.clock.seconds + 18
+	while c.physical and state.clock.seconds < deadline:
 		await process_frame
 	check(c.phase == ConvoyState.Phase.JUMPING and not c.physical, "商船未能自行驶入星门")
 	print("space_net_check failures=", failures, " muted=", AudioServer.is_bus_mute(0))

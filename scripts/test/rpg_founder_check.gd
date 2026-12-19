@@ -18,7 +18,7 @@ func _run() -> void:
 		check(e.pending() and e.offer.partner==300,"未报价")
 		var request: int = e.offer.id
 		if branch=="expire":
-			s.economy.cycle = e.offer.until
+			s.clock.cycle = e.offer.until
 		if branch=="poor":
 			s.credits = 0
 		if branch=="stale":
@@ -33,12 +33,12 @@ func _run() -> void:
 			if branch=="underway":
 				check(e.offer.status=="等待靠港","在途")
 				s.economy.fleet.arrive(s,c,c.trip)
-				s.advance_economy(6)
+				s.advance_time(6)
 				s.economy.fleet.arrive(s,c,c.trip)
 				check(e.founded!="" and s.credits==900,"靠港复核")
 			if branch=="reject":
 				s.ledger.external("xiaohu",400,"调试")
-				s.economy.cycle+=12
+				s.clock.cycle+=12
 				c.trip+=1
 				e.consider(s)
 				check(e.founded!="" and not s.equity.owners[e.founded].has("player"),"拒绝后独资")

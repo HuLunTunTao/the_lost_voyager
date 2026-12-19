@@ -27,7 +27,7 @@ var reply_index: Dictionary = {}
 
 func post(s: UniverseState, event: EconomyEvent) -> void:
 	var key := "%s/%s/%s" % [event.kind, event.company, event.asset if event.kind == &"attack" else &""]
-	var tick := s.economy.cycle
+	var tick := s.clock.cycle
 	if event.kind in [&"delivery", &"short", &"attack"] and tick - int(last_post.get(key, -10)) < 2:
 		return
 	last_post[key] = tick

@@ -1,7 +1,7 @@
 class_name GameCalendar
 extends RefCounted
 
-## ISA 星历只是 economy.cycle 的历法投影，不是第二个计时器。
+## ISA 星历只是 clock.cycle 的历法投影，不是第二个计时器。
 const START_YEAR := 318
 const CYCLES_PER_YEAR := 360
 const CYCLES_PER_QUARTER := 90
