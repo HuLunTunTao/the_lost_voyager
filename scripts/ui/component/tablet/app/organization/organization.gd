@@ -3,8 +3,8 @@ extends VBoxContainer
 signal navigate(request: TabletOpenRequest)
 
 const ICONS := {
-	"company": preload("res://resource/ui/tablet/icons/enterprise.svg"),
-	"military": preload("res://resource/ui/tablet/icons/starmap.svg"),
+	"company": preload("res://resource/ui/tablet/aviation_icons/enterprise.svg"),
+	"military": preload("res://resource/ui/tablet/aviation_icons/military.svg"),
 }
 const TYPES := {"company":"企业", "military":"军事组织", "faction":"政府"}
 const GOLD := Color("#f0d490")

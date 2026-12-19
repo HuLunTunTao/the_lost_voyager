@@ -19,7 +19,7 @@ var _drawer := false
 var _signature := ""
 @onready var _facts: Label = %Facts
 var _serial := 0
-const ARCHIVE_ICON := preload("res://resource/ui/tablet/icons/codex.svg")
+const ARCHIVE_ICON := preload("res://resource/ui/tablet/aviation_icons/codex.svg")
 const TABLET_THEME := preload("res://resource/ui/tablet/orbit.tres")
 const GROUP_ICONS := {
 	"宇宙纪事":"01 / 档案", "星域与天体":"02 / 天文", "势力与人物":"03 / 社会",

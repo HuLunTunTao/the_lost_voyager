@@ -3,16 +3,18 @@ extends Node
 ## 短消息展示；持久条目仍由每局的 TabletNotificationStore 保存。
 const HUD_SCENE: PackedScene = preload("res://scene/ui/hud/notification_hud.tscn")
 const ICONS: Dictionary = {
-	&"starmap": preload("res://resource/ui/tablet/icons/starmap.svg"),
-	&"finance": preload("res://resource/ui/tablet/icons/finance.svg"),
-	&"trade": preload("res://resource/ui/tablet/icons/trade.svg"),
-	&"enterprise": preload("res://resource/ui/tablet/icons/enterprise.svg"),
-	&"contacts": preload("res://resource/ui/tablet/icons/contacts.svg"),
-	&"quest": preload("res://resource/ui/tablet/icons/quest.svg"),
-	&"codex": preload("res://resource/ui/tablet/icons/codex.svg"),
-	&"governance": preload("res://resource/ui/tablet/icons/governance.svg"),
-	&"refit": preload("res://resource/ui/tablet/icons/refit.svg"),
-	&"social": preload("res://resource/ui/tablet/icons/social.svg"),
+	&"profile": preload("res://resource/ui/tablet/aviation_icons/profile.svg"),
+	&"organization": preload("res://resource/ui/tablet/aviation_icons/organization_power.svg"),
+	&"starmap": preload("res://resource/ui/tablet/aviation_icons/starmap.svg"),
+	&"finance": preload("res://resource/ui/tablet/aviation_icons/finance.svg"),
+	&"trade": preload("res://resource/ui/tablet/aviation_icons/trade.svg"),
+	&"enterprise": preload("res://resource/ui/tablet/aviation_icons/enterprise.svg"),
+	&"contacts": preload("res://resource/ui/tablet/aviation_icons/contacts.svg"),
+	&"quest": preload("res://resource/ui/tablet/aviation_icons/quest.svg"),
+	&"codex": preload("res://resource/ui/tablet/aviation_icons/codex.svg"),
+	&"governance": preload("res://resource/ui/tablet/aviation_icons/governance.svg"),
+	&"refit": preload("res://resource/ui/tablet/aviation_icons/refit.svg"),
+	&"social": preload("res://resource/ui/tablet/aviation_icons/social.svg"),
 }
 const TONE_HZ := [
 	Vector2(415.3,415.3), Vector2(492,659.3), Vector2(540,392),

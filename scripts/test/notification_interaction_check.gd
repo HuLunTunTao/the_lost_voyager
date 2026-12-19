@@ -232,7 +232,7 @@ func _run() -> void:
 	check(progress.kind==&"quest" and progress.title.contains("1/3") and progress.target.app==&"quest" and progress.target.subject=="quest_rim_pirates","任务进度指向待办")
 	check(RpgSession.valid_notification_target(progress.target),"待办通知通过真实会话校验")
 	check(inbox_button.icon==TabletShell.Look.icon(&"quest"),"任务图标独立于目标应用")
-	check(hud._icon.texture==load("res://resource/ui/tablet/icons/quest.svg"),"待办通知在 HUD 使用待办图标")
+	check(hud._icon.texture==load("res://resource/ui/tablet/aviation_icons/quest.svg"),"待办通知在 HUD 使用待办图标")
 	_key(KEY_J,true)
 	_key(KEY_J,false)
 	await _visible_frame()

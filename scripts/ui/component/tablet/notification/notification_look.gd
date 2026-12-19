@@ -4,7 +4,7 @@ extends RefCounted
 const TYPES := {
 	&"system": [preload("res://resource/ui/tablet/icons/notice/system.svg"), Color("#bed2ce"), "系统"],
 	&"alert": [preload("res://resource/ui/tablet/icons/notice/alert.svg"), Color("#ff9075"), "警报"],
-	&"governance": [preload("res://resource/ui/tablet/icons/governance.svg"), Color("#7fdbc8"), "区域治理"],
+	&"governance": [preload("res://resource/ui/tablet/aviation_icons/governance.svg"), Color("#7fdbc8"), "区域治理"],
 	&"starmap": [preload("res://resource/ui/tablet/icons/notice/starmap.svg"), Color("#77cbf0"), "航行"],
 	&"trade": [preload("res://resource/ui/tablet/icons/notice/trade.svg"), Color("#89d9a1"), "交易所"],
 	&"finance": [preload("res://resource/ui/tablet/icons/notice/finance.svg"), Color("#ffd180"), "金融"],

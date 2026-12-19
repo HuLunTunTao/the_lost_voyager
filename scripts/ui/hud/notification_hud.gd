@@ -22,7 +22,7 @@ const ACCENTS := [
 const CATEGORY := ["频道", "航行", "系统", "警报", "交易", "联络"]
 const Look := preload("res://scripts/ui/component/tablet/notification/notification_look.gd")
 const STYLE_TYPES := [&"system", &"starmap", &"system", &"alert", &"trade", &"contacts"]
-const DEFAULT_ICON := preload("res://resource/ui/tablet/icons/messages.svg")
+const DEFAULT_ICON := preload("res://resource/ui/tablet/aviation_icons/mail.svg")
 
 @onready var _reveal: Control = $Root/Reveal
 @onready var _panel: PanelContainer = $Root/Panel

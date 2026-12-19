@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
-[ext_resource type="Texture2D" path="res://resource/ui/tablet/icons/tasks.svg" id="1"]
-[ext_resource type="Texture2D" path="res://resource/ui/tablet/icons/home.svg" id="2"]
+[ext_resource type="Texture2D" path="res://resource/ui/tablet/aviation_icons/tasks.svg" id="1"]
+[ext_resource type="Texture2D" path="res://resource/ui/tablet/aviation_icons/home.svg" id="2"]
 
 [sub_resource type="StyleBoxFlat" id="1"]
 bg_color = Color(0.065,0.15,0.19,0.98)

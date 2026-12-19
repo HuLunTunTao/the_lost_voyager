@@ -2,10 +2,10 @@
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/artwork_motion.gd" id="motion"]
 [ext_resource type="Texture2D" path="res://resource/ui/tablet/art/01-lunar.png" id="ship"]
-[ext_resource type="Texture2D" path="res://resource/ui/tablet/icons/messages.svg" id="messages"]
+[ext_resource type="Texture2D" path="res://resource/ui/tablet/aviation_icons/mail.svg" id="messages"]
 [ext_resource type="Texture2D" path="res://resource/ui/tablet/art/10-sails.png" id="enterprise"]
-[ext_resource type="Texture2D" path="res://resource/ui/tablet/icons/trade.svg" id="trade"]
-[ext_resource type="Texture2D" path="res://resource/ui/tablet/icons/refit.svg" id="refit"]
+[ext_resource type="Texture2D" path="res://resource/ui/tablet/aviation_icons/trade.svg" id="trade"]
+[ext_resource type="Texture2D" path="res://resource/ui/tablet/aviation_icons/refit.svg" id="refit"]
 
 
 

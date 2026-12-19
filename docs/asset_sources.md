@@ -74,7 +74,7 @@
 
 ### 苏联航空风格平板图标
 
-2026-12-19，OpenAI Codex 参考项目现有平板图标的配色与尺寸，用 SVG 代码绘制了 [33 枚独立图标](../resource/ui/tablet/aviation_icons/)，画布均为 128×128。尚未替换现用图标。
+2026-12-19，OpenAI Codex 参考项目现有平板图标的配色与尺寸，用 SVG 代码绘制了 [35 枚独立图标](../resource/ui/tablet/aviation_icons/)，画布均为 128×128。平板应用、桌面快捷入口、底栏与 HUD 应用通知使用这套图标。状态栏信封和单色通知符号沿用原素材。
 
 | 文件 | 对应功能 |
 |---|---|
@@ -111,3 +111,5 @@
 | [escort.svg](../resource/ui/tablet/aviation_icons/escort.svg) | 护航 |
 | [mining.svg](../resource/ui/tablet/aviation_icons/mining.svg) | 矿业开采 |
 | [shipyard.svg](../resource/ui/tablet/aviation_icons/shipyard.svg) | 船坞维修 |
+| [home.svg](../resource/ui/tablet/aviation_icons/home.svg) | 主页 |
+| [tasks.svg](../resource/ui/tablet/aviation_icons/tasks.svg) | 多任务 |
