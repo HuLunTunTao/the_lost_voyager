@@ -106,7 +106,10 @@ func _turn(step: int) -> void:
 	for post in _matches.slice(start, start + PAGE_SIZE):
 		var card := NEWS_CARD.instantiate()
 		page.add_child(card)
-		card.get_node("%Headline").text = "%s   /   %s" % [post.tag, post.title]
+		var date := ""
+		if post.has("cycle"):
+			date = GameCalendar.short_label(int(post.cycle)) + "   /   "
+		card.get_node("%Headline").text = "%s%s   /   %s" % [date, post.tag, post.title]
 		card.get_node("%Content").text = post.detail
 		card.get_node("%Reply").visible = post.has("comment")
 		card.get_node("%Reply").text = post.get("comment", "")

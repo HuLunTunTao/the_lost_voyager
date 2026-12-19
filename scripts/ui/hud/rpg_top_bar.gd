@@ -4,10 +4,13 @@ extends VBoxContainer
 var _nav := HBoxContainer.new()
 var _location_label: Label
 var _ship_label: Label
+var _calendar_label: Label
 var _credits_label: Label
 var _cargo_label: Label
 var _fleet_label: Label
 var _quest_label: Label
+var _state: UniverseState
+var _calendar_stamp := ""
 var toast := Label.new()
 
 
@@ -44,6 +47,7 @@ func _init() -> void:
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 20)
 	info.add_child(stats)
+	_calendar_label = _stat(stats, "星历")
 	_credits_label = _stat(stats, "信用点")
 	_cargo_label = _stat(stats, "货舱")
 	_fleet_label = _stat(stats, "编队")
@@ -84,16 +88,36 @@ func _ready() -> void:
 	offset_left = 16
 	offset_top = 16
 	offset_right = -16
+	set_process(true)
 
 
 func refresh(state: UniverseState, location: String) -> void:
+	_state = state
 	_location_label.text = location
 	_ship_label.text = String(state.active_ship_info().get("name", "战机"))
+	_refresh_calendar()
 	_credits_label.text = str(state.credits)
 	_cargo_label.text = "%d / %d" % [state.used_cargo(), state.cargo_capacity()]
 	_fleet_label.text = str(state.recruited_wingmates.size())
 	_quest_label.text = state.active_quest_summary()
 	_quest_label.tooltip_text = _quest_label.text
+
+
+func _refresh_calendar() -> void:
+	if _state == null:
+		return
+	var percent: int = _state.economy.cycle_progress_percent()
+	var text := "%s · %d%%" % [GameCalendar.short_label(_state.economy.cycle),percent]
+	if text == _calendar_stamp:
+		return
+	_calendar_stamp = text
+	_calendar_label.text = text
+	_calendar_label.tooltip_text = "%s\n当前周期已过 %d%%" % [
+		GameCalendar.full_label(_state.economy.cycle),percent]
+
+
+func _process(_delta: float) -> void:
+	_refresh_calendar()
 
 
 func add_travel_heading() -> void:

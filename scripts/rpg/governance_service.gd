@@ -621,7 +621,7 @@ func policy(s: UniverseState, id: StringName, actor: StringName, term: int, vers
 	r.version += 1
 	r.pending = {"actor":actor,"rate":bps,"service":budget,"cycle":s.economy.cycle+1,
 		"term":r.term,"mandate":r.mandate}
-	return _success("政策已排程，下周期生效")
+	return _success("政策已排程，星历 %s 生效" % GameCalendar.short_label(s.economy.cycle+1))
 
 func _notice(s: UniverseState, r: RegionalState, title: String, company: StringName, requested_term: int) -> void:
 	s.tablet.messages.region_event(s.economy.cycle,r.well,company,requested_term,title)

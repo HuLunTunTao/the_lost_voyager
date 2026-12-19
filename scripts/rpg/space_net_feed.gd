@@ -18,6 +18,10 @@ const REPLIES := {
 	"shortage":["@自由商贩：我这就出港，给我留个泊位。","@供应链专家：我司非常重视，正在申请扩建空货架。"],
 	"loss":["@船险理赔：请船长本人携原船到场办理。","@股东：我买的是物流股，为什么每天都在看战报？"]
 }
+const TAGS := {
+	"loss":"航运快讯","delivery":"航运简报","shortage":"市场快讯","recovery":"市场快讯",
+	"venture":"创投观察","short":"交易所","margin":"交易所","intel":"星查查","attack":"安全警报",
+}
 var last_post: Dictionary = {}
 var reply_index: Dictionary = {}
 
@@ -31,7 +35,7 @@ func post(s: UniverseState, event: EconomyEvent) -> void:
 	var replies: Array = [copy[1]] + REPLIES.get(event.kind, [])
 	var index := int(reply_index.get(event.kind, 0))
 	reply_index[event.kind] = (index + 1) % replies.size()
-	s.push_news("周期 %d" % tick, event.title, copy[0], {
+	s.push_news(TAGS.get(event.kind,"星网快讯"), event.title, copy[0], {
 		"company":event.company, "comment":replies[index], "kind":event.kind, "amount":event.amount
 	})
 
@@ -54,7 +58,7 @@ func publish_deliveries(s: UniverseState, cycle: int) -> void:
 	ids.sort()
 	for id in ids:
 		var row: Dictionary = pending[id]
-		s.push_news("周期 %d" % cycle, s.equity.title(id) + " · 交付简报",
+		s.push_news("航运简报", s.equity.title(id) + " · 交付简报",
 			"共完成 %d 趟载货交付，合计 %d 件；卖款 %d Cr，净损益 %+d Cr。" % [
 				row.trips, row.quantity, row.sale, row.net],
 			{"company":id, "kind":&"delivery", "amount":row.net,

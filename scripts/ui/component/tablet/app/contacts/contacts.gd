@@ -35,14 +35,14 @@ func _render() -> void:
 				var invitation := _note(
 					main,
 					(
-						"邀约 #%d · %s   /   小胡出资 %d，另付登记费 200；你出资 %d Cr，持股 %.2f%%，经理小胡 · T+%d 截止"
+						"邀约 #%d · %s   /   小胡出资 %d，另付登记费 200；你出资 %d Cr，持股 %.2f%%，经理小胡 · %s 截止"
 						% [
 							msg.id,
 							msg.status,
 							msg.own,
 							msg.partner,
 							100.0 * msg.partner / (msg.own + msg.partner),
-							msg.until
+							GameCalendar.short_label(int(msg.until))
 						]
 					)
 				)

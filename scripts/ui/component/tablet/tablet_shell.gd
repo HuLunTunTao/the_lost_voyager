@@ -550,13 +550,16 @@ func _refresh() -> void:
 	var well := _state.current_well()
 	var station := _state.get_station(_state.docked_station_id)
 	var connected := station != null
-	status.get_node("Location").text = (
+	var location_text := (
 		station.display_name + " · 已连接"
 		if connected
 		else well.display_name + (" · 星门已连接" if _options.get("can_jump", false) else " · 自由航行")
 	)
+	status.get_node("Location").text = station.display_name if connected else well.display_name
+	status.get_node("Location").tooltip_text = location_text
+	_refresh_calendar_label()
 	status.get_node("Credits").text = (
-		"%d Cr     货舱 %d / %d" % [_state.credits, _state.used_cargo(), _state.cargo_capacity()]
+		"%d Cr  ·  货舱 %d/%d" % [_state.credits, _state.used_cargo(), _state.cargo_capacity()]
 	)
 	_refresh_messages()
 	for key in _session.widgets:
@@ -573,6 +576,22 @@ func _refresh() -> void:
 	repair.visible = connected and _options.get("allow_repair", false)
 	repair.text = "维修 %d Cr" % _state.repair_cost()
 	repair.disabled = _state.repair_cost() <= 0
+
+
+func _refresh_calendar_label() -> void:
+	if _state == null:
+		return
+	var label := status.get_node_or_null("Calendar") as Label
+	if label == null:
+		return
+	var percent: int = _state.economy.cycle_progress_percent()
+	var text := "◢ 星历 %s · %d%%" % [GameCalendar.short_label(_state.economy.cycle),percent]
+	if label.text != text:
+		label.text = text
+	var tooltip := "%s\n当前周期已过 %d%%" % [
+		GameCalendar.full_label(_state.economy.cycle),percent]
+	if label.tooltip_text != tooltip:
+		label.tooltip_text = tooltip
 
 
 func _messages_changed() -> void:
@@ -824,7 +843,7 @@ func _message_item(row: Dictionary) -> Button:
 	item.get_node("Row/Unread").modulate = Color.TRANSPARENT if row.read else tint
 	meta.get_node("Source").text = source
 	meta.get_node("Source").modulate = tint
-	meta.get_node("Time").text = "T+%04d" % row.cycle
+	meta.get_node("Time").text = GameCalendar.short_label(int(row.cycle))
 	meta.get_node("Pending").visible = row.pending
 	content.get_node("Title").text = row.title
 	content.get_node("Summary").text = row.summary
@@ -906,6 +925,9 @@ func _focus_dock() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _state == null:
+		return
+	_refresh_calendar_label()
 	if not _ready_for_input:
 		return
 	_sync_navigation_buttons()

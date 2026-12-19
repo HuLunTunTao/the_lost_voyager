@@ -125,8 +125,8 @@ func _sync_meetings(s: UniverseState) -> void:
 		var summary := "你的表决权 %.2f%% · " % (weight / 100.0)
 		if proposal.is_open():
 			summary += (
-				"截止第 %d 周期" % proposal.deadline_cycle
-				if pending else "已投票，等待第 %d 周期结算" % proposal.deadline_cycle
+				"截止 %s" % GameCalendar.short_label(proposal.deadline_cycle)
+				if pending else "已投票，等待 %s 结算" % GameCalendar.short_label(proposal.deadline_cycle)
 			)
 		else:
 			summary += proposal.status_label()

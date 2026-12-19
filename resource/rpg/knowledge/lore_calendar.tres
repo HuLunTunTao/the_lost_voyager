@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="KnowledgeArticle" format=3 uid="uid://cnlrt550hx5uq"]
+
+[ext_resource type="Script" uid="uid://bbb85adfa555" path="res://scripts/rpg/knowledge/knowledge_article.gd" id="A"]
+[ext_resource type="Script" uid="uid://bae153a43baa" path="res://scripts/rpg/knowledge/knowledge_notes.gd" id="N"]
+[ext_resource type="Script" uid="uid://b526cd5448ab" path="res://scripts/rpg/knowledge/knowledge_section.gd" id="S"]
+
+[sub_resource type="Resource" id="one"]
+script = ExtResource("S")
+anchor = &"one"
+title = "统一计时"
+body = "各重力井都有自己的恒星日，但税单、合同、治权任期和股权交割需要一个共同时间。星际管理局用中央授时脉冲切分标准周期，并把 360 个标准周期记为一年。"
+
+[sub_resource type="Resource" id="two"]
+script = ExtResource("S")
+anchor = &"two"
+title = "星历"
+body = "星历以星际管理局成立之年为元年。当前纪年属于星历 318 年。居民可以按本地恒星日安排一天，跨井的契约和公告只认 ISA 星历。"
+
+[sub_resource type="Resource" id="notes"]
+script = ExtResource("N")
+summary = "星际管理局为了跨井合同、税收和任期建立了统一的标准星历。"
+sections = Array[ExtResource("S")]([SubResource("one"), SubResource("two")])
+references = PackedStringArray("mechanic/equity")
+
+[resource]
+script = ExtResource("A")
+key = "lore/calendar"
+title = "ISA 星历"
+notes = SubResource("notes")

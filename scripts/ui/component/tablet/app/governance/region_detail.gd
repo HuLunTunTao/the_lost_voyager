@@ -124,7 +124,8 @@ func refresh() -> void:
 	%TermMeter.visible = limited
 	if limited:
 		var left := maxi(0,_region.deadline-state.economy.cycle)
-		%Term.text = "任期 %02d  ·  剩余 %d 周期" % [_region.term,left]
+		%Term.text = "任期 %02d  ·  至 %s  ·  剩 %d 周期" % [
+			_region.term,GameCalendar.short_label(_region.deadline),left]
 		%TermMeter.value = 100.0*left/maxi(1,_region.deadline-_region.start)
 	elif enterprise:
 		%Term.text = "企业治权  ·  无固定任期"
@@ -341,8 +342,8 @@ func _holder() -> void:
 	if not ref.is_empty(): knowledge_requested.emit(ref,"")
 
 func _sample(row: Dictionary) -> void:
-	%Point.text = "当前样本暂无已结算数据" if row.is_empty() else "T+%d  ·  %s  ·  %d 趟交付  ·  税率 %s" % [
-		row.cycle,GovernanceMoney.amount(row.gross),row.arrivals,GovernanceMoney.percent(row.rate)]
+	%Point.text = "当前样本暂无已结算数据" if row.is_empty() else "%s  ·  %s  ·  %d 趟交付  ·  税率 %s" % [
+		GameCalendar.short_label(int(row.cycle)),GovernanceMoney.amount(row.gross),row.arrivals,GovernanceMoney.percent(row.rate)]
 
 func _show(next: StringName) -> void:
 	pane = next
@@ -457,9 +458,9 @@ func _charter(rebuild := true) -> void:
 	if not _region.reservation.is_empty():
 		terms += "\n下一任已预约 · " + state.equity.title(_region.reservation.company)
 	elif state.governance.is_open(_region,state.economy.cycle):
-		terms += "\n申请开放至 T+%d（不含）" % _region.deadline
+		terms += "\n申请开放至 %s（不含）" % GameCalendar.short_label(_region.deadline)
 	elif _region.deadline >= 0:
-		terms += "\nT+%d 开放申请" % (_region.deadline-GovernanceService.WINDOW)
+		terms += "\n%s 开放申请" % GameCalendar.short_label(_region.deadline-GovernanceService.WINDOW)
 	%Charter.get_node("CharterTerms").text = terms
 	var q := state.governance.qualification(state,_candidate_company) if not ids.is_empty() else {}
 	%Charter.get_node("SelectInfo").text = "请选择付款企业" if q.is_empty() else state.equity.title(q.id)
@@ -492,8 +493,10 @@ func _quote() -> void:
 	%ConfirmTitle.text = "确认由企业支付授权费"
 	%ConfirmCash.text = "%s  ·  %s" % [state.equity.title(quote.company),GovernanceMoney.amount(quote.fee)]
 	%ConfirmCash.tooltip_text = %ConfirmCash.text
-	%ConfirmTerms.text = "付款后余额 %s。T+%d 接任，T+%d 截止，分成 %s。付款不立即授予治理权。" % [
-		GovernanceMoney.amount(state.ledger.cash(quote.company)-quote.fee),quote.start,quote.end,GovernanceMoney.percent(quote.share)]
+	%ConfirmTerms.text = "付款后余额 %s。%s 接任，%s 截止，分成 %s。付款不立即授予治理权。" % [
+		GovernanceMoney.amount(state.ledger.cash(quote.company)-quote.fee),
+		GameCalendar.short_label(quote.start),GameCalendar.short_label(quote.end),
+		GovernanceMoney.percent(quote.share)]
 	_show(&"confirm")
 
 func _confirm() -> void:

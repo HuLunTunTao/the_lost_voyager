@@ -3,7 +3,7 @@ extends HBoxContainer
 
 func bind(row: Dictionary, account: String) -> void:
 	var income: bool = row.dst == account
-	%Cycle.text = "T+%03d" % int(row.cycle)
+	%Cycle.text = GameCalendar.short_label(int(row.cycle))
 	%Kind.text = "收入" if income else "支出"
 	%Memo.text = row.reason
 	%Memo.tooltip_text = String(row.ref)

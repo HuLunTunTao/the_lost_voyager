@@ -80,7 +80,8 @@ func charter_note(state: UniverseState, region: RegionalState) -> String:
 	if not region.recognized:
 		parts.append("未获承认")
 	if region.deadline >= 0:
-		parts.append("剩余 %d 周期" % (region.deadline-state.economy.cycle))
+		parts.append("至 %s · 剩 %d 周期" % [
+			GameCalendar.short_label(region.deadline),region.deadline-state.economy.cycle])
 	else:
 		parts.append("无固定期限")
 	parts.append("可治理" if state.governance.can_manage(state,region) else "仅查看")

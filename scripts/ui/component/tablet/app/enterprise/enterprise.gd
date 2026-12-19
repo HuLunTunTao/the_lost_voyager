@@ -1045,8 +1045,8 @@ func _meeting(co: CompanyState) -> void:
 			else:
 				main.add_child(agenda)
 			for proposal in active:
-				var tab := _button(agenda,"#%04d   %s   ·   第 %d 周期截止" % [
-					proposal.id,_meeting_proposal_short(proposal),proposal.deadline_cycle],
+				var tab := _button(agenda,"#%04d   %s   ·   %s 截止" % [
+					proposal.id,_meeting_proposal_short(proposal),GameCalendar.short_label(proposal.deadline_cycle)],
 					_meeting_select.bind(proposal.id))
 				tab.name = "AgendaProposal_%04d" % proposal.id
 				tab.theme_type_variation = &"Active" if proposal.id == _meeting_focus_id else &""
@@ -1163,8 +1163,9 @@ func _meeting_proposal(proposal: CompanyProposal) -> void:
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	_meeting_badge(top,proposal.status_label(),_meeting_status_color(proposal))
 	_meeting_badge(top,_meeting_rule_label(proposal),MEETING_PALE)
-	_meeting_label(card,"提案人 %s   ·   第 %d 周期提出   ·   第 %d 周期截止" % [
-		OrganizationAccess.title(state,proposal.proposer),proposal.created_cycle,proposal.deadline_cycle],
+	_meeting_label(card,"提案人 %s   ·   %s 提出   ·   %s 截止" % [
+		OrganizationAccess.title(state,proposal.proposer),
+		GameCalendar.short_label(proposal.created_cycle),GameCalendar.short_label(proposal.deadline_cycle)],
 		MEETING_PALE,16)
 	_proposal_tally(card,proposal)
 	card.add_child(HSeparator.new())
@@ -1355,8 +1356,9 @@ func _meeting_history(co: CompanyState) -> void:
 			MEETING_INK,18)
 		title_text.size_flags_horizontal = SIZE_EXPAND_FILL
 		_meeting_badge(row,proposal.status_label(),_meeting_status_color(proposal))
-		var detail := _meeting_label(card,"%s · 第 %d → %d 周期" % [
-			proposal.reason,proposal.created_cycle,proposal.closed_cycle],MEETING_PALE,16)
+		var detail := _meeting_label(card,"%s · %s" % [
+			proposal.reason,GameCalendar.range_label(proposal.created_cycle,proposal.closed_cycle)],
+			MEETING_PALE,16)
 		detail.size_flags_horizontal = SIZE_EXPAND_FILL
 		var pills := HFlowContainer.new()
 		pills.add_theme_constant_override("h_separation",6)

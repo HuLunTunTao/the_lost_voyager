@@ -390,7 +390,8 @@ func _region(region: RegionalState) -> void:
 	if not region.recognized:
 		status += " · 未获承认"
 	if region.deadline >= 0:
-		status += " · 剩余 %d 周期" % maxi(0,region.deadline-state.economy.cycle)
+		status += " · 至 %s · 剩 %d 周期" % [
+			GameCalendar.short_label(region.deadline),maxi(0,region.deadline-state.economy.cycle)]
 	if state.governance.can_manage(state,region):
 		status += " · 可治理"
 	_card(state.get_well(region.well).display_name,status,navigate.emit.bind(GovernanceMoney.request(region.well)))
@@ -644,7 +645,8 @@ func _government_overview() -> void:
 		if not region.recognized:
 			note += "  ·  未获承认"
 		if region.deadline >= 0:
-			note += "  ·  剩余 %d 周期" % (region.deadline-state.economy.cycle)
+			note += "  ·  至 %s  ·  剩 %d 周期" % [
+				GameCalendar.short_label(region.deadline),region.deadline-state.economy.cycle]
 		_region_tile(grid,region,note)
 	_military_group(true)
 	var controlled := _controlled.values()

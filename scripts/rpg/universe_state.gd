@@ -772,6 +772,7 @@ func push_news(tag: String, title: String, detail: String, extra: Dictionary = {
 		"tag": tag,
 		"title": title,
 		"detail": detail,
+		"cycle": economy.cycle,
 	}.merged(extra))
 	if news_feed.size() > 100:
 		news_feed.resize(100)

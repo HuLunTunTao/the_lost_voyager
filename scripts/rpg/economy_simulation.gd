@@ -36,6 +36,15 @@ func advance(s: UniverseState, delta: float) -> void:
 		if seconds % PERIOD == 0:
 			_tick(s)
 
+
+func cycle_progress() -> float:
+	return clampf((float(seconds % PERIOD) + remainder) / float(PERIOD), 0.0, 1.0)
+
+
+func cycle_progress_percent() -> int:
+	return mini(99, floori(cycle_progress() * 100.0))
+
+
 func _tick(s: UniverseState) -> void:
 	# 先结清过去 12 秒的简报；交易、利润和试航剧情仍按单趟即时结算。
 	s.feed.publish_deliveries(s, cycle)

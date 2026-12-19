@@ -65,6 +65,10 @@ func _run() -> void:
 	check(panel.section == EnterprisePanel.Section.MEETINGS,"提交后返回股东会")
 	check(company.manager == "xiaohu","议案未表决前不更换经理")
 	check(not s.corporate_governance.active_for(s,id).is_empty(),"议案进入待表决")
+	var proposal: CompanyProposal = s.corporate_governance.active_for(s,id)[0]
+	check(_contains_label(panel,GameCalendar.short_label(proposal.created_cycle))
+		and _contains_label(panel,GameCalendar.short_label(proposal.deadline_cycle)),
+		"股东会议案显示星历提出与截止日期")
 	check(panel.find_child("VoteYes_player",true,false) != null,"股东可对名册份额投赞成")
 	check(panel.find_child("VoteNo_player",true,false) != null and panel.find_child("VoteAbstain_player",true,false) != null,
 		"股东可投反对或主动弃权")
@@ -86,7 +90,6 @@ func _run() -> void:
 	await process_frame
 	check(company.manager == "xiaohu","20% 赞成不能通过经理议案")
 	check(not s.corporate_governance.active_for(s,id).is_empty(),"20% 赞成后仍待其他股东")
-	var proposal: CompanyProposal = s.corporate_governance.active_for(s,id)[0]
 	s.corporate_governance.cast_vote(s,proposal.id,&"bailu",CompanyProposal.Vote.YES,&"bailu")
 	s.corporate_governance.cast_vote(s,proposal.id,&"xingjian",CompanyProposal.Vote.YES,&"xingjian")
 	s.tablet.messages.sync(s)

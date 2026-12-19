@@ -4,6 +4,7 @@
 [ext_resource type="Resource" path="res://resource/rpg/knowledge/lore_port_life.tres" id="lore_port_life"]
 [ext_resource type="Resource" path="res://resource/rpg/knowledge/lore_ore_route.tres" id="lore_ore_route"]
 [ext_resource type="Resource" path="res://resource/rpg/knowledge/lore_frontier.tres" id="lore_frontier"]
+[ext_resource type="Resource" path="res://resource/rpg/knowledge/lore_calendar.tres" id="lore_calendar"]
 [ext_resource type="Resource" path="res://resource/rpg/knowledge/mechanic_jump.tres" id="mechanic_jump"]
 [ext_resource type="Resource" path="res://resource/rpg/knowledge/mechanic_danger.tres" id="mechanic_danger"]
 [ext_resource type="Resource" path="res://resource/rpg/knowledge/mechanic_loadout.tres" id="mechanic_loadout"]
@@ -13,4 +14,4 @@
 
 [resource]
 script = ExtResource("C")
-articles = Array[ExtResource("A")]([ExtResource("lore_port_life"), ExtResource("lore_ore_route"), ExtResource("lore_frontier"), ExtResource("mechanic_jump"), ExtResource("mechanic_danger"), ExtResource("mechanic_loadout"), ExtResource("mechanic_trade"), ExtResource("mechanic_convoys"), ExtResource("mechanic_equity")])
+articles = Array[ExtResource("A")]([ExtResource("lore_port_life"), ExtResource("lore_ore_route"), ExtResource("lore_frontier"), ExtResource("lore_calendar"), ExtResource("mechanic_jump"), ExtResource("mechanic_danger"), ExtResource("mechanic_loadout"), ExtResource("mechanic_trade"), ExtResource("mechanic_convoys"), ExtResource("mechanic_equity")])

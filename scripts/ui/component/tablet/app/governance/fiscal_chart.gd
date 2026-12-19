@@ -74,5 +74,5 @@ func _draw() -> void:
 				draw_circle(Vector2(x+width*.5,area.position.y+4),4,Color("#EFC47D"))
 	if has_focus():
 		draw_rect(Rect2(Vector2.ZERO,size),Color("#7AD7C6"),false,2)
-	draw_string(font,Vector2(36,size.y-6),"T+%d" % maxi(0,_cycle-12),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#82AAB4"))
-	draw_string(font,Vector2(maxf(40,size.x-58),size.y-6),"T+%d" % maxi(0,_cycle-1),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#82AAB4"))
+	draw_string(font,Vector2(36,size.y-6),GameCalendar.short_label(maxi(0,_cycle-12)),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#82AAB4"))
+	draw_string(font,Vector2(maxf(40,size.x-62),size.y-6),GameCalendar.short_label(maxi(0,_cycle-1)),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#82AAB4"))
