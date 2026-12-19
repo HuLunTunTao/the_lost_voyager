@@ -71,3 +71,43 @@
 桌面以轨道、双星、事件视界为可切换背景，保留横幅比例并在上方叠加新绘制的星空与渐隐层。应用图标为本次按几何色块与航天印刷风格绘制的独立 SVG，保存在 `resource/ui/tablet/icons/`。
 
 动态 SVG 的星空、流星、主体、前景与网点按原图层顺序分离，使用 Sharp 离线栅格化、裁剪和打包。图集与原稿坐标、运动组参数位于 `resource/ui/tablet/motion/`。按原作的 CSS 周期实现漂浮、旋转、扫描等动作。星群明暗、轨道虚线速度和部分光流以近似效果呈现。预览卡片仍为静态快照。
+
+### 苏联航空风格平板图标
+
+2026-12-19，OpenAI Codex 参考项目现有平板图标的配色与尺寸，用 SVG 代码绘制了 [33 枚独立图标](../resource/ui/tablet/aviation_icons/)，画布均为 128×128。尚未替换现用图标。
+
+| 文件 | 对应功能 |
+|---|---|
+| [profile.svg](../resource/ui/tablet/aviation_icons/profile.svg) | 个人 |
+| [contacts.svg](../resource/ui/tablet/aviation_icons/contacts.svg) | 通讯 |
+| [quest.svg](../resource/ui/tablet/aviation_icons/quest.svg) | 待办 |
+| [starmap.svg](../resource/ui/tablet/aviation_icons/starmap.svg) | 星图 |
+| [refit.svg](../resource/ui/tablet/aviation_icons/refit.svg) | 机库 |
+| [codex.svg](../resource/ui/tablet/aviation_icons/codex.svg) | 知识库 |
+| [trade.svg](../resource/ui/tablet/aviation_icons/trade.svg) | 交易所 |
+| [finance.svg](../resource/ui/tablet/aviation_icons/finance.svg) | 金融 |
+| [enterprise.svg](../resource/ui/tablet/aviation_icons/enterprise.svg) | 企业管理 |
+| [organization.svg](../resource/ui/tablet/aviation_icons/organization.svg) | 组织管理 |
+| [governance.svg](../resource/ui/tablet/aviation_icons/governance.svg) | 区域治理 |
+| [social.svg](../resource/ui/tablet/aviation_icons/social.svg) | 星际圈 |
+| [intel.svg](../resource/ui/tablet/aviation_icons/intel.svg) | 情报 |
+| [radar.svg](../resource/ui/tablet/aviation_icons/radar.svg) | 雷达 |
+| [cargo.svg](../resource/ui/tablet/aviation_icons/cargo.svg) | 货舱 |
+| [flight_log.svg](../resource/ui/tablet/aviation_icons/flight_log.svg) | 航行日志 |
+| [medical.svg](../resource/ui/tablet/aviation_icons/medical.svg) | 医疗 |
+| [research.svg](../resource/ui/tablet/aviation_icons/research.svg) | 科研 |
+| [diplomacy.svg](../resource/ui/tablet/aviation_icons/diplomacy.svg) | 外交 |
+| [bounty.svg](../resource/ui/tablet/aviation_icons/bounty.svg) | 悬赏 |
+| [mail.svg](../resource/ui/tablet/aviation_icons/mail.svg) | 收件箱 |
+| [fuel.svg](../resource/ui/tablet/aviation_icons/fuel.svg) | 燃料 |
+| [distress.svg](../resource/ui/tablet/aviation_icons/distress.svg) | 紧急救援 |
+| [settings.svg](../resource/ui/tablet/aviation_icons/settings.svg) | 系统设置 |
+| [organization_power.svg](../resource/ui/tablet/aviation_icons/organization_power.svg) | 组织与权力 |
+| [military.svg](../resource/ui/tablet/aviation_icons/military.svg) | 军事力量 |
+| [covert_ops.svg](../resource/ui/tablet/aviation_icons/covert_ops.svg) | 秘密行动 |
+| [appointments.svg](../resource/ui/tablet/aviation_icons/appointments.svg) | 人事任命 |
+| [convoy.svg](../resource/ui/tablet/aviation_icons/convoy.svg) | 商队调度 |
+| [supply.svg](../resource/ui/tablet/aviation_icons/supply.svg) | 后勤补给 |
+| [escort.svg](../resource/ui/tablet/aviation_icons/escort.svg) | 护航 |
+| [mining.svg](../resource/ui/tablet/aviation_icons/mining.svg) | 矿业开采 |
+| [shipyard.svg](../resource/ui/tablet/aviation_icons/shipyard.svg) | 船坞维修 |
