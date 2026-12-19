@@ -113,3 +113,28 @@
 | [shipyard.svg](../resource/ui/tablet/aviation_icons/shipyard.svg) | 船坞维修 |
 | [home.svg](../resource/ui/tablet/aviation_icons/home.svg) | 主页 |
 | [tasks.svg](../resource/ui/tablet/aviation_icons/tasks.svg) | 多任务 |
+
+## The Lost Voyager 游戏标志备选
+
+2026-12-19，OpenAI Codex（GPT-6，具体版本未记录）用 SVG 代码原创绘制，沿用平板航空图标的配色。未使用第三方图形，独立许可未记录。每款均为 512×512，透明底标志适合深色标题画面，深色圆角底图标用于启动图标选型。尚未替换项目图标。
+
+| 方案 | 图形 | 透明底标志 | 方形图标 |
+|---|---|---|---|
+| 红移 | 孤舰斜穿红色星体 | [red_shift.svg](../resource/icon/voyager/red_shift.svg) | [red_shift_icon.svg](../resource/icon/voyager/red_shift_icon.svg) |
+| 航翼 | 以双翼构成 Voyager 的首字母 V | [winged_v.svg](../resource/icon/voyager/winged_v.svg) | [winged_v_icon.svg](../resource/icon/voyager/winged_v_icon.svg) |
+| 引力弹弓 | 绕行星加速的航迹 | [orbital_slingshot.svg](../resource/icon/voyager/orbital_slingshot.svg) | [orbital_slingshot_icon.svg](../resource/icon/voyager/orbital_slingshot_icon.svg) |
+| 穿越星门 | 飞船穿过断开的环形星门 | [split_gate.svg](../resource/icon/voyager/split_gate.svg) | [split_gate_icon.svg](../resource/icon/voyager/split_gate_icon.svg) |
+| 失航星 | 航迹切开红星，指向远方的导航星 | [lost_star.svg](../resource/icon/voyager/lost_star.svg) | [lost_star_icon.svg](../resource/icon/voyager/lost_star_icon.svg) |
+| 越过地平线 | 飞船从弧形地平线上升 | [horizon.svg](../resource/icon/voyager/horizon.svg) | [horizon_icon.svg](../resource/icon/voyager/horizon_icon.svg) |
+| 背月 | 飞船从月牙的暗面飞出 | [moon_flight.svg](../resource/icon/voyager/moon_flight.svg) | [moon_flight_icon.svg](../resource/icon/voyager/moon_flight_icon.svg) |
+| 远征 | 红白双翼交汇成 V，长翼指向远星 | [vector_v.svg](../resource/icon/voyager/vector_v.svg) | [vector_v_icon.svg](../resource/icon/voyager/vector_v_icon.svg) |
+| 日影 | 红日中心留出飞船的剪影 | [umbra.svg](../resource/icon/voyager/umbra.svg) | [umbra_icon.svg](../resource/icon/voyager/umbra_icon.svg) |
+| 初讯 | 第一颗人造卫星与四根天线 | [first_signal.svg](../resource/icon/voyager/first_signal.svg) | [first_signal_icon.svg](../resource/icon/voyager/first_signal_icon.svg) |
+| 极星 | 水平翼章托起中央导航星 | [polar_wings.svg](../resource/icon/voyager/polar_wings.svg) | [polar_wings_icon.svg](../resource/icon/voyager/polar_wings_icon.svg) |
+| 晨轨 | 轨道站外升起的半轮红日 | [orbital_dawn.svg](../resource/icon/voyager/orbital_dawn.svg) | [orbital_dawn_icon.svg](../resource/icon/voyager/orbital_dawn_icon.svg) |
+| 长航 | 三道尾迹逐渐汇入后掠翼 | [long_range.svg](../resource/icon/voyager/long_range.svg) | [long_range_icon.svg](../resource/icon/voyager/long_range_icon.svg) |
+| 中继 | 两座相向的天线与红色信标 | [relay.svg](../resource/icon/voyager/relay.svg) | [relay_icon.svg](../resource/icon/voyager/relay_icon.svg) |
+| 航标 | Lost 与 Voyager 的首字母连成航标 | [voyager_lv.svg](../resource/icon/voyager/voyager_lv.svg) | [voyager_lv_icon.svg](../resource/icon/voyager/voyager_lv_icon.svg) |
+| 彗尾 | 红星拖着三条弧形航迹飞离母星 | [red_comet.svg](../resource/icon/voyager/red_comet.svg) | [red_comet_icon.svg](../resource/icon/voyager/red_comet_icon.svg) |
+| 前哨 | 十字空间站与两侧太阳翼 | [outpost.svg](../resource/icon/voyager/outpost.svg) | [outpost_icon.svg](../resource/icon/voyager/outpost_icon.svg) |
+| 归航 | 远星下的飞船掠过行星弧面 | [planetfall.svg](../resource/icon/voyager/planetfall.svg) | [planetfall_icon.svg](../resource/icon/voyager/planetfall_icon.svg) |
