@@ -20,6 +20,7 @@
 [ext_resource type="Resource" path="res://resource/ui/tablet/apps/quest.tres" id="quest"]
 [ext_resource type="Resource" path="res://resource/ui/tablet/apps/starmap.tres" id="starmap"]
 [ext_resource type="Resource" path="res://resource/ui/tablet/apps/governance.tres" id="governance"]
+[ext_resource type="Resource" path="res://resource/ui/tablet/apps/organization.tres" id="organization"]
 [ext_resource type="Resource" path="res://resource/ui/tablet/apps/contacts.tres" id="contacts"]
 [ext_resource type="Resource" path="res://resource/ui/tablet/apps/profile.tres" id="profile"]
 [ext_resource type="Resource" path="res://resource/ui/tablet/apps/enterprise.tres" id="enterprise"]
@@ -243,7 +244,7 @@ script = ExtResource("11")
 
 [node name="TabletAppManager" type="Node" parent="."]
 script = ExtResource("12")
-installed = Array[ExtResource("definition")]([ExtResource("quest"), ExtResource("starmap"), ExtResource("contacts"), ExtResource("profile"), ExtResource("enterprise"), ExtResource("finance"), ExtResource("social"), ExtResource("trade"), ExtResource("refit"), ExtResource("codex"), ExtResource("governance")])
+installed = Array[ExtResource("definition")]([ExtResource("quest"), ExtResource("starmap"), ExtResource("contacts"), ExtResource("profile"), ExtResource("enterprise"), ExtResource("finance"), ExtResource("social"), ExtResource("trade"), ExtResource("refit"), ExtResource("codex"), ExtResource("governance"), ExtResource("organization")])
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="."]
 libraries = {&"": SubResource("lib")}

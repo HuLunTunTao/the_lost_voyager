@@ -302,14 +302,17 @@ func _influence_ui() -> void:
 	check(not (sheet.get_node("%Occupy") as Button).disabled,"界面强制接管按钮就绪")
 	var pie := sheet.get_node("%Pie") as InfluencePie
 	check(pie.entries.size()==2 and pie._total==55,"影响力饼图按全部影响力计算份额")
+	var layout_before := sheet.get_combined_minimum_size().y
 	var first: Dictionary = pie.entries[0]
 	var sweep := TAU * float(first.value) / float(pie._total)
 	var point := pie._center + Vector2.from_angle(-PI*0.5+sweep*0.5) * pie._radius * 0.6
 	var motion := InputEventMouseMotion.new()
 	motion.position = point
 	pie._gui_input(motion)
+	await process_frame
 	check(pie.hovered==0 and (sheet.get_node("%PieDetail") as Label).text.contains(String(first.label)),
 		"饼图悬停显示组织与占比")
+	check(is_equal_approx(sheet.get_combined_minimum_size().y,layout_before),"饼图悬停不改变面板高度")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
@@ -320,7 +323,9 @@ func _influence_ui() -> void:
 	key.action = &"ui_right"
 	key.pressed = true
 	pie._gui_input(key)
+	await process_frame
 	check(pie.selected==1,"方向键切换饼图扇区")
+	check(is_equal_approx(sheet.get_combined_minimum_size().y,layout_before),"切换扇区不改变面板高度")
 	await _capture("governance-influence")
 	(sheet.get_node("%Occupy") as Button).pressed.emit()
 	await process_frame

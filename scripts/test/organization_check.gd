@@ -40,6 +40,8 @@ func _run() -> void:
 	shell.setup(s,{"station_id":s.docked_station_id})
 	root.add_child(shell)
 	await process_frame
+	check(s.tablet.desktop.has(&"organization") and shell.manager.available(&"organization"),
+		"组织管理进入桌面入口")
 	shell.select_app(&"profile")
 	shell.get_active_app_node().get_node("Captain/Organizations").pressed.emit()
 	var page := shell.get_active_app_node()

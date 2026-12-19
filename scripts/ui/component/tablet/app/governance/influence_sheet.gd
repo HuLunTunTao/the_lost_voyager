@@ -21,6 +21,10 @@ func _ready() -> void:
 	%Project.pressed.connect(_project)
 	%Occupy.pressed.connect(_occupy)
 	%Pie.sample_changed.connect(_on_pie_sample)
+	var detail: Label = %PieDetail
+	var detail_font: Font = detail.get_theme_font("font")
+	var detail_size: int = detail.get_theme_font_size("font_size")
+	detail.custom_minimum_size.y = ceilf(detail_font.get_height(detail_size) * 3.0)
 	resized.connect(_layout)
 	_layout()
 

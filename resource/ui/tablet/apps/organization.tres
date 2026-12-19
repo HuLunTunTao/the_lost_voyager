@@ -7,7 +7,7 @@
 [resource]
 script = ExtResource("1")
 id = &"organization"
-title = "组织档案"
+title = "组织管理"
 icon = ExtResource("2")
 scene = ExtResource("3")
 service = false

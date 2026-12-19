@@ -54,7 +54,7 @@ func refresh() -> void:
 	_id = &"" if subject == "mine" else StringName(KnowledgeRef.parse(subject)[1])
 	%Codex.visible = subject != "mine" and state.knowledge().can_open(subject)
 	%Directory.visible = subject != "mine"
-	%Title.text = "组织目录" if subject == "mine" else OrganizationAccess.title(state,_id)
+	%Title.text = "组织管理" if subject == "mine" else OrganizationAccess.title(state,_id)
 	%Title.tooltip_text = %Title.text
 	%Badge.texture = ICONS.get(_kind)
 	%Pie.visible = _kind == "company"

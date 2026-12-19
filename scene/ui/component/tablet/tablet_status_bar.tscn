@@ -76,6 +76,7 @@ theme_override_styles/pressed = SubResource("hover")
 theme_override_colors/font_color = Color(0.78, 0.9, 0.87, 1)
 theme_override_colors/icon_normal_color = Color(0.53, 0.77, 0.73, 1)
 theme_override_constants/h_separation = 14
+theme_override_constants/icon_max_width = 28
 icon = ExtResource("messages")
 text = "00"
 tooltip_text = "打开消息中心"

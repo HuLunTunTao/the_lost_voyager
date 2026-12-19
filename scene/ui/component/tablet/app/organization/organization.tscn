@@ -50,7 +50,7 @@ text_overrun_behavior = 3
 [node name="Directory" type="Button" parent="Header"]
 unique_name_in_owner = true
 size_flags_vertical = 4
-text = "组织目录"
+text = "组织管理"
 
 [node name="Codex" type="Button" parent="Header"]
 unique_name_in_owner = true

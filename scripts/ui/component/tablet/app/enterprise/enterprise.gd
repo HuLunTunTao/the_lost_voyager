@@ -307,7 +307,7 @@ func _list() -> void:
 
 func _detail(co: CompanyState) -> void:
 	var banner := _row(main)
-	_button(banner,"组织档案",_jump.bind("organization",KnowledgeRef.key("company",co.id)))
+	_button(banner,"组织管理",_jump.bind("organization",KnowledgeRef.key("company",co.id)))
 	banner.name = "CompanyHeading"
 	_title(banner,co.title+"  /  "+TABS[section])
 	match section:
