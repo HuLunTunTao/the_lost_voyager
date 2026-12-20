@@ -61,6 +61,16 @@ static func check(s: UniverseState) -> String:
 		var ship := s.economy.fleet.ships[id] as ConvoyState
 		if not ship or ship.id!=id or not s.equity.companies.has(ship.company) or not s.get_well(ship.well) 				or ship.phase<0 or ship.phase>ConvoyState.Phase.REBUILD or ship.quantity<0 or ship.trip<0 or ship.capacity<1 				or ship.quantity>ship.capacity or ship.fee<0 or ship.remaining<0 or ship.history.size()>20:
 			return "船队"
+		if ship.forecast.get("civil_lift",&"")==CivilianOreLift.ID:
+			var stage: Variant = ship.forecast.get("service_stage")
+			var hold: Variant = ship.forecast.get("hold",&"")
+			if ship.id!=CivilianOreLift.VESSEL or ship.company!=CivilianOreLift.OPERATOR \
+					or not hold is StringName or hold not in [&"",&"berth",&"capacity",&"margin"] \
+					or stage not in [&"approach",&"delivery"] or (stage==&"approach" and ship.quantity!=0) \
+					or (stage==&"delivery" and (ship.origin_station!=CivilianOreLift.FROM or ship.destination_station!=CivilianOreLift.TO \
+						or ship.commodity!=CivilianOreLift.ITEM or ship.quantity<CivilianOreLift.MIN_BATCH)) \
+					or (hold!=&"" and (stage!=&"delivery" or ship.phase!=ConvoyState.Phase.INBOUND)):
+				return "灰烬补料航次"
 		if ship.phase in [ConvoyState.Phase.OUTBOUND,ConvoyState.Phase.JUMPING,ConvoyState.Phase.INBOUND]:
 			if not s.get_well(ship.origin) or not s.get_well(ship.destination) or ship.origin==ship.destination 					or (ship.quantity>0 and not s.commodities.has(ship.commodity)):
 				return "在途航次"

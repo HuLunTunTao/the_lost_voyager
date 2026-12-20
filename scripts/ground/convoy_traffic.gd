@@ -15,7 +15,7 @@ var _waiting: Dictionary = {}
 
 func _process(_delta: float) -> void:
 	for c: ConvoyState in state.economy.fleet.ships.values():
-		if not c.airborne() or c.well != well:
+		if not c.airborne() or c.well != well or CivilianOreLift.waiting_for_market(c):
 			continue
 		var port := endpoint(c)
 		if not is_instance_valid(port) or port.is_destroyed:

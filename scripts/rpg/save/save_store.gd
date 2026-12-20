@@ -3,7 +3,9 @@ extends RefCounted
 
 const SLOT := "user://voyager_rpg_v1.sav"
 const MAGIC := 0x56524731
-const VERSION := 10
+# v11 uses the existing voyage graph, but v10 cannot honor waiting-to-unload.
+const VERSION := 11
+const SUPPLY_TRAIL_VERSION := 10
 const FACILITY_REVIEW_VERSION := 9
 const ENCOUNTER_VERSION := 8
 const SECURITY_VERSION := 7
@@ -184,7 +186,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 		var fields: Variant = data.state.get("fields")
 		if not fields is Dictionary or fields.has("facility_relief"): return _fail("旧版设施审查目录无效")
 		fields["facility_relief"] = RpgSaveGraph.new().encode(candidate.facility_relief)
-	if version<VERSION:
+	if version<SUPPLY_TRAIL_VERSION:
 		var fields: Variant = data.state.get("fields")
 		if not fields is Dictionary or not fields.get("supply") is Dictionary or not fields.supply.get("fields") is Dictionary:
 			return _fail("旧版民用工程记录无效")
@@ -199,6 +201,11 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
+	if version<VERSION:
+		for loaded_ship in candidate.economy.fleet.ships.values():
+			var vessel := loaded_ship as ConvoyState
+			if vessel and vessel.forecast.get("civil_lift",&"")==CivilianOreLift.ID:
+				return _fail("旧版档案夹带只有新版能处理的待卸航次")
 	if not RpgSaveWorld.restore(candidate,data.world) or not RpgSaveWorld.restore_assets(candidate,data.fitting):
 		return _fail("存档不含有效的地图或舰船配置")
 	if legacy: candidate.refinery.configure(candidate)
@@ -235,7 +242,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,FACILITY_REVIEW_VERSION,VERSION]:
+	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,FACILITY_REVIEW_VERSION,SUPPLY_TRAIL_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)

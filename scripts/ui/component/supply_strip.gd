@@ -26,6 +26,8 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 	%Heading.visible = not public_only
 	%Inputs.visible = not public_only
 	%OwnerBox.visible = false
+	%FeederService.visible = not public_only and station in [CivilianOreLift.FROM,CivilianOreLift.TO]
+	if %FeederService.visible: _update_feeder(s)
 	%TraceBlock.visible = not public_only and station in [CivilianSupply.MINE,CivilianSupply.PLANT,CivilianSupply.YARD,CivilianRefinery.SOURCE,CivilianRefinery.DEST]
 	if %TraceBlock.visible: _update_trace(s,station)
 	if public_only:
@@ -146,6 +148,19 @@ func _update_trace(s: UniverseState, station: StringName) -> void:
 		var entry_ref := grid.get_child(i*3+2) as Label
 		entry_ref.text = mark
 		entry_ref.tooltip_text = row.ref
+
+func _update_feeder(s: UniverseState) -> void:
+	var ship := s.economy.fleet.ships.get(CivilianOreLift.VESSEL) as ConvoyState
+	var line := "赤铁矿业补料 · 当前无登记承运船"
+	if ship:
+		line = "赤铁矿业补料 · 等待足量矿源、仓位与正报价"
+		if ship.forecast.get("civil_lift",&"")==CivilianOreLift.ID:
+			line = "赤铁矿业补料 · "+ship.status
+		for row in ship.history:
+			if row.get("forecast",{}).get("civil_lift",&"")==CivilianOreLift.ID and row.qty>0 and not row.loss and not row.denied:
+				line += " ｜ 最近交付 %d 组" % row.qty
+				break
+	%FeederService.text = line
 
 func _update_contract(s: UniverseState, chain: CivilianSupply) -> void:
 	var r := s.governance.region(CivilianSupply.YARD_WELL)

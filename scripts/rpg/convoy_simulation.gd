@@ -37,12 +37,17 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	var cash := s.ledger.cash(c.company)
 	var risk := int(EnterpriseService.RISKS[co.policy])
 	var route := {}
-	if c.planned_destination != &"":
+	var planned := not c.planned_destination.is_empty()
+	if planned:
 		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,c.planned_destination,c.station,c.planned_station,c.company)
 		c.planned_destination = &""
 		c.planned_station = &""
 	if route.is_empty():
 		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,&"",c.station,&"",c.company)
+	# 显式既有航次优先；现有公共采购比日常通勤优先。
+	if not planned and String(route.get("contract","")).is_empty() and CivilianOreLift.entitled(s,c,co):
+		var feeder_offer: Dictionary = CivilianOreLift.propose(s,c,co).leg
+		if not feeder_offer.is_empty(): route = feeder_offer
 	if route.is_empty():
 		var high := EnterpriseService.FARE
 		# 从真实装货站空载前往下一井的下一条盈利航线起点。
@@ -55,7 +60,10 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 		c.status = "缺周转金" if cash < EnterpriseService.FARE or not FreightRoutes.best(s,c.well,c.capacity,AccountLedger.LIMIT,risk,false,&"",c.station).is_empty() else "无盈利航线"
 		return
 	var ref := "%s/%d" % [c.id, c.trip + 1]
+	var feeder: StringName = route.get("civil_lift",&"")
 	var decision := _decision_context(s, co)
+	if feeder==CivilianOreLift.ID:
+		decision = s.actor_context("", "赤铁矿业 · 常备矿货通勤")
 	var rows := [[c.company, "escrow", EnterpriseService.FARE, "航费托管", ref]]
 	var contexts := [decision]
 	if route.qty > 0:
@@ -75,11 +83,16 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	c.commodity = route.cid
 	c.quantity = route.qty
 	c.forecast = {"gross":route.get("gross",0),"tax":route.get("tax",0)} if c.quantity > 0 else {}
+	if feeder==CivilianOreLift.ID:
+		c.forecast["civil_lift"] = feeder
+		c.forecast["service_stage"] = route.service_stage
 	c.cost = market.execute_buy(c.commodity, c.quantity) if c.quantity else 0
 	c.origin = c.well
 	c.fee = EnterpriseService.FARE
 	c.trip_captain = c.captain
 	c.status = "航行中"
+	if feeder==CivilianOreLift.ID:
+		c.status = "灰烬补料 · 接矿" if c.quantity==0 else "灰烬补料 · 矿石在途"
 	co.status = "运输"
 	c.phase = ConvoyState.Phase.OUTBOUND
 	c.remaining = ConvoyState.LEG
@@ -92,6 +105,10 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 func step(s: UniverseState, rng: RandomNumberGenerator) -> void:
 	for c: ConvoyState in ships.values():
 		if c.physical or c.phase == ConvoyState.Phase.DOCKED:
+			continue
+		if CivilianOreLift.waiting_for_market(c):
+			c.remaining -= 1.0
+			if c.remaining<=0: arrive(s,c,c.trip,ConvoyState.Phase.INBOUND)
 			continue
 		if c.location.is_finite():
 			# 离井后恢复后台推进；下次物化以剩余航程重建位置。
@@ -155,6 +172,8 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false) -> b
 	var rows := []
 	var contexts := []
 	var decision := _decision_context(s, co)
+	if c.forecast.get("civil_lift", &"")==CivilianOreLift.ID:
+		decision = s.actor_context("", "赤铁矿业 · 常备矿货通勤")
 	if not lost and c.quantity > 0 and not market:
 		c.status = "泊位不可用"
 		return false
@@ -241,6 +260,17 @@ func arrive(s: UniverseState, c: ConvoyState, trip: int, phase: int = -1) -> voi
 		c.phase = ConvoyState.Phase.JUMPING
 		c.remaining = ConvoyState.JUMP_SECONDS
 		return
+	if c.quantity>0 and c.forecast.get("civil_lift",&"")==CivilianOreLift.ID:
+		var blocked := CivilianOreLift.docking_problem(s,c)
+		if not blocked.is_empty():
+			var changed: bool = c.forecast.get("hold",&"")!=blocked
+			# 货留在原船和原航费托管中，到港后等下一次报价，并不反复驶入。
+			_release(c)
+			c.forecast["hold"] = blocked
+			c.remaining = float(GameClock.PERIOD)
+			c.status = CivilianOreLift.dock_caption(blocked)
+			if changed: s.market_changed.emit()
+			return
 	if c.destination_station != &"" and (not s.market_for(c.destination_station) or not s.get_station(c.destination_station).dockable):
 		if _settle(s,c,true,true):
 			c.station = &""
@@ -252,6 +282,7 @@ func arrive(s: UniverseState, c: ConvoyState, trip: int, phase: int = -1) -> voi
 				s.market_changed.emit()
 		return
 	if not _settle(s, c, false):
+		if CivilianOreLift.waiting_for_market(c): c.remaining = float(GameClock.PERIOD)
 		return
 	var row: Dictionary = c.history.front()
 	if row.qty > 0:
