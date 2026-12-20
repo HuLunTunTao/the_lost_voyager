@@ -1,0 +1,47 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/person/person_dossier.gd" id="script"]
+
+[node name="PersonDossier" type="VBoxContainer"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+script = ExtResource("script")
+
+[node name="Header" type="HBoxContainer" parent="."]
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Back" type="Button" parent="Header"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(120, 44)
+text = "〈 返回"
+theme_override_font_sizes/font_size = 20
+
+[node name="Title" type="Label" parent="Header"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "人物档案"
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.941, 0.827, 0.564, 1)
+text_overrun_behavior = 3
+
+[node name="Subtitle" type="Label" parent="Header"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+horizontal_alignment = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.651, 0.765, 0.776, 1)
+text_overrun_behavior = 3
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Body" type="VBoxContainer" parent="Scroll"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_constants/separation = 10

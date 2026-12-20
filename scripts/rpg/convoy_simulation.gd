@@ -14,6 +14,11 @@ func add(s: UniverseState, id: StringName, title: String, company: StringName, h
 	s.equity.operates[id] = company
 	s.equity.invalidate()
 
+func _decision_context(s: UniverseState, co: CompanyState, decision: String = "经理决定") -> Dictionary:
+	if co != null and co.managed and not co.manager.is_empty():
+		return s.actor_context(co.manager, decision, "经理")
+	return s.actor_context("", "系统自动结算")
+
 func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	var market := FreightRoutes.market_at(s, c.well)
 	if not market:
@@ -43,12 +48,15 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 		c.status = "缺周转金" if cash < EnterpriseService.FARE or not FreightRoutes.best(s, c.well, c.capacity, AccountLedger.LIMIT, risk).is_empty() else "无盈利航线"
 		return
 	var ref := "%s/%d" % [c.id, c.trip + 1]
+	var decision := _decision_context(s, co)
 	var rows := [[c.company, "escrow", EnterpriseService.FARE, "航费托管", ref]]
+	var contexts := [decision]
 	if route.qty > 0:
 		if market.preview_trade(route.cid, route.qty, true).total != route.cost:
 			return
 		rows.append([c.company, "sys:" + str(market.station_id), route.cost, "采购", ref])
-	if not s.ledger.batch(rows):
+		contexts.append(decision)
+	if not s.ledger.batch(rows, "", contexts):
 		c.status = "扣款失败"
 		return
 	c.destination = route.dest
@@ -105,7 +113,7 @@ func _release(c: ConvoyState) -> void:
 
 func _repair(s: UniverseState, c: ConvoyState) -> bool:
 	var co: CompanyState = s.equity.companies[c.company]
-	if (co.managed and co.manager.is_empty()) or not s.ledger.external(c.company, -EnterpriseService.REPAIR, "重建", "%s/%d" % [c.id,c.trip]):
+	if (co.managed and co.manager.is_empty()) or not s.ledger.external(c.company, -EnterpriseService.REPAIR, "重建", "%s/%d" % [c.id,c.trip], _decision_context(s, co)):
 		c.waiting_repair = true
 		c.status = "待修 · 需 400 Cr 或任命经理"
 		c.remaining = 0.0
@@ -127,6 +135,8 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool) -> bool:
 	var receipt: RegionalSaleQuote
 	var wage := 0
 	var rows := []
+	var contexts := []
+	var decision := _decision_context(s, co)
 	if not lost and c.quantity > 0 and not market:
 		c.status = "泊位不可用"
 		return false
@@ -137,13 +147,15 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool) -> bool:
 			c.status = "结算失败"
 			return false
 		sale = receipt.net
-		s.governance.append_payment(rows,receipt,market.station_id,c.company,ref,"售货")
+		s.governance.append_payment(rows,receipt,market.station_id,c.company,ref,"售货",s,decision,contexts)
 		if not c.trip_captain.is_empty() and c.fee > 0:
 			wage = EnterpriseService.WAGE
 			rows.append(["escrow", c.trip_captain, wage, "船长工资", ref])
+			contexts.append(decision)
 	if c.fee > wage:
 		rows.append(["escrow", "sys:运营", c.fee - wage, "运营费", ref])
-	if not s.ledger.batch(rows):
+		contexts.append(decision)
+	if not s.ledger.batch(rows, "", contexts):
 		c.status = "结算失败"
 		return false
 	_release(c)

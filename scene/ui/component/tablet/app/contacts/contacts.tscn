@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/artwork_motion.gd" id="motion"]
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/contacts/contacts.gd" id="1"]
 [ext_resource type="Texture2D" path="res://resource/ui/tablet/art/04-voyager.png" id="2"]
+[ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/person/person_dossier.tscn" id="dossier"]
 
 [node name="Contacts" type="VBoxContainer"]
 size_flags_horizontal = 3
@@ -93,3 +94,9 @@ follow_focus = true
 [node name="Rows" type="VBoxContainer" parent="Scroll"]
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
+
+[node name="Dossier" parent="." instance=ExtResource("dossier")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3

@@ -1,0 +1,153 @@
+class_name PersonDossier
+extends VBoxContainer
+
+signal back_requested
+
+const INFO := preload("res://scene/ui/component/tablet/app/info.tscn")
+const ROW := preload("res://scene/ui/component/tablet/app/row.tscn")
+const ACTION := preload("res://scene/ui/component/tablet/app/action.tscn")
+const INK := Color("#e5eee9")
+const GOLD := Color("#f0d490")
+const MINT := Color("#89dfd0")
+const PALE := Color("#b4ced6")
+const MUTED := Color("#88a8b0")
+const CARD := Color("#122631")
+const LINE := Color("#335462")
+
+var state: UniverseState
+var person_id := ""
+
+func _ready() -> void:
+	%Back.pressed.connect(back_requested.emit)
+
+func bind(s: UniverseState, id: String, with_back: bool = false) -> void:
+	state = s
+	person_id = id
+	%Back.visible = with_back
+	_render()
+
+
+func focus_back() -> void:
+	if %Back.visible:
+		%Back.grab_focus()
+
+func _render() -> void:
+	var body: VBoxContainer = %Body
+	for child in body.get_children():
+		body.remove_child(child)
+		child.queue_free()
+	var person: PersonState = state.people.get(person_id)
+	if person == null:
+		%Title.text = state.equity.title(StringName(person_id))
+		%Subtitle.text = person_id
+		_section(body, "档案")
+		_label(body, "暂无此人的公开档案。", MUTED)
+		return
+	%Title.text = person.title
+	%Title.tooltip_text = person.title
+	var employer := PersonProfile.employer_name(state, person)
+	var job_text := person.job if not person.job.is_empty() else "待聘"
+	%Subtitle.text = job_text + ("  ·  " + employer if not employer.is_empty() else "")
+	%Subtitle.tooltip_text = %Subtitle.text
+
+	_section(body, "公开档案")
+	var identity := _card(body)
+	_info(identity, "身份编号", person.id)
+	_info(identity, "现任职务", job_text)
+	_info(identity, "任职单位", employer if not employer.is_empty() else "无")
+	_info(identity, "当前所在", person.location(state))
+	_info(identity, "合作关系", PersonProfile.relation_label(person))
+	if person.health_of_relation != 0:
+		_info(identity, "关系评价", "%+d" % person.health_of_relation)
+	if person.can_manage_enterprise:
+		_info(identity, "任职资格", "可参与企业经理遴选")
+	if not person.vessel.is_empty() and state.economy.fleet.ships.has(person.vessel):
+		var vessel: ConvoyState = state.economy.fleet.ships[person.vessel]
+		_info(identity, "所在船只", "%s · %s" % [vessel.title, vessel.route(state)])
+
+	_section(body, "能力与倾向")
+	var skills := _card(body)
+	_label(skills, "政务   军事 %d   经济 %d   行政 %d" % [
+		person.military_skill, person.economy_skill, person.administration_skill], MINT, 20)
+	_label(skills, "性格   雄心 %d   风险 %d   社交 %d" % [
+		person.ambition, person.risk, person.social], PALE, 20)
+
+	var roles := PersonProfile.roles(state, person_id)
+	_section(body, "组织任职与持股")
+	var role_card := _card(body)
+	if roles.is_empty():
+		_label(role_card, "暂无公开组织任职或持股。", MUTED)
+	for role in roles:
+		var line := _row(role_card)
+		var title := _label(line, str(role.title), INK, 20)
+		title.size_flags_horizontal = SIZE_EXPAND_FILL
+		_label(line, str(role.detail), PALE, 18)
+
+	_section(body, "近期决策")
+	var decision_card := _card(body)
+	if person.decisions.is_empty():
+		_label(decision_card, "暂无公开决策记录。", MUTED)
+	else:
+		for decision in person.decisions:
+			_label(decision_card, "· " + decision, PALE, 18)
+
+	var trades := PersonProfile.transaction_log(state, person_id)
+	_section(body, "经手交易")
+	var trade_card := _card(body)
+	if trades.is_empty():
+		_label(trade_card, "暂无带署名的资金交易记录。", MUTED)
+	else:
+		for row in trades.slice(0, 12):
+			var entry := _row(trade_card)
+			var left := VBoxContainer.new()
+			left.size_flags_horizontal = SIZE_EXPAND_FILL
+			left.add_theme_constant_override("separation", 2)
+			entry.add_child(left)
+			_label(left, "%s  ·  %s  ·  %s" % [
+				GameCalendar.short_label(int(row.cycle)), str(row.decision), str(row.actor_title)], GOLD, 18)
+			_label(left, "%s  ·  %s  ·  %s → %s" % [
+				str(row.reason), TabletReceipt.credits(int(row.amount)),
+				FundsService.account_title(state, str(row.src)),
+				FundsService.account_title(state, str(row.dst))], INK, 18)
+			_label(entry, "决策", GOLD, 18)
+		if trades.size() > 12:
+			_label(trade_card, "仅显示最近 12 条，共 %d 条署名交易。" % trades.size(), MUTED, 16)
+
+func _section(parent: VBoxContainer, title: String) -> void:
+	_label(parent, title, GOLD, 21)
+
+func _card(parent: VBoxContainer) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = CARD
+	style.border_color = LINE
+	style.border_width_left = 2
+	style.set_content_margin_all(12.0)
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 6)
+	panel.add_child(stack)
+	return stack
+
+func _row(parent: VBoxContainer) -> HBoxContainer:
+	var box := ROW.instantiate() as HBoxContainer
+	parent.add_child(box)
+	return box
+
+func _label(parent: Control, text: String, color: Color = PALE, pixels: int = 18) -> Label:
+	var label := INFO.instantiate() as Label
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_font_size_override("font_size", pixels)
+	parent.add_child(label)
+	return label
+
+func _info(parent: VBoxContainer, key: String, value: String) -> void:
+	var line := _row(parent)
+	var key_label := _label(line, key, MUTED, 18)
+	key_label.custom_minimum_size.x = 108
+	var value_label := _label(line, value, INK, 18)
+	value_label.size_flags_horizontal = SIZE_EXPAND_FILL

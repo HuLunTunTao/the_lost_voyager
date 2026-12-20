@@ -108,6 +108,34 @@ func setup(s: UniverseState) -> void:
 func region(id: StringName) -> RegionalState:
 	return regions.get(id) as RegionalState
 
+## 区域治权的决策人快照：政府辖区取首脑，企业治权取经理。
+func region_authority_context(s: UniverseState, id: StringName, decision: String = "") -> Dictionary:
+	var r := region(id)
+	if not r:
+		return s.actor_context("", "系统自动结算")
+	if r.kind == RegionalState.Authority.GOVERNMENT:
+		var gov: GovernmentState = governments.get(r.holder)
+		var leader := String(gov.leader) if gov else ""
+		return s.actor_context(leader, decision if not decision.is_empty() else "政策执行", "政府首脑")
+	var co: CompanyState = s.enterprise.company(s, String(r.holder))
+	if co == null:
+		co = s.equity.companies.get(String(r.holder))
+	return s.enterprise.manager_context(s, co, decision if not decision.is_empty() else "企业治权执行")
+
+func account_context(s: UniverseState, account: String, decision: String = "") -> Dictionary:
+	if account == "player":
+		return s.actor_context("player", decision if not decision.is_empty() else "个人决定")
+	for r: RegionalState in regions.values():
+		if r.treasury == account:
+			return region_authority_context(s, r.well, decision)
+	if governments.has(StringName(account)):
+		var gov: GovernmentState = governments[StringName(account)]
+		return s.actor_context(String(gov.leader), decision if not decision.is_empty() else "政府首脑决定", "政府首脑")
+	var co: CompanyState = s.enterprise.company(s, account)
+	if co == null:
+		co = s.equity.companies.get(account)
+	return s.enterprise.manager_context(s, co, decision if not decision.is_empty() else "经理决定")
+
 func profile(s: UniverseState, id: StringName) -> WellFactionDef:
 	var r := region(id)
 	if not r:
@@ -214,7 +242,8 @@ func project_influence(s: UniverseState, org_id: StringName, well_id: StringName
 			account = org_id
 	if account.is_empty() or s.ledger.cash(String(account)) < cost:
 		return _failure("影响力预算不足")
-	if not s.ledger.external(String(account),-cost,"区域影响力投资","%s/%s" % [org_id,well_id]):
+	var context := account_context(s, String(account), "政府首脑决定" if governments.has(org_id) else "经理决定")
+	if not s.ledger.external(String(account),-cost,"区域影响力投资","%s/%s" % [org_id,well_id], context):
 		return _failure("影响力预算不足")
 	if not influence_points.has(well_id):
 		influence_points[well_id] = {}
@@ -313,7 +342,8 @@ func _pay_offices(s: UniverseState) -> void:
 				var capital := region(government.capital)
 				if capital:
 					account = capital.treasury
-			if account.is_empty() or s.ledger.cash(account) < salary or not s.ledger.external(account,-salary,"政府负责人薪酬","%s/%s" % [gov_id,role]):
+			var context := s.actor_context(String(government.leader), "政府首脑决定", "政府首脑")
+			if account.is_empty() or s.ledger.cash(account) < salary or not s.ledger.external(account,-salary,"政府负责人薪酬","%s/%s" % [gov_id,role], context):
 				_release_office(s,gov_id,role)
 
 func basis_points(id: StringName) -> int:
@@ -347,14 +377,19 @@ func quote_sale(s: UniverseState, id: StringName, gross: int) -> RegionalSaleQuo
 	result.retained = result.tax - result.share
 	return result
 
-func append_payment(rows: Array, quote: RegionalSaleQuote, station: StringName, seller: StringName, ref: String, reason: String) -> void:
+func append_payment(rows: Array, quote: RegionalSaleQuote, station: StringName, seller: StringName, ref: String, reason: String,
+		s: UniverseState = null, seller_context: Dictionary = {}, contexts: Array = []) -> void:
 	var source := "sys:" + String(station)
+	var authority := region_authority_context(s, quote.well) if s != null else {}
 	if quote.net > 0:
 		rows.append([source, seller, quote.net, reason, ref])
+		contexts.append(seller_context)
 	if quote.retained > 0:
 		rows.append([source, quote.treasury, quote.retained, "商品税 · 地方留存", ref])
+		contexts.append(authority)
 	if quote.share > 0:
 		rows.append([source, quote.holder, quote.share, "商品税 · 企业分成", ref])
+		contexts.append(authority)
 
 ## 仅在账本、库存与货舱付款完成后调用一次。
 func record_sale(s: UniverseState, quote: RegionalSaleQuote, quantity: int, convoy: bool) -> void:
@@ -431,7 +466,7 @@ func reserve_charter(s: UniverseState, request: Dictionary) -> Dictionary:
 	var q := qualification(s, company)
 	if q.is_empty() or not q.ok:
 		return _failure("资格或余额已变化，请核对")
-	if not s.ledger.external(company,-PRICE,"ISA 企业治权费",_term_ref(r)):
+	if not s.ledger.external(company,-PRICE,"ISA 企业治权费",_term_ref(r), s.actor_context("player", "股东决定", "控股股东")):
 		return _failure("付款失败，未预约")
 	_service_profit(s, company,-PRICE)
 	r.reservation = {"company":company,"fee":PRICE,"ref":_term_ref(r)}
@@ -446,7 +481,7 @@ func _restore_fee(s: UniverseState, r: RegionalState) -> bool:
 	if r.reservation.is_empty():
 		return true
 	var booked := r.reservation
-	if not s.ledger.external(booked.company,booked.fee,"ISA 企业治权退款",booked.ref):
+	if not s.ledger.external(booked.company,booked.fee,"ISA 企业治权退款",booked.ref, s.actor_context("", "系统自动结算")):
 		return false
 	_service_profit(s,booked.company,booked.fee)
 	r.reservation = {}
@@ -506,7 +541,7 @@ func occupy(s: UniverseState, company: StringName, well_id: StringName) -> Dicti
 		return _failure("强制接管预算不足")
 	if not _restore_fee(s,r):
 		return _failure("无法处理现有企业授权预约")
-	if not s.ledger.external(company,-CONQUEST_COST,"强制接管",_term_ref(r)):
+	if not s.ledger.external(company,-CONQUEST_COST,"强制接管",_term_ref(r), s.actor_context("player", "股东决定", "控股股东")):
 		return _failure("强制接管预算不足")
 	_service_profit(s,company,-CONQUEST_COST)
 	_transition(s,r,company,true,&"conquest")
@@ -632,7 +667,7 @@ func close_period(s: UniverseState) -> void:
 		var before := s.ledger.cash(r.treasury)
 		while actual > 0 and COST[actual] > before:
 			actual -= 1
-		if actual > 0 and not s.ledger.external(r.treasury,-COST[actual],"公共安保",_term_ref(r)):
+		if actual > 0 and not s.ledger.external(r.treasury,-COST[actual],"公共安保",_term_ref(r), region_authority_context(s, r.well)):
 			actual = 0
 		if actual == 2:
 			r.strong = mini(5,r.strong+1)

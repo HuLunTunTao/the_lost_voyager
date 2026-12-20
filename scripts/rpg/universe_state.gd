@@ -72,6 +72,31 @@ func knowledge() -> KnowledgeService:
 		_knowledge = KnowledgeService.new(self)
 	return _knowledge
 
+## 资金流水中的决策人快照：职务取交易当时状态，之后调岗不会改写旧记录。
+func actor_context(actor: String, decision: String, title_override: String = "") -> Dictionary:
+	var key := str(actor)
+	if key.is_empty():
+		return {
+			"actor": "",
+			"actor_name": "系统",
+			"actor_title": "系统" if title_override.is_empty() else title_override,
+			"decision": decision if not decision.is_empty() else "系统自动结算",
+		}
+	var person: PersonState = people.get(key)
+	var name_text := person.title if person != null else equity.title(StringName(key))
+	var title := title_override
+	if title.is_empty():
+		if person != null:
+			title = person.job if not person.job.is_empty() else "待聘"
+		else:
+			title = "相关人员"
+	return {
+		"actor": key,
+		"actor_name": name_text,
+		"actor_title": title,
+		"decision": decision if not decision.is_empty() else "个人决定",
+	}
+
 func allocate_station_id() -> StringName:
 	var candidate: StringName
 	while true:
@@ -157,7 +182,7 @@ func reveal_intel(price: int) -> String:
 		return "该档案已经解密"
 	if price < 0 or credits < price:
 		return "信用点不足"
-	ledger.external("player", -price, "情报")
+	ledger.external("player", -price, "情报", "", actor_context("player", "个人决定"))
 	equity.revealed = true
 	knowledge_changed.emit()
 	feed.post(self, EconomyEvent.new(&"intel", &"shattered_freeport", 0, "黑匣子揭露碎星离岸 SPV 的代持关系"))
@@ -473,7 +498,7 @@ func buy_commodity(station_id: StringName, commodity_id: StringName, quantity: i
 	if preview_cost > credits:
 		return {"ok": false, "reason": "信用点不足（需要 %d）" % preview_cost}
 	var spent := market.execute_buy(commodity_id, quantity)
-	ledger.external("player", -spent, "商品采购")
+	ledger.external("player", -spent, "商品采购", "", actor_context("player", "个人决定"))
 	cargo[commodity_id] = cargo_qty(commodity_id) + quantity
 	_sync_cargo_quests()
 	market_changed.emit()
@@ -497,9 +522,10 @@ func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: 
 	if not expected.is_empty() and signature != expected:
 		return {"ok":false,"reason":"价格、库存或政策已改变，请重新确认","stale":true}
 	var rows: Array = []
+	var contexts: Array = []
 	var ref := "sale/%s/%d" % [station_id,ledger.sequence+1]
-	governance.append_payment(rows,receipt,station_id,&"player",ref,"商品出售")
-	if not ledger.batch(rows):
+	governance.append_payment(rows,receipt,station_id,&"player",ref,"商品出售",self,actor_context("player", "个人决定"),contexts)
+	if not ledger.batch(rows, "", contexts):
 		return {"ok":false,"reason":"结算失败，货物和库存未变更"}
 	market.execute_sell(commodity_id, quantity)
 	var left := owned - quantity
@@ -598,7 +624,7 @@ func buy_and_equip_weapon(shop_weapon_id: StringName, slot_index: int) -> Dictio
 	var price := int(entry["price"])
 	if credits < price:
 		return {"ok": false, "reason": "信用点不足（需要 %d）" % price}
-	ledger.external("player", -price, "换装")
+	ledger.external("player", -price, "换装", "", actor_context("player", "个人决定"))
 	var loadout := active_loadout()
 	while loadout.weapons.size() < 4:
 		loadout.weapons.append(null)
@@ -647,7 +673,7 @@ func buy_or_switch_ship(ship_id: StringName) -> Dictionary:
 		var price := int(info["price"])
 		if credits < price:
 			return {"ok": false, "reason": "信用点不足（需要 %d）" % price}
-		ledger.external("player", -price, "个人购舰")
+		ledger.external("player", -price, "个人购舰", "", actor_context("player", "个人决定"))
 		owned_ships[ship_id] = RpgCatalog.make_initial_loadout(ship_id)
 		push_news("星舰消费", "启明港机库成交一艘全新 %s" % String(info["name"]), "星网热评：全款提舰？这年头不按揭的都是狠人。")
 	if ship_id != active_ship_id:
@@ -687,7 +713,7 @@ func repair_active_ship() -> Dictionary:
 		return {"ok": false, "reason": "舰体状态完好，无需维修"}
 	if credits < cost:
 		return {"ok": false, "reason": "信用点不足（需要 %d）" % cost}
-	ledger.external("player", -cost, "维修")
+	ledger.external("player", -cost, "维修", "", actor_context("player", "个人决定"))
 	active_ship_hp = loadout.hp_max
 	active_ship_weapon_ammo = [-1, -1, -1, -1]
 	return {"ok": true, "spent": cost}
@@ -710,7 +736,7 @@ func recruit_wingmate(wingmate_id: StringName) -> Dictionary:
 	var cost := int(info.get("hire_cost", 0))
 	if credits < cost:
 		return {"ok": false, "reason": "签约金不足（需要 %d 信用点）" % cost}
-	ledger.external("player", -cost, "招募")
+	ledger.external("player", -cost, "招募", "", actor_context("player", "个人决定"))
 	recruited_wingmates.append(wingmate_id)
 	if people.has(wingmate_id):
 		people[wingmate_id].known = true
@@ -769,7 +795,7 @@ func turn_in_quest(quest_id: StringName) -> Dictionary:
 	elif quest_id == &"quest_rim_pirates":
 		story_flags["rim_pirates_cleared"] = true
 		push_news("赏金结算", "碎星边缘清剿悬赏已由小方结清", "海盗频道吐槽：现在连自由舰长都带护航编队了？")
-	ledger.external("player", q.reward_credits, "任务奖励")
+	ledger.external("player", q.reward_credits, "任务奖励", "", actor_context("player", "任务结算"))
 	q.status = RpgQuestState.Status.COMPLETED
 	tablet.messages.quest_update(clock.cycle, q, "已完成")
 	knowledge_changed.emit()

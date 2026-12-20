@@ -130,6 +130,7 @@ func open(req: TabletOpenRequest) -> void:
 			&"enterprise":
 				view.open_request(req)
 			&"contacts":
+				view.profile_id = ""
 				view.selected = req.subject
 				view.asset = req.vessel
 				view.section = 1 if not req.vessel.is_empty() else 0
@@ -148,6 +149,10 @@ func open(req: TabletOpenRequest) -> void:
 					view.select_company(req.subject)
 			&"trade":
 				view._select_commodity(req.subject)
+			&"social":
+				view.open_person(req.subject)
+			&"funds":
+				view.open_organization(req.subject)
 
 
 func _visual_service() -> WellVisualService:
@@ -200,6 +205,9 @@ func _create(id: StringName) -> Control:
 		&"social":
 			view.state = state
 			view.finance_requested.connect(_finance)
+		&"funds":
+			view.state = state
+			view.navigate.connect(navigate.emit)
 	return view
 
 

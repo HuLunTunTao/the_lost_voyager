@@ -82,6 +82,14 @@ func _ok(s: UniverseState, id: String, reason: String) -> Dictionary:
 	s.market_changed.emit()
 	return {"ok":true, "code":"ok", "id":id, "reason":reason}
 
+func manager_context(s: UniverseState, co: CompanyState, decision: String = "经理决定") -> Dictionary:
+	if co == null or co.manager.is_empty():
+		return s.actor_context("", "系统自动结算")
+	return s.actor_context(co.manager, decision, "经理")
+
+func shareholder_context(s: UniverseState, actor: String) -> Dictionary:
+	return s.actor_context(actor, "股东决定", "股东")
+
 func register(s: UniverseState, actor: String, title: String, capital: int, q: Dictionary) -> Dictionary:
 	if actor != "player" or not _claim(s, actor, q):
 		return _fail("登记请求重复或已过期")
@@ -102,12 +110,16 @@ func _found(s: UniverseState, actor: String, title: String, capital: int, partne
 	if s.ledger.cash(actor) < capital + FEE:
 		return _fail("创始人还缺 %d Cr" % (capital + FEE - s.ledger.cash(actor)))
 	var id := "isa_%06d" % (_number + 1)
+	var founder := s.actor_context(actor, "创始人决定", "创始人")
 	var rows := [[actor, "sys:ISA", FEE, "登记费", id]]
+	var contexts := [founder]
 	if capital > 0:
 		rows.append([actor, id, capital, "股本", id])
+		contexts.append(founder)
 	if partner > 0:
 		rows.append(["player", id, partner, "合伙出资", id])
-	if not s.ledger.batch(rows, id):
+		contexts.append(s.actor_context("player", "股东决定", "投资人"))
+	if not s.ledger.batch(rows, id, contexts):
 		return _fail("出资不足，未扣款")
 	_number += 1
 	var co := CompanyState.new(id, title)
@@ -213,7 +225,7 @@ func _purchase_ship(s: UniverseState, co: CompanyState, well: StringName, count:
 	if count >= 3:
 		return _fail("已达三艘上限")
 	var key := "carrier_%06d" % (_vessel + 1)
-	if s.economy.fleet.ships.has(key) or not s.ledger.external(co.id, -PRICE, "标准商船", key):
+	if s.economy.fleet.ships.has(key) or not s.ledger.external(co.id, -PRICE, "标准商船", key, manager_context(s, co)):
 		return _fail("公司还缺 %d Cr" % (PRICE - s.ledger.cash(co.id)))
 	_vessel += 1
 	s.economy.fleet.add(s, key, "货运 %06d" % _vessel, co.id, well, CAP)
@@ -229,6 +241,7 @@ func top_up(s: UniverseState, actor: String, id: String, amount: int, q: Diction
 	if amount <= 0 or amount > 100000000:
 		return _fail("请输入有效补资额")
 	var rows := []
+	var contexts := []
 	var portions := {}
 	for holder in s.equity.owners[id]:
 		var exact: float = amount * s.equity.owners[id][holder] / EquityGraph.TOTAL
@@ -239,7 +252,8 @@ func top_up(s: UniverseState, actor: String, id: String, amount: int, q: Diction
 			return _fail("合伙人拒绝：无周转缺口或储蓄不足")
 		portions[holder] = part
 		rows.append([holder, id, part, "同比补资", id])
-	if not s.ledger.batch(rows):
+		contexts.append(shareholder_context(s, String(holder)))
+	if not s.ledger.batch(rows, "", contexts):
 		return _fail("出资账户不足")
 	for holder in portions:
 		co.contributed[holder] = int(co.contributed.get(holder,0)) + int(portions[holder])
@@ -362,10 +376,13 @@ func _pay_dividend(s: UniverseState, co: CompanyState, amount: int) -> Dictionar
 	for i in left:
 		parts[ids[i]] += 1
 	var rows := []
+	var contexts := []
+	var decision := manager_context(s, co, "经理决定")
 	for holder in ids:
 		if parts[holder] > 0:
 			rows.append([id, holder, parts[holder], "股息", id])
-	if not s.ledger.batch(rows):
+			contexts.append(decision)
+	if not s.ledger.batch(rows, "", contexts):
 		return _fail("分红未入账")
 	co.last_dividend = s.clock.cycle
 	co.paid += amount

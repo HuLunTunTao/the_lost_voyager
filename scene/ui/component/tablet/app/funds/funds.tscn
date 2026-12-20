@@ -1,0 +1,54 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/funds/funds.gd" id="script"]
+
+[node name="Funds" type="VBoxContainer"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+script = ExtResource("script")
+
+[node name="Header" type="HBoxContainer" parent="."]
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Header"]
+text = "资金与交易"
+theme_override_font_sizes/font_size = 36
+theme_override_colors/font_color = Color(0.941, 0.827, 0.564, 1)
+
+[node name="Subtitle" type="Label" parent="Header"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+horizontal_alignment = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.651, 0.765, 0.776, 1)
+text_overrun_behavior = 3
+
+[node name="Tabs" type="HBoxContainer" parent="."]
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="PersonalTab" type="Button" parent="Tabs"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "个人资金"
+theme_override_font_sizes/font_size = 20
+
+[node name="OrgsTab" type="Button" parent="Tabs"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "组织账目"
+theme_override_font_sizes/font_size = 20
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Rows" type="VBoxContainer" parent="Scroll"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_constants/separation = 12

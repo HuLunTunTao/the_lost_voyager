@@ -1,9 +1,53 @@
 extends "res://scripts/ui/component/tablet/app/paged_list.gd"
 
+var profile_id := ""
+@onready var _dossier: PersonDossier = %Dossier
+
 
 func _ready() -> void:
 	super()
 	$Header/All.pressed.connect(_choose.bind(""))
+	_dossier.back_requested.connect(_close_profile)
+	_refresh()
+
+
+func _refresh() -> void:
+	if not is_inside_tree():
+		return
+	if not profile_id.is_empty():
+		pending = false
+		_confirmation = Callable()
+		_clear()
+		$Confirm.hide()
+		$Header.hide()
+		$Scroll.hide()
+		$Poster.hide()
+		feedback.hide()
+		_dossier.show()
+		_dossier.bind(state, profile_id, true)
+		return
+	if pending:
+		return
+	_dossier.hide()
+	$Poster.show()
+	super()
+
+
+func _open_profile(id: String) -> void:
+	if id.is_empty():
+		return
+	profile_id = id
+	pending = false
+	_confirmation = Callable()
+	_refresh()
+	_dossier.focus_back()
+
+
+func _close_profile() -> void:
+	if profile_id.is_empty():
+		return
+	profile_id = ""
+	$Poster.show()
 	_refresh()
 
 
@@ -21,6 +65,7 @@ func _render() -> void:
 		var line := _row(main)
 		line.name = "Contact_" + str(p.id).validate_node_name()
 		_note(line, "%s   /   %s   ·   %s" % [p.title, p.job, p.location(state)])
+		_button(line, "查看档案", _open_profile.bind(p.id))
 		if p.employer != "":
 			_button(line, "星查查 · " + state.equity.title(p.employer), _jump.bind("eye", p.employer))
 		if p.vessel != "":

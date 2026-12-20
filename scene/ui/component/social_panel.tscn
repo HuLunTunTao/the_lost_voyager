@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/ui/component/social_panel.gd" id="1"]
 
 [ext_resource type="Texture2D" path="res://resource/ui/tablet/art/09-pulsar.png" id="art"]
+[ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/person/person_dossier.tscn" id="dossier"]
 
 [node name="SocialPanel" type="VBoxContainer"]
 size_flags_horizontal = 3
@@ -75,6 +76,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "回到最新"
 
+[node name="People" type="Button" parent="Header"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "人物"
+
 [node name="Empty" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
@@ -95,3 +102,9 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 10
 size_flags_horizontal = 3
+
+[node name="Dossier" parent="." instance=ExtResource("dossier")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3

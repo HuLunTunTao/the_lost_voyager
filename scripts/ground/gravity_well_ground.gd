@@ -857,7 +857,7 @@ func _on_starmap_jump_requested(target_well_id: StringName) -> void:
 
 
 func _on_pirate_died(_pirate: Ship) -> void:
-	_state.ledger.external("player", PIRATE_SALVAGE_CREDITS, "战利品")
+	_state.ledger.external("player", PIRATE_SALVAGE_CREDITS, "战利品", "", _state.actor_context("player", "战斗缴获"))
 	_state.record_pirate_kill(_well.well_id)
 	_refresh_overlay_text()
 	if _well.well_id == &"shattered_rim" and not _state.equity.revealed:

@@ -169,7 +169,7 @@ func emergency_rescue_to_hub() -> int:
 		SceneManager.cancel_presented_change()
 		return 0
 	var fee := mini(s.credits, int(floor(float(s.credits) * 0.1)))
-	s.ledger.external("player", -fee, "紧急救援")
+	s.ledger.external("player", -fee, "紧急救援", "", s.actor_context("", "系统自动结算"))
 	var active := s.active_loadout()
 	if active != null:
 		s.active_ship_hp = active.hp_max

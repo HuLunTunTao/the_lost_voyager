@@ -22,13 +22,14 @@ const FIELDS := {
 		"voyage_page",
 		"voyage_filter"
 	],
-	"contacts": ["selected", "query"],
+	"contacts": ["selected", "query", "profile_id"],
 	"quest": ["selected"],
 	"codex": ["mode","subject","category","query","filter_id","offset","anchor","section_offset","within","tag"],
 	"starmap": ["_selected_well_id"],
 	"governance": ["well_id","pane"],
 	"trade": ["_selected", "_sort_key", "_sort_ascending"],
 	"refit": ["_selected_slot"],
+	"funds": ["tab", "org_id", "tx_page", "org_tx_page"],
 }
 
 
@@ -57,6 +58,9 @@ static func snapshot(id: StringName, view: Control) -> Dictionary:
 	elif view is SocialPanel:
 		data.search = view._search_box.text
 		data.page = view._page_index
+		data.social_mode = str(view._mode)
+		data.social_person = view._person_id
+		data.social_origin = str(view._person_origin)
 	elif id == &"enterprise":
 		data.draft = view.company_name.text
 		data.capital = view.capital.value
@@ -88,8 +92,18 @@ static func resume(id: StringName, view: Control, data: Dictionary, fresh: bool)
 				view.eye._browse(data.directory)
 			view.refresh()
 		elif view is SocialPanel:
-			view._search_box.text = data.search
-			view.restore_search(data.page)
+			var social_mode := str(data.get("social_mode", "news"))
+			view._set_query(str(data.get("search", "")))
+			if social_mode == "person" and not str(data.get("social_person", "")).is_empty():
+				var origin := str(data.get("social_origin", "news"))
+				view.open_person(str(data.get("social_person", "")))
+				view._person_origin = &"people" if origin == "people" else &"news"
+			elif social_mode == "people":
+				view._show_people()
+				view._set_query(str(data.get("search", "")))
+				view.restore_search(data.page)
+			else:
+				view.restore_search(data.page)
 		elif id == &"enterprise":
 			view.company_name.text = data.draft
 			view.capital.value = data.capital

@@ -14,11 +14,17 @@ var _page_index := 0
 const NEWS_CARD := preload("res://scene/ui/component/news_card.tscn")
 const NEWS_ACTION := preload("res://scene/ui/component/news_action.tscn")
 var _first_news: Dictionary = {}
+var _mode: StringName = &"news"
+var _person_id := ""
+var _person_origin: StringName = &"news"
+var _people_rows: Array[Dictionary] = []
 @onready var _search_box: LineEdit = %Query
 @onready var _previous: Button = %Previous
 @onready var _next: Button = %Next
 @onready var _count: Label = %Count
 @onready var _update: Button = %Update
+@onready var _people: Button = %People
+@onready var _dossier: PersonDossier = %Dossier
 
 func _ready() -> void:
 	_search_box.text_changed.connect(_cancel_search)
@@ -30,12 +36,14 @@ func _ready() -> void:
 	_previous.pressed.connect(_turn.bind(-1))
 	_next.pressed.connect(_turn.bind(1))
 	_update.pressed.connect(_latest)
+	_people.pressed.connect(_toggle_people)
+	_dossier.back_requested.connect(_close_person)
 	_update.grab_focus()
 	state.news_changed.connect(_on_news, CONNECT_DEFERRED)
 	_latest()
 
 func _on_news() -> void:
-	if not is_visible_in_tree() or is_same(_first_news, state.news_feed[0]):
+	if not is_visible_in_tree() or _mode != &"news" or is_same(_first_news, state.news_feed[0]):
 		return
 	# 阅读历史消息时保留原来的位置，不把新帖强插在焦点之前。
 	if _page_index > 0 or scroller.scroll_vertical > 0 or not _search_box.text.is_empty():
@@ -62,6 +70,11 @@ func restore_search(index: int) -> void:
 		_turn(index)
 
 func _filter() -> void:
+	if _mode == &"people":
+		_filter_people()
+		return
+	if _mode == &"person":
+		return
 	_generation += 1
 	var generation := _generation
 	var query := _search_box.text.strip_edges()
@@ -94,6 +107,9 @@ func _filter() -> void:
 	_turn(0)
 
 func _turn(step: int) -> void:
+	if _mode == &"people":
+		_turn_people(step)
+		return
 	var pages := maxi(1, ceili(float(_matches.size()) / PAGE_SIZE))
 	_page_index = clampi(_page_index + step, 0, pages - 1)
 	_previous.disabled = _page_index == 0
@@ -135,3 +151,167 @@ func _action(links: Container, title: String, id: StringName, show_graph: bool) 
 
 func _link(id: StringName, show_graph: bool) -> void:
 	finance_requested.emit(id, show_graph)
+
+func _set_query(text: String) -> void:
+	_search_box.set_block_signals(true)
+	_search_box.text = text
+	_search_box.set_block_signals(false)
+
+
+func _toggle_people() -> void:
+	if _mode == &"person":
+		_close_person()
+	elif _mode == &"people":
+		_show_news()
+	else:
+		_show_people()
+
+
+func _show_news() -> void:
+	_mode = &"news"
+	_person_id = ""
+	_dossier.hide()
+	$Header.show()
+	scroller.show()
+	%Empty.show()
+	%Empty.text = "没有匹配的动态，试试公司名称或股票代码。"
+	%Headline.text = "星际社交圈   /   实时热搜"
+	_people.text = "人物"
+	_update.show()
+	_search_box.placeholder_text = "搜标题、评论、公司或代码"
+	_set_query("")
+	%Debounce.stop()
+	_latest()
+
+
+func _show_people() -> void:
+	_mode = &"people"
+	_person_id = ""
+	_dossier.hide()
+	$Header.show()
+	scroller.show()
+	%Empty.show()
+	%Headline.text = "星际社交圈   /   人物"
+	_people.text = "返回动态"
+	_update.hide()
+	_search_box.placeholder_text = "搜人物、职务或单位"
+	_set_query("")
+	%Debounce.stop()
+	_filter_people()
+
+
+func open_person(id: String) -> void:
+	if id.is_empty():
+		return
+	if _mode != &"person":
+		_person_origin = &"people" if _mode == &"people" else &"news"
+	_mode = &"person"
+	_person_id = id
+	%Debounce.stop()
+	$Header.hide()
+	%Empty.hide()
+	scroller.hide()
+	_dossier.show()
+	_dossier.bind(state, id, true)
+	_dossier.focus_back()
+
+
+func _close_person() -> void:
+	if _mode != &"person":
+		return
+	_dossier.hide()
+	_person_id = ""
+	if _person_origin == &"people":
+		_show_people()
+	else:
+		_show_news()
+
+
+func _filter_people() -> void:
+	_generation += 1
+	var query := _search_box.text.strip_edges()
+	var found: Array[Dictionary] = []
+	for p: PersonState in state.people.values():
+		if p.id != "player" and not p.known:
+			continue
+		var employer := PersonProfile.employer_name(state, p)
+		var text := "%s %s %s %s %s" % [p.title, p.id, p.job, employer, p.location(state)]
+		if query.is_empty() or text.containsn(query):
+			found.append({"id": p.id, "person": p, "employer": employer})
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa: PersonState = a.person
+		var pb: PersonState = b.person
+		if (pa.id == "player") != (pb.id == "player"):
+			return pa.id == "player"
+		if pa.title != pb.title:
+			return pa.title < pb.title
+		return pa.id < pb.id)
+	_people_rows = found
+	_page_index = 0
+	_turn_people(0)
+
+
+func _turn_people(step: int) -> void:
+	var pages := maxi(1, ceili(float(_people_rows.size()) / PAGE_SIZE))
+	_page_index = clampi(_page_index + step, 0, pages - 1)
+	_previous.disabled = _page_index == 0
+	_next.disabled = _page_index == pages - 1
+	_count.text = "%d / %d  ·  %d 人" % [_page_index + 1, pages, _people_rows.size()]
+	_clear()
+	scroller.scroll_vertical = 0
+	%Empty.visible = _people_rows.is_empty()
+	%Empty.text = "没有匹配的人物，试试姓名、职务或单位。"
+	var start := _page_index * PAGE_SIZE
+	for raw in _people_rows.slice(start, start + PAGE_SIZE):
+		_people_card(raw)
+
+
+func _people_card(raw: Dictionary) -> void:
+	var person: PersonState = raw.person
+	var card := PanelContainer.new()
+	card.name = "Person_" + person.id.validate_node_name()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#122631")
+	style.border_color = Color("#335462")
+	style.border_width_left = 3
+	style.set_content_margin_all(12.0)
+	card.add_theme_stylebox_override("panel", style)
+	page.add_child(card)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	card.add_child(line)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = SIZE_EXPAND_FILL
+	copy.add_theme_constant_override("separation", 4)
+	line.add_child(copy)
+	var title := Label.new()
+	title.name = "Title"
+	title.text = "%s   /   %s" % [person.title, person.id]
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color("#e5eee9"))
+	copy.add_child(title)
+	var job := Label.new()
+	job.name = "Job"
+	job.text = "%s   ·   %s" % [
+		person.job if not person.job.is_empty() else "待聘",
+		raw.employer if not str(raw.employer).is_empty() else "无任职单位"]
+	job.add_theme_font_size_override("font_size", 18)
+	job.add_theme_color_override("font_color", Color("#b4ced6"))
+	job.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.add_child(job)
+	var meta := Label.new()
+	meta.name = "Meta"
+	meta.text = "%s   ·   %s   ·   %s" % [
+		person.location(state), PersonProfile.relation_label(person),
+		"公开档案" if person.id != "player" else "本人"]
+	meta.add_theme_font_size_override("font_size", 18)
+	meta.add_theme_color_override("font_color", Color("#88a8b0"))
+	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.add_child(meta)
+	var open := Button.new()
+	open.name = "Open"
+	open.text = "查看档案"
+	open.custom_minimum_size = Vector2(140, 44)
+	open.add_theme_font_size_override("font_size", 20)
+	open.pressed.connect(open_person.bind(person.id))
+	line.add_child(open)

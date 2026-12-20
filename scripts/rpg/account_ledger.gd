@@ -6,6 +6,7 @@ const LIMIT := 9000000000000000
 var balances := {}
 var history := {}
 var sources := {}
+var journal := FundsJournal.new()
 var net := 0
 var sequence := 0
 var cycle := 0
@@ -15,6 +16,8 @@ func open(id: String) -> bool:
 		return false
 	balances[id] = 0
 	history[id] = []
+	if journal:
+		journal.open(id)
 	return true
 
 func cash(id: String) -> int:
@@ -25,18 +28,22 @@ func page(id: String, index: int = 0) -> Array:
 	var first := clampi(index, 0, 4) * 20
 	return rows.slice(first, first + 20, 1, true)
 
-func transfer(src: String, dst: String, amount: int, reason: String, ref: String) -> bool:
-	return batch([[src, dst, amount, reason, ref]])
+func transfer(src: String, dst: String, amount: int, reason: String, ref: String, context: Dictionary = {}) -> bool:
+	return batch([[src, dst, amount, reason, ref]], "", [] if context.is_empty() else [context])
 
-func external(id: String, delta: int, reason: String, ref: String = "") -> bool:
+func external(id: String, delta: int, reason: String, ref: String = "", context: Dictionary = {}) -> bool:
 	if delta == 0:
 		return balances.has(id)
 	if delta < -LIMIT:
 		return false
 	var outside := "sys:" + reason
-	return transfer(outside, id, delta, reason, ref) if delta > 0 else transfer(id, outside, -delta, reason, ref)
+	var rows := [[outside, id, delta, reason, ref]] if delta > 0 else [[id, outside, -delta, reason, ref]]
+	return batch(rows, "", [] if context.is_empty() else [context])
 
-func batch(rows: Array, create: String = "") -> bool:
+## contexts 与 rows 等长时逐行记录决策快照；留空则视为系统自动结算。原子校验失败时不会写入日志。
+func batch(rows: Array, create: String = "", contexts: Array = []) -> bool:
+	if not contexts.is_empty() and contexts.size() != rows.size():
+		return false
 	var next := {}
 	if create != "":
 		if balances.has(create) or create.begins_with("sys:"):
@@ -86,4 +93,6 @@ func batch(rows: Array, create: String = "") -> bool:
 				history[id].push_front(entry)
 				if history[id].size() > 100:
 					history[id].pop_back()
+		if journal:
+			journal.record(entry, contexts[i] if i < contexts.size() else {})
 	return true
