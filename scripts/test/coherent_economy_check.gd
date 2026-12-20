@@ -59,6 +59,11 @@ func _player_loop() -> void:
 	check(s.supply.plant.stage == IndustryOrder.Stage.MATERIALS and plant.stock_of(PART) == 0,"零库存三周期不产零件")
 	check(s.supply.mined > 0 and s.supply.deposit+s.supply.mined == 480,"矿藏随实际产出扣减")
 	check(s.supply.procurement == CivilianSupply.Procurement.UNFUNDED and r.procurement_deliveries == 0,"资金不足不发布也不改善指标")
+	# 新局矿站不再凭空带有旧开局库存；用实际矿井周期攒足原测试的 18 组。
+	while s.market_for(M).stock_of(IRON)<18 and s.clock.cycle<8:
+		advance(s,1)
+	check(s.market_for(M).stock_of(IRON)>=18 and s.supply.deposit+s.supply.mined==480,
+		"原 18 组验收货量必须先由有限矿藏真正开采")
 	var depot := await _open_trade(s,M)
 	if not depot:
 		return

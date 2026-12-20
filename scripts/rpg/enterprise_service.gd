@@ -223,16 +223,21 @@ func _purchase_ship(s: UniverseState, co: CompanyState, well: StringName, count:
 	if count >= 3:
 		return _fail("已达三艘上限")
 	var building := well == CivilianSupply.YARD_WELL
-	if building and not s.supply.hull_ready():
-		return _fail("双潮港尚无通过验收的民用货船；请查看交易所的造船工程")
+	if building:
+		if (not home_station.is_empty() and home_station!=CivilianSupply.YARD) or not s.market_for(CivilianSupply.YARD):
+			return _fail("双潮货船工程只能在双潮转运站办理交付")
+		if not s.supply.hull_ready():
+			return _fail("双潮港尚无通过验收的民用货船；请查看交易所的造船工程")
+		if not s.supply.can_claim_hull(co.id):
+			return _fail("该验收货船已登记给另一家委托企业")
 	var key := "carrier_%06d" % (_vessel + 1)
 	if s.economy.fleet.ships.has(key) or not s.ledger.external(co.id, -PRICE, "标准商船", key, manager_context(s, co)):
 		return _fail("公司还缺 %d Cr" % (PRICE - s.ledger.cash(co.id)))
 	_vessel += 1
 	var label := "民用货船 · " + s.supply.hull_serial if building else "货运 %06d" % _vessel
-	s.economy.fleet.add(s,key,label,co.id,well,CAP,home_station)
+	s.economy.fleet.add(s,key,label,co.id,well,CAP,CivilianSupply.YARD if building else home_station)
 	if building:
-		s.supply.delivered_hull = key
+		s.supply.note_handover(s,co.id,key,PRICE)
 	s.economy.fleet.ships[key].ready_cycle = s.clock.cycle + 1
 	co.stats.ships += 1
 	co.status = "待派单"
@@ -581,12 +586,19 @@ func review(s: UniverseState) -> void:
 		var held_cash := _reserve(co.policy, working, fleet)
 		if resize:
 			var index: int = cursors.get(co.policy, 0)
+			var reserved_index := -1
 			while index < candidates.size():
 				var candidate := candidates[index]
-				if not occupied.has(FreightRoutes.lane_key(candidate.origin,candidate.dest)) and (candidate.origin != CivilianSupply.YARD_WELL or s.supply.hull_ready()):
-					break
+				if not occupied.has(FreightRoutes.lane_key(candidate.origin,candidate.dest)):
+					if candidate.origin != CivilianSupply.YARD_WELL:
+						break
+					if candidate.from_station==CivilianSupply.YARD and s.supply.hull_ready():
+						if s.supply.can_claim_hull(co.id):
+							break
+						if reserved_index<0: reserved_index = index
 				index += 1
-			cursors[co.policy] = index
+			# 某公司的委托不能把别家尚可用的同方针航线一起跳过。
+			cursors[co.policy] = index if reserved_index<0 else reserved_index
 			if index < candidates.size():
 				var route := candidates[index]
 				var new_capital := maxi(working, int(route.cost) + FARE)

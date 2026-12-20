@@ -4,9 +4,15 @@ extends PanelContainer
 signal contract_selected
 var _state: UniverseState
 var _station: StringName
+var _beneficiaries: Array[StringName] = []
+const ACTION_LABELS := {
+	&"buy":"离港前采购", &"sell":"到站结算", &"delivery":"商队到站", &"materials":"投入实物",
+	&"production":"批次入库", &"commission":"工程登记", &"ready":"船体通过验收", &"handover":"交付企业"
+}
 
 func _ready() -> void:
-	%Commission.pressed.connect(func() -> void: _state.supply.commission(_state,_station))
+	%Commission.pressed.connect(_commission)
+	%TraceToggle.toggled.connect(func(open: bool) -> void: %TraceRows.visible = open)
 	%Contract.pressed.connect(contract_selected.emit)
 
 func bind(s: UniverseState, station: StringName, public_only := false) -> void:
@@ -19,6 +25,9 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 	%Feeder.visible = not public_only
 	%Heading.visible = not public_only
 	%Inputs.visible = not public_only
+	%OwnerBox.visible = false
+	%TraceBlock.visible = not public_only and station in [CivilianSupply.MINE,CivilianSupply.PLANT,CivilianSupply.YARD,CivilianRefinery.SOURCE,CivilianRefinery.DEST]
+	if %TraceBlock.visible: _update_trace(s,station)
 	if public_only:
 		%Commission.visible = false
 		%Progress.visible = false
@@ -31,7 +40,7 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 	%Public.visible = station == CivilianSupply.YARD
 	%Progress.visible = true
 	%Progress.max_value = 3
-	%Feeder.text = "灰烬拆解场   ›   琥珀熔炉   ›   双潮港"
+	%Feeder.text = "灰烬拆解场   ›   银环供能／三叉冶炼   ›   双潮港"
 	var order: IndustryOrder
 	match station:
 		CivilianSupply.MINE:
@@ -70,6 +79,13 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 			order = chain.yard
 			%Commission.visible = not chain.commissioned
 			%Commission.disabled = s.docked_station_id != station or s.current_well_id != CivilianSupply.YARD_WELL
+			%OwnerBox.visible = true
+			%Owner.visible = not chain.commissioned
+			%Reservation.visible = chain.commissioned
+			if chain.commissioned:
+				%Reservation.text = "公共船体" if chain.commissioned_for.is_empty() else s.equity.title(chain.commissioned_for)
+			else:
+				_update_beneficiaries(s)
 			_update_contract(s,chain)
 	if order:
 		%Progress.value = order.stage
@@ -87,7 +103,49 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 				missing.append("%s %d" % [s.commodities[cid].display_name,qty])
 		%Inputs.text = "缺料：%s" % "、".join(missing) if not missing.is_empty() else "材料已齐；验收前不出货。"
 		if order.stage == IndustryOrder.Stage.COMPLETE:
-			%Inputs.text = "批次 %d  ·  验收后入库" % order.batches if station in [CivilianSupply.PLANT,CivilianRefinery.DEST,CivilianFabrication.DEST] else "船体编号  " + chain.hull_serial
+			%Inputs.text = "批次 %d  ·  验收后入库" % order.batches if station in [CivilianSupply.PLANT,CivilianRefinery.DEST,CivilianFabrication.DEST] else "船体 %s  ·  企业交付价 %d Cr" % [chain.hull_serial,EnterpriseService.PRICE]
+
+func _commission() -> void:
+	var index: int = %Owner.selected
+	if index>=0 and index<_beneficiaries.size():
+		_state.supply.commission(_state,_station,_beneficiaries[index])
+
+func _update_beneficiaries(s: UniverseState) -> void:
+	var options: Array[StringName] = [&""]
+	for id in s.equity.companies:
+		var company := s.enterprise.company(s,id)
+		if company and company.manager=="player":
+			options.append(StringName(id))
+	if options==_beneficiaries: return
+	_beneficiaries = options
+	%Owner.clear()
+	for id in _beneficiaries:
+		%Owner.add_item("不登记企业（公共船体）" if id.is_empty() else s.equity.title(id))
+	%Owner.select(1 if options.size()==2 else 0)
+
+func _update_trace(s: UniverseState, station: StringName) -> void:
+	var entries: Array[Dictionary] = []
+	for row in s.supply.trace:
+		if row.station!=station: continue
+		entries.append(row)
+		if entries.size()==3: break
+	%TraceToggle.text = "近期工程与交货记录"
+	%TraceEmpty.visible = entries.is_empty()
+	%TraceGrid.visible = not entries.is_empty()
+	for i in 3:
+		var has_entry := i<entries.size()
+		var grid := %TraceGrid as GridContainer
+		for j in 3: (grid.get_child(i*3+j) as Label).visible = has_entry
+		if not has_entry: continue
+		var row := entries[i]
+		var commodity: CommodityDef = s.commodities.get(row.item)
+		var name_text := commodity.display_name if commodity else "民用货船"
+		(grid.get_child(i*3) as Label).text = ACTION_LABELS.get(row.action,"工程")
+		(grid.get_child(i*3+1) as Label).text = "%s × %d" % [name_text,row.quantity]
+		var mark := "T%d" % row.cycle if row.gross==0 else "%d Cr · 税 %d" % [row.gross,row.tax]
+		var entry_ref := grid.get_child(i*3+2) as Label
+		entry_ref.text = mark
+		entry_ref.tooltip_text = row.ref
 
 func _update_contract(s: UniverseState, chain: CivilianSupply) -> void:
 	var r := s.governance.region(CivilianSupply.YARD_WELL)

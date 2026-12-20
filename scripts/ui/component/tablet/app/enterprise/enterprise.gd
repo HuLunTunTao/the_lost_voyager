@@ -565,7 +565,11 @@ func _assets(co: CompanyState, activity: Activity) -> void:
 		location = "%s / %s" % [w.display_name,w.station_name]
 	_button(line,"选择交付井 · "+location,_show_delivery).name = "OpenDelivery"
 	var buy := _button(line,"标准货船 · %d 件 · %s Cr" % [service.CAP,"1,200" if service.PRICE == 1200 else str(service.PRICE)],_purchase.bind(co))
+	buy.name = "ConfirmShipPurchase"
 	buy.disabled = delivery == &"" or fleet.size()>=3
+	if delivery==CivilianSupply.YARD_WELL and not state.supply.can_claim_hull(co.id):
+		buy.disabled = true
+		_note(purchase,"双潮工程尚待验收，或船体已登记给其他企业。请在双潮转运市场查看工程。",18)
 
 
 func _can_deliver(id: StringName) -> bool:

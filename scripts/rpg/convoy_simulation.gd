@@ -207,6 +207,8 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false) -> b
 			else:
 				market.execute_sell(c.commodity,c.quantity)
 			s.governance.record_sale(s,receipt,c.quantity,true)
+			s.supply.note_trade(s,&"delivery",market.station_id,c.commodity,c.quantity,
+				CivilianSupply.CONTRACT_ID if procurement else ref,c.company,receipt.gross,receipt.tax,receipt.net,c.origin_station)
 			co.stats.sales += c.quantity
 			co.stats.deliveries += 1
 			co.stats.last_sale = s.clock.cycle

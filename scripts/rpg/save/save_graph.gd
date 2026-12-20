@@ -25,7 +25,7 @@ var SCHEMA := {
 	"governance": [GovernanceService,"regions governments _request_id _quotes influence_points tax_enabled"],
 	"government": [GovernmentState,"leader capital default_service offices"],
 	"region": [RegionalState,"well treasury holder kind authority_source recognized issuer start deadline term tax_bps share_bps service version pending reservation administrator assigning_manager mandate strategy strong weak improvement procurement_deliveries handover_service_remaining handover_service_periods handover_service_reference note periods terms activity"],
-	"supply": [CivilianSupply,"deposit mined plant yard commissioned hull_serial delivered_hull procurement deadline procurement_seller procurement_term shipment_ref procurement_receipt last_cycle"],
+	"supply": [CivilianSupply,"deposit mined plant yard commissioned commissioned_for trace trace_seq extraction hull_serial delivered_hull procurement deadline procurement_seller procurement_term shipment_ref procurement_receipt last_cycle"],
 	"industry": [IndustryOrder,"station inputs output quantity duration stage next_cycle batches"],
 	"market": [StationMarketState,"station_id station_name company_id entries"],
 	"quest": [RpgQuestState,"quest_id title description giver_person_id status progress target reward_credits reward_note"],

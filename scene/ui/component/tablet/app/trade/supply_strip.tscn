@@ -87,3 +87,112 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 0
 text = "预览履约交货"
+
+[node name="OwnerBox" type="HBoxContainer" parent="Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Caption" type="Label" parent="Content/OwnerBox"]
+layout_mode = 2
+text = "登记交付对象"
+theme_override_font_sizes/font_size = 15
+
+[node name="Owner" type="OptionButton" parent="Content/OwnerBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TabletSelector"
+
+[node name="Reservation" type="Label" parent="Content/OwnerBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="TraceBlock" type="VBoxContainer" parent="Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TraceToggle" type="Button" parent="Content/TraceBlock"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+toggle_mode = true
+text = "近期工程与交货记录"
+
+[node name="TraceRows" type="VBoxContainer" parent="Content/TraceBlock"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="TraceEmpty" type="Label" parent="Content/TraceBlock/TraceRows"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "当前航程还没有在本场站留下可核对的流水。"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="TraceGrid" type="GridContainer" parent="Content/TraceBlock/TraceRows"]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 3
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 3
+
+[node name="Entry00" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 1
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Entry01" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Entry02" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 1
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Entry10" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 1
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Entry11" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Entry12" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 1
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Entry20" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 1
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Entry21" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="Entry22" type="Label" parent="Content/TraceBlock/TraceRows/TraceGrid"]
+layout_mode = 2
+size_flags_horizontal = 1
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3

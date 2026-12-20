@@ -9,6 +9,13 @@ const COMPONENT := &"freight_component"
 const ORE := &"red_iron_ore"
 const POWER := &"fusion_cell"
 const HULL := &"civilian_freighter"
+const POWER_PORT := &"red_iron_station"
+const TRACE_LIMIT := 60
+const TRADE_ITEMS := {
+	MINE:[ORE], PLANT:[ORE,POWER,COMPONENT], YARD:[COMPONENT], POWER_PORT:[POWER],
+	CivilianRefinery.SOURCE:[CivilianRefinery.FEED], CivilianRefinery.DEST:[ORE,POWER,CivilianRefinery.FEED]
+}
+const TRACE_ACTIONS := [&"mine",&"buy",&"sell",&"delivery",&"materials",&"production",&"commission",&"ready",&"handover"]
 const MINING_RATE := 4
 const CONTRACT_ID := "procurement/twin_tide/dock-reliability/1"
 const CONTRACT_ACCOUNT := "escrow:public:twin_tide:1"
@@ -26,6 +33,11 @@ var mined := 0
 var plant := IndustryOrder.new(PLANT,{ORE:3,POWER:1},COMPONENT,3,1)
 var yard := IndustryOrder.new(YARD,{COMPONENT:8},HULL,1,3)
 var commissioned := false
+var commissioned_for: StringName = &""
+var trace: Array[Dictionary] = []
+var trace_seq := 0
+## 开采流水只在入库发生时更新汇总；不改写原始市场成交记录。
+var extraction: Dictionary = {}
 var hull_serial := ""
 var delivered_hull := ""
 var procurement := Procurement.UNFUNDED
@@ -59,25 +71,89 @@ func advance(s: UniverseState, cycle: int) -> void:
 		mine.entries[ORE].stock += output
 		deposit -= output
 		mined += output
+		if output>0:
+			if extraction.is_empty():
+				extraction = _record(s,&"mine",MINE,ORE,output,"mining/ash_yard")
+			extraction["total"] = mined
+			extraction["quantity"] = output
+			extraction["cycle"] = cycle
 	var factory := s.market_for(PLANT)
 	if factory and plant.stage == IndustryOrder.Stage.COMPLETE:
 		plant.stage = IndustryOrder.Stage.MATERIALS
+	var plant_before := plant.stage
 	if factory and plant.advance(factory,cycle,factory.stock_of(COMPONENT) <= 2 * factory.target_stock_of(COMPONENT) - plant.quantity):
 		factory.entries[COMPONENT].stock += plant.quantity
+		note_processing(s,plant,true)
+	elif plant_before==IndustryOrder.Stage.MATERIALS and plant.stage==IndustryOrder.Stage.BUILDING:
+		_materials(s,plant)
+	var yard_before := yard.stage
 	if commissioned and yard.advance(s.market_for(YARD),cycle,true):
 		hull_serial = "TIDE-F001"
+		_record(s,&"ready",YARD,HULL,1,_batch_ref(YARD,1))
 		s.tablet.messages.economy_receipt(s,"shipyard/"+hull_serial,"民用货船通过验收","双潮转运站 · 工程 %s 可交付" % hull_serial)
+	elif yard_before==IndustryOrder.Stage.MATERIALS and yard.stage==IndustryOrder.Stage.BUILDING:
+		_materials(s,yard)
 	_update_procurement(s,cycle)
 
-func commission(s: UniverseState, station: StringName) -> bool:
+func commission(s: UniverseState, station: StringName, beneficiary: StringName = &"") -> bool:
 	if station != YARD or s.docked_station_id != station or s.current_well_id != YARD_WELL or not s.market_for(station) or commissioned:
 		return false
+	if not beneficiary.is_empty():
+		var charter := s.enterprise.company(s,beneficiary)
+		if not charter or charter.manager!="player":
+			return false
 	commissioned = true
+	commissioned_for = beneficiary
+	var registered := _record(s,&"commission",YARD,HULL,1,_batch_ref(YARD,1))
+	registered["actor"] = beneficiary if not beneficiary.is_empty() else &"player"
 	s.market_changed.emit()
 	return true
 
 func hull_ready() -> bool:
 	return not hull_serial.is_empty() and delivered_hull.is_empty()
+
+func can_claim_hull(company: StringName) -> bool:
+	return hull_ready() and (commissioned_for.is_empty() or commissioned_for==company)
+
+func note_handover(s: UniverseState, company: StringName, ship: StringName, price: int) -> void:
+	delivered_hull = String(ship)
+	var receipt := _record(s,&"handover",YARD,HULL,1,String(ship))
+	receipt["actor"] = company
+	receipt["gross"] = price
+
+func _batch_ref(station: StringName, ordinal: int) -> String:
+	return "industry/%s/%04d" % [station,ordinal]
+
+func note_processing(s: UniverseState, order: IndustryOrder, completed: bool) -> void:
+	if completed:
+		var row := _record(s,&"production",order.station,order.output,order.quantity,_batch_ref(order.station,order.batches))
+		row["batch"] = order.batches
+	else:
+		_materials(s,order)
+
+func _materials(s: UniverseState, order: IndustryOrder) -> void:
+	var row := _record(s,&"materials",order.station,order.output,order.quantity,_batch_ref(order.station,order.batches+1))
+	row["inputs"] = order.inputs.duplicate()
+
+func _record(s: UniverseState, action: StringName, station: StringName, item: StringName, quantity: int, reference: String) -> Dictionary:
+	trace_seq += 1
+	var row := {"id":trace_seq,"cycle":s.clock.cycle,"action":action,"station":station,"item":item,
+		"quantity":quantity,"ref":reference,"actor":&"","origin":&"","gross":0,"tax":0,"net":0,"inputs":{},"batch":0}
+	if action!=&"mine":
+		trace.push_front(row)
+		if trace.size()>TRACE_LIMIT: trace.pop_back()
+	return row
+
+func note_trade(s: UniverseState, action: StringName, station: StringName, item: StringName,
+		quantity: int, reference: String, actor: StringName, gross: int, tax: int, net: int, origin: StringName = &"") -> void:
+	if action not in [&"buy",&"sell",&"delivery"] or not TRADE_ITEMS.get(station,[]).has(item):
+		return
+	var row := _record(s,action,station,item,quantity,reference)
+	row["actor"] = actor
+	row["origin"] = origin
+	row["gross"] = gross
+	row["tax"] = tax
+	row["net"] = net
 
 func _update_procurement(s: UniverseState, cycle: int) -> void:
 	var r := s.governance.region(YARD_WELL)

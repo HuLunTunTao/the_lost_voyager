@@ -3,7 +3,8 @@ extends RefCounted
 
 const SLOT := "user://voyager_rpg_v1.sav"
 const MAGIC := 0x56524731
-const VERSION := 9
+const VERSION := 10
+const FACILITY_REVIEW_VERSION := 9
 const ENCOUNTER_VERSION := 8
 const SECURITY_VERSION := 7
 const CIVIC_VERSION := 6
@@ -179,10 +180,22 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 			if fields.people.has(id) or not candidate.people.has(id):
 				return _fail("旧版人物数据与正式联络 ID 冲突")
 			fields.people[id] = local.encode(candidate.people[id])
-	if version<VERSION:
+	if version<FACILITY_REVIEW_VERSION:
 		var fields: Variant = data.state.get("fields")
 		if not fields is Dictionary or fields.has("facility_relief"): return _fail("旧版设施审查目录无效")
 		fields["facility_relief"] = RpgSaveGraph.new().encode(candidate.facility_relief)
+	if version<VERSION:
+		var fields: Variant = data.state.get("fields")
+		if not fields is Dictionary or not fields.get("supply") is Dictionary or not fields.supply.get("fields") is Dictionary:
+			return _fail("旧版民用工程记录无效")
+		var orders: Dictionary = fields.supply.fields
+		if orders.has("trace") or orders.has("trace_seq") or orders.has("commissioned_for") or orders.has("extraction"):
+			return _fail("旧版档案含不相容的工程记录")
+		var trail_codec := RpgSaveGraph.new()
+		orders["trace"] = trail_codec.encode(candidate.supply.trace)
+		orders["trace_seq"] = 0
+		orders["commissioned_for"] = trail_codec.encode(&"")
+		orders["extraction"] = trail_codec.encode({})
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
@@ -222,7 +235,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,VERSION]:
+	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,FACILITY_REVIEW_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)

@@ -290,6 +290,8 @@ static func check(s: UniverseState) -> String:
 	var supply := s.supply
 	if supply.deposit<0 or supply.mined<0 or supply.deposit+supply.mined!=480 or supply.yard.batches not in [0,1] 			or not _order(supply.yard,CivilianSupply.YARD,CivilianSupply.HULL,{CivilianSupply.COMPONENT:8},1,3) 			or not _order(supply.plant,CivilianSupply.PLANT,CivilianSupply.COMPONENT,{CivilianSupply.ORE:3,CivilianSupply.POWER:1},3,1):
 		return "工业订单"
+	var trace_problem := _supply_trace(s,supply)
+	if not trace_problem.is_empty(): return trace_problem
 	if supply.procurement<0 or supply.procurement>CivilianSupply.Procurement.EXPIRED or 			s.ledger.cash(CivilianSupply.CONTRACT_ACCOUNT)!=(CivilianSupply.CONTRACT_TOTAL if supply.procurement==CivilianSupply.Procurement.OPEN else 0):
 		return "公共订单托管"
 	if not supply.shipment_ref.is_empty():
@@ -343,3 +345,56 @@ static func _ledger(ledger: AccountLedger) -> String:
 				return "流水损坏"
 			latest = row.seq
 	return ""
+
+static func _supply_trace(s: UniverseState,supply: CivilianSupply) -> String:
+	if supply.trace_seq<0 or supply.trace.size()>CivilianSupply.TRACE_LIMIT:
+		return "民用工程流水数量"
+	if not supply.commissioned_for.is_empty() and (not supply.commissioned or not s.equity.companies.has(supply.commissioned_for)):
+		return "货船工程委托企业"
+	if not supply.extraction.is_empty():
+		var extraction := supply.extraction
+		if extraction.get("action")!=&"mine" or extraction.get("station")!=CivilianSupply.MINE or extraction.get("item")!=CivilianSupply.ORE \
+				or not _whole(extraction,"id",1,supply.trace_seq) or not _whole(extraction,"cycle",0,s.clock.cycle) \
+				or not _whole(extraction,"quantity",1,CivilianSupply.MINING_RATE) or extraction.get("total")!=supply.mined:
+			return "开采出库汇总"
+	var highest := supply.trace_seq+1
+	for row in supply.trace:
+		if not _whole(row,"id",1,highest-1) or not _whole(row,"cycle",0,s.clock.cycle) or not _whole(row,"quantity",1,1000000) \
+				or not row.get("action") is StringName or not CivilianSupply.TRACE_ACTIONS.has(row.action) or row.action==&"mine" \
+				or not row.get("station") is StringName or not row.get("item") is StringName or not row.get("actor") is StringName \
+				or not row.get("origin") is StringName or not row.get("ref") is String or row.ref.is_empty() \
+				or not _whole(row,"gross",0,AccountLedger.LIMIT) or not _whole(row,"tax",0,row.gross) \
+				or not _whole(row,"net",0,row.gross) or not row.get("inputs") is Dictionary or not _whole(row,"batch",0,s.clock.cycle):
+			return "民用工程流水条目"
+		if not row.actor.is_empty() and row.actor!=&"player" and not s.equity.companies.has(row.actor):
+			return "工程流水主体"
+		if row.action in [&"buy",&"sell",&"delivery"]:
+			if not CivilianSupply.TRADE_ITEMS.get(row.station,[]).has(row.item) or row.actor.is_empty() or row.gross<1 \
+					or row.gross!=row.net+row.tax or not _trade_trace_ref(row):
+				return "民用工程成交或到站引用"
+		elif row.station in [CivilianSupply.PLANT,CivilianSupply.YARD,CivilianRefinery.DEST]:
+			var order := supply.plant if row.station==CivilianSupply.PLANT else (s.refinery.batch if row.station==CivilianRefinery.DEST else supply.yard)
+			if row.item!=order.output or row.quantity!=order.quantity or (row.action==&"materials" and row.inputs!=order.inputs):
+				return "工程流水与正式生产配方不符"
+		else:
+			return "工程流水场站"
+		highest = row.id
+	return ""
+
+
+static func _trade_trace_ref(row: Dictionary) -> bool:
+	var reference: String = row.ref
+	if reference.length()>160: return false
+	match row.action:
+		&"buy":
+			return row.actor==&"player" and row.tax==0 and reference.begins_with("buy/%s/" % row.station) \
+				and reference.get_slice("/",2).is_valid_int()
+		&"sell":
+			return row.actor==&"player" and (
+				(reference==CivilianSupply.CONTRACT_ID and row.station==CivilianSupply.YARD)
+				or (reference.begins_with("sale/%s/" % row.station) and reference.get_slice("/",2).is_valid_int()))
+		&"delivery":
+			return not row.origin.is_empty() and row.origin!=row.station and (
+				(reference==CivilianSupply.CONTRACT_ID and row.station==CivilianSupply.YARD)
+				or (reference.get_slice_count("/")==2 and reference.get_slice("/",1).is_valid_int()))
+	return false

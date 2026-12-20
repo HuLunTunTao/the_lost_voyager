@@ -66,14 +66,14 @@ static func _catalog_station(wells: Dictionary, id: StringName) -> WellStationDe
 const STOCK_ORDER := [&"red_iron_ore", &"fusion_cell", &"compute_chip", &"synth_milk_tea"]
 const OPENING_STOCK := {
 	&"mirror_center": [14, 5, 27, 13],
-	&"silver_ring": [10, 26, 14, 14],
+	&"silver_ring": [0, 0, 14, 14],
 	&"silent_eye": [14, 10, 5, 11],
 	&"summer_port": [15, 11, 8, 24],
 	&"green_ear": [13, 4, 9, 28],
 	&"sunny_river": [12, 10, 11, 4],
 	&"shepherd": [8, 28, 10, 12],
 	&"ember_fort": [5, 5, 5, 10],
-	&"ash_yard": [27, 9, 14, 11],
+	&"ash_yard": [0, 9, 14, 11],
 	&"pier_seven": [12, 21, 22, 6],
 }
 

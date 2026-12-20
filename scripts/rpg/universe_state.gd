@@ -530,12 +530,16 @@ func buy_commodity(station_id: StringName, commodity_id: StringName, quantity: i
 	var preview_cost := _preview_buy_cost(market, commodity_id, quantity)
 	if preview_cost > credits:
 		return {"ok": false, "reason": "信用点不足（需要 %d）" % preview_cost}
+	var ref := "buy/%s/%d" % [station_id,ledger.sequence+1]
+	if not ledger.external("player",-preview_cost,"商品采购",ref,actor_context("player","个人决定")):
+		return {"ok":false,"reason":"采购款未结算，货物没有变更"}
 	var spent := market.execute_buy(commodity_id, quantity)
-	ledger.external("player", -spent, "商品采购", "", actor_context("player", "个人决定"))
 	cargo[commodity_id] = cargo_qty(commodity_id) + quantity
+	if docked_station_id==station_id and current_well_id==station_well(station_id):
+		supply.note_trade(self,&"buy",station_id,commodity_id,quantity,ref,&"player",spent,0,spent)
 	_sync_cargo_quests()
 	market_changed.emit()
-	return {"ok": true, "spent": spent, "quantity": quantity}
+	return {"ok": true, "spent": spent, "quantity": quantity, "ref":ref}
 
 
 func sell_limit(station_id: StringName, commodity_id: StringName) -> int:
@@ -581,6 +585,8 @@ func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: 
 	governance.record_sale(self,receipt,quantity,false)
 	if contract:
 		supply.accept_delivery(self,&"player",receipt)
+	if docked_station_id==station_id and current_well_id==station_well(station_id):
+		supply.note_trade(self,&"sell",station_id,commodity_id,quantity,ref,&"player",receipt.gross,receipt.tax,receipt.net)
 	_sync_cargo_quests()
 	market_changed.emit()
 	return {"ok":true,"gain":receipt.net,"quantity":quantity,"receipt":receipt.snapshot(),

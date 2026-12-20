@@ -35,5 +35,9 @@ func advance(s: UniverseState, cycle: int) -> void:
 	if target:
 		if batch.stage==IndustryOrder.Stage.COMPLETE:
 			batch.stage = IndustryOrder.Stage.MATERIALS
+		var before := batch.stage
 		if batch.advance(target,cycle,target.stock_of(FUEL)+batch.quantity<=2*target.target_stock_of(FUEL)):
 			target.entries[FUEL].stock += batch.quantity
+			s.supply.note_processing(s,batch,true)
+		elif before==IndustryOrder.Stage.MATERIALS and batch.stage==IndustryOrder.Stage.BUILDING:
+			s.supply.note_processing(s,batch,false)
