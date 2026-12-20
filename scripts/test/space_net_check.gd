@@ -152,7 +152,9 @@ func _run() -> void:
 	c = state.economy.fleet.ships.express1
 	ground.get_player_ship().position = Vector2(0, 800)
 	await _capture("ship")
-	var deadline := state.clock.seconds + 18
+	# 启明港改走接驳弯道后单程约 2,400 px，且会为交叉口让行，约 20 秒才驶出星门。
+	# 旧的 18 秒上限对应已删除的直线航线，给自然航行留出余量。
+	var deadline := state.clock.seconds + 30
 	while c.physical and state.clock.seconds < deadline:
 		await process_frame
 	check(c.phase == ConvoyState.Phase.JUMPING and not c.physical, "商船未能自行驶入星门")
