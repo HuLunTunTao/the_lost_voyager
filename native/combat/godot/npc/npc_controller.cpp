@@ -30,7 +30,7 @@ void Impl::Profile::read(Object *o) {
 	_flee = number(o, symbols().flee_hp_ratio, .15);
 	_exit_hp = number(o, symbols().flee_exit_hp_ratio, .5);
 	_safe_seconds = number(o, symbols().flee_safe_seconds, 4);
-	_fuel = number(o, symbols().low_fuel_ratio, .2);
+	_low_cooling_ratio = number(o, symbols().low_cooling_ratio, .2);
 	_max_speed = number(o, symbols().max_speed, 350);
 	_bold = number(o, symbols().bold_range_multiplier, .65);
 	_minimum = number(o, symbols().minimum_safe_range, 80);
@@ -41,8 +41,8 @@ void Impl::Profile::read(Object *o) {
 bool Impl::Profile::valid() const {
 	if (_personality < 0 || _personality > 3 || _style < 0 || _style > 1 || _duty < 0 || _duty > 1)
 		return false;
-	for (double value :
-		 {_engage, _leash, _flee, _exit_hp, _safe_seconds, _fuel, _max_speed, _bold, _minimum, _noise, _hz, _guard})
+	for (double value : {_engage, _leash, _flee, _exit_hp, _safe_seconds, _low_cooling_ratio, _max_speed, _bold,
+						 _minimum, _noise, _hz, _guard})
 		if (!std::isfinite(value))
 			return false;
 	return true;
@@ -318,7 +318,7 @@ void Impl::tick_state(Object *ship, Object *context, double decision_dt) {
 void Impl::fill_intent(Object *ship, Object *context) {
 	_intent._mode = _state;
 	_intent._fire = _intent._target != 0;
-	_intent._thrust = !_low_fuel;
+	_intent._thrust = !_low_cooling;
 	Vector2 pos = position(ship);
 	if (_state == Mode::IDLE) {
 		_intent._goal = pos;
@@ -598,9 +598,10 @@ bool NpcController::poll(Object *ship, Object *context, Object *command, double 
 		s._cooldown = 0;
 	} else
 		s._home = candidate_home;
-	s._low_fuel = !boolean(ship, symbols().infinite_fuel) && number(ship, symbols().fuel_amount_max) > 0 &&
-				  number(ship, symbols().fuel_amount) / number(ship, symbols().fuel_amount_max) < s._profile._fuel;
-	context->set(symbols().low_fuel, s._low_fuel);
+	s._low_cooling = !boolean(ship, symbols().overheat_disabled) && number(ship, symbols().heat_capacity) > 0 &&
+					 number(ship, symbols().cooling_remaining) / number(ship, symbols().heat_capacity) <
+						 s._profile._low_cooling_ratio;
+	context->set(symbols().low_cooling, s._low_cooling);
 	s._cooldown -= delta;
 	if (s._cooldown > 0) {
 		Object *t = live(resolve(s._intent._target));
@@ -650,7 +651,7 @@ bool NpcController::poll(Object *ship, Object *context, Object *command, double 
 	Array fire = command->get(symbols().fire_slots), held = command->get(symbols().fire_held);
 	if (fire.size() != 4 || held.size() != 4)
 		return false;
-	const bool thrust = s._thrusting && s._intent._thrust && (!s._low_fuel || s._intent._mode == Impl::Mode::FLEE);
+	const bool thrust = s._thrusting && s._intent._thrust && (!s._low_cooling || s._intent._mode == Impl::Mode::FLEE);
 	std::array<bool, 4> desired_fire{}, desired_held{};
 	for (int i = 0; i < 4; ++i) {
 		desired_fire[i] = s._intent._fire && s._fire[i];

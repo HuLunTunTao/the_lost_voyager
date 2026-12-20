@@ -447,7 +447,7 @@ func _describe_entity(entity: Node2D) -> String:
 		lines.append("舰船名称：%s" % _ship_name(vessel))
 		lines.append("场景节点：%s　实例 ID：%d" % [vessel.name, vessel.get_instance_id()])
 		lines.append("船体：%d / %d　护盾：%.0f / %.0f" % [vessel.hp, vessel.hp_max, vessel.shield, vessel.shield_max])
-		lines.append("散热余量：%.1f / %.1f%s" % [vessel.fuel_amount, vessel.fuel_amount_max, "（无限）" if vessel.infinite_fuel else ""])
+		lines.append("散热余量：%.1f / %.1f%s" % [vessel.cooling_remaining, vessel.heat_capacity, "（无限）" if vessel.overheat_disabled else ""])
 		lines.append("速度：%.1f　推进：%s" % [vessel.velocity.length(), "是" if vessel.is_thrusting else "否"])
 		lines.append("速度向量：%s　朝向：%s" % [str(vessel.velocity.round()), str(vessel.facing_direction().snapped(Vector2(0.01, 0.01)))])
 		lines.append("推进加速度：%.1f　转向速度：%.1f" % [vessel.propulsion_acceleration, vessel.rotation_speed])
@@ -503,7 +503,7 @@ func _append_npc_details(lines: PackedStringArray, pilot: NpcPilot) -> void:
 		lines.append("最近发现位置：%s" % str(snapshot.get("last_seen_pos", Vector2.ZERO)))
 	lines.append("期望交战距离：%.0f　最大射程：%.0f" % [float(snapshot.get("desired_range", 0.0)), float(snapshot.get("max_range", 0.0))])
 	lines.append("允许推进：%s　允许开火：%s" % ["是" if snapshot.get("allow_thrust", false) else "否", "是" if snapshot.get("allow_fire", false) else "否"])
-	lines.append("散热余量低：%s　决策次数：%d" % ["是" if pilot.low_fuel else "否", int(snapshot.get("full_poll_count", 0))])
+	lines.append("散热余量低：%s　决策次数：%d" % ["是" if pilot.low_cooling else "否", int(snapshot.get("full_poll_count", 0))])
 	if pilot.profile != null:
 		var personalities := ["普通", "激进", "防御", "胆怯"]
 		var personality := int(pilot.profile.personality)
@@ -1181,29 +1181,29 @@ func _refresh_ship() -> void:
 		_label(_ship_editor, "当前没有可编辑的玩家飞船")
 		return
 	_section(_ship_editor, "飞船状态", "数值即时生效；配装保留在当前会话。")
-	var fuel_row := HBoxContainer.new()
-	_ship_editor.add_child(fuel_row)
-	_label(fuel_row, "散热余量")
-	var fuel := _spin(fuel_row, 0.0, ship.fuel_amount_max, 1.0, ship.fuel_amount)
-	fuel.allow_greater = false
-	fuel.value_changed.connect(func(value: float) -> void: ship.fuel_amount = value)
-	var fuel_max_row := HBoxContainer.new()
-	_ship_editor.add_child(fuel_max_row)
-	_label(fuel_max_row, "热容量")
-	var fuel_max := _spin(fuel_max_row, 1.0, 100000.0, 1.0, ship.fuel_amount_max)
-	fuel_max.value_changed.connect(func(value: float) -> void:
-		ship.fuel_amount_max = value
-		ship.fuel_amount = minf(ship.fuel_amount, value)
-		ship.loadout.fuel_amount_max = value
-		state.active_loadout().fuel_amount_max = value
-		fuel.max_value = value
-		fuel.set_value_no_signal(ship.fuel_amount)
+	var heat_row := HBoxContainer.new()
+	_ship_editor.add_child(heat_row)
+	_label(heat_row, "散热余量")
+	var cooling := _spin(heat_row, 0.0, ship.heat_capacity, 1.0, ship.cooling_remaining)
+	cooling.allow_greater = false
+	cooling.value_changed.connect(func(value: float) -> void: ship.cooling_remaining = value)
+	var heat_capacity_row := HBoxContainer.new()
+	_ship_editor.add_child(heat_capacity_row)
+	_label(heat_capacity_row, "热容量")
+	var heat_capacity := _spin(heat_capacity_row, 1.0, 100000.0, 1.0, ship.heat_capacity)
+	heat_capacity.value_changed.connect(func(value: float) -> void:
+		ship.heat_capacity = value
+		ship.cooling_remaining = minf(ship.cooling_remaining, value)
+		ship.loadout.heat_capacity = value
+		state.active_loadout().heat_capacity = value
+		cooling.max_value = value
+		cooling.set_value_no_signal(ship.cooling_remaining)
 	)
-	var unlimited_fuel := CheckButton.new()
-	unlimited_fuel.text = "禁用过热（当前场景）"
-	unlimited_fuel.button_pressed = ship.infinite_fuel
-	_ship_editor.add_child(unlimited_fuel)
-	unlimited_fuel.toggled.connect(func(value: bool) -> void: ship.infinite_fuel = value)
+	var overheat_toggle := CheckButton.new()
+	overheat_toggle.text = "禁用过热（当前场景）"
+	overheat_toggle.button_pressed = ship.overheat_disabled
+	_ship_editor.add_child(overheat_toggle)
+	overheat_toggle.toggled.connect(func(value: bool) -> void: ship.overheat_disabled = value)
 	var unlimited_ammo := CheckButton.new()
 	unlimited_ammo.text = "无限弹药（当前场景）"
 	unlimited_ammo.button_pressed = ship.infinite_ammo

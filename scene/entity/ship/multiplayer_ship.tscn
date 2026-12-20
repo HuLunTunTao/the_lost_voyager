@@ -6,7 +6,7 @@
 [ext_resource type="PackedScene" uid="uid://b8axxlkxagmp7" path="res://scene/tool/gravity_agent.tscn" id="4_grav"]
 
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_ship"]
-properties/0/path = NodePath(".:fuel_amount")
+properties/0/path = NodePath(".:cooling_remaining")
 properties/0/spawn = true
 properties/0/replication_mode = 2
 properties/1/path = NodePath(".:velocity")

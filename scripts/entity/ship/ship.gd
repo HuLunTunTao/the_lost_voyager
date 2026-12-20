@@ -6,7 +6,7 @@ const _Replay := preload("res://scripts/debug/combat_replay.gd")
 const _JetAudio := preload("res://scripts/audio/jet_audio.gd")
 
 ## 舰体：读 Pilot 的 ShipCommand，负责转向、推进、开火、受击。
-## 原生 NPC 和联机仍读取 fuel_amount，表示剩余散热余量。
+## 原生 NPC 和联机读取 cooling_remaining（剩余散热余量）与 heat_ratio。
 
 @export var loadout: ShipLoadout
 @export var explosion: PackedScene
@@ -17,7 +17,7 @@ const _JetAudio := preload("res://scripts/audio/jet_audio.gd")
 @export var npc_frames: SpriteFrames
 @export var hull_tint: Color = Color.WHITE
 ## 禁用推进器升温，供无限续航场景使用。
-@export var infinite_fuel: bool = false
+@export var overheat_disabled: bool = false
 ## 无限弹药：开火不扣弹，冷却仍生效。
 @export var infinite_ammo: bool = false
 ## 武器系统总开关：关闭时禁止开火、立即中断光束并隐藏 HUD 武器槽，不重置弹药与冷却。
@@ -28,12 +28,12 @@ const _JetAudio := preload("res://scripts/audio/jet_audio.gd")
 
 var rotation_speed: float = 10.0
 var propulsion_acceleration: float = 100.0
-var fuel_amount_max: float = 100.0
-var fuel_amount: float = 100.0
+var heat_capacity: float = 100.0
+var cooling_remaining: float = 100.0
 var overheated: bool = false
 var heat_ratio: float:
 	get:
-		return clampf(1.0 - fuel_amount / fuel_amount_max, 0.0, 1.0) if fuel_amount_max > 0.0 else 0.0
+		return clampf(1.0 - cooling_remaining / heat_capacity, 0.0, 1.0) if heat_capacity > 0.0 else 0.0
 var zeta: float = 25.0
 var hp_max: int = 150
 ## 运行时 HP。改血量上限请改 loadout.hp_max（或换一份 ShipLoadout），不要改节点上的 hp。
@@ -155,8 +155,8 @@ func _apply_loadout() -> void:
 	shield_regen_delay = loadout.shield_regen_delay
 	shield_regen_per_sec = loadout.shield_regen_per_sec
 	_since_last_hit = 999.0
-	fuel_amount_max = loadout.fuel_amount_max
-	fuel_amount = loadout.fuel_amount_max
+	heat_capacity = loadout.heat_capacity
+	cooling_remaining = loadout.heat_capacity
 	overheated = false
 	propulsion_acceleration = loadout.propulsion_acceleration
 	rotation_speed = loadout.rotation_speed
@@ -331,18 +331,18 @@ func _try_fire(cmd: ShipCommand) -> void:
 
 
 func _tick_heat(delta: float, thrust_amount: float) -> void:
-	if infinite_fuel or fuel_amount_max <= 0.0:
-		fuel_amount = fuel_amount_max
+	if overheat_disabled or heat_capacity <= 0.0:
+		cooling_remaining = heat_capacity
 		overheated = false
 		return
 	# 满热后必须先散热到一半，避免持续按住时在临界值反复切换。
 	if thrust_amount > 0.0:
-		fuel_amount = maxf(0.0, fuel_amount - loadout.heat_per_second * thrust_amount * delta)
+		cooling_remaining = maxf(0.0, cooling_remaining - loadout.heat_per_second * thrust_amount * delta)
 	else:
-		fuel_amount = minf(fuel_amount_max, fuel_amount + loadout.cooling_per_second * delta)
-	if fuel_amount <= 0.0:
+		cooling_remaining = minf(heat_capacity, cooling_remaining + loadout.cooling_per_second * delta)
+	if cooling_remaining <= 0.0:
 		overheated = true
-	elif fuel_amount >= fuel_amount_max * 0.5:
+	elif cooling_remaining >= heat_capacity * 0.5:
 		overheated = false
 
 
@@ -466,8 +466,8 @@ func add_hp(value) -> void:
 	hp = mini(hp_max, hp + int(value))
 
 
-func add_fuel_value(size) -> void:
-	fuel_amount = minf(fuel_amount_max, fuel_amount + float(size))
+func add_cooling(size) -> void:
+	cooling_remaining = minf(heat_capacity, cooling_remaining + float(size))
 
 
 func enter_black_hole() -> void:

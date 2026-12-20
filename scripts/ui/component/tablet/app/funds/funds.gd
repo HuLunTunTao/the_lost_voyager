@@ -74,7 +74,7 @@ func _refresh() -> void:
 	_pending = false
 	if state == null:
 		return
-	var keep_scroll := %Scroll.scroll_vertical
+	var keep_scroll: int = %Scroll.scroll_vertical
 	var focus_key := _focus_key()
 	for child in %Rows.get_children():
 		%Rows.remove_child(child)

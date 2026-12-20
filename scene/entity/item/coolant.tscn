@@ -1,13 +1,13 @@
 [gd_scene load_steps=5 format=3 uid="uid://dychwauin8shk"]
 
 [ext_resource type="PackedScene" uid="uid://bvs0mib3inrv4" path="res://scene/entity/item/base_item.tscn" id="1_q7nuh"]
-[ext_resource type="Script" uid="uid://eapve4g8q5xn" path="res://scripts/entity/item/fuel.gd" id="1_ug408"]
+[ext_resource type="Script" uid="uid://eapve4g8q5xn" path="res://scripts/entity/item/coolant.gd" id="1_ug408"]
 [ext_resource type="Texture2D" uid="uid://bmcfohjw6tht0" path="res://resource/img/new_fuel.png" id="3_pftm3"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_pftm3"]
 size = Vector2(24, 28)
 
-[node name="Fuel" instance=ExtResource("1_q7nuh")]
+[node name="Coolant" instance=ExtResource("1_q7nuh")]
 collision_layer = 8
 collision_mask = 14
 script = ExtResource("1_ug408")

@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://bgs8301raotnh" path="res://scripts/ui/hud/player_hud.gd" id="1_hud"]
 [ext_resource type="PackedScene" path="res://scene/ui/hud/weapon_slot_hud.tscn" id="2_slot"]
-[ext_resource type="PackedScene" path="res://scene/ui/hud/fuel_row_hud.tscn" id="3_fuel"]
+[ext_resource type="PackedScene" path="res://scene/ui/hud/heat_row_hud.tscn" id="3_heat"]
 [ext_resource type="PackedScene" path="res://scene/ui/hud/vitality_hud.tscn" id="5_vital"]
 [ext_resource type="Script" uid="uid://bcp847qc4nnh4" path="res://scripts/ui/hud/enemy_indicator.gd" id="4_indicator"]
 
@@ -47,7 +47,7 @@ layout_mode = 2
 [node name="Slot3" parent="Root/VBox" unique_id=2097491029 instance=ExtResource("2_slot")]
 layout_mode = 2
 
-[node name="Fuel" parent="Root/VBox" unique_id=1493762513 instance=ExtResource("3_fuel")]
+[node name="Heat" parent="Root/VBox" unique_id=1493762513 instance=ExtResource("3_heat")]
 layout_mode = 2
 
 [node name="EnemyIndicator" type="Node2D" parent="." unique_id=1983111805]

@@ -46,7 +46,7 @@ func _assert_world() -> void:
 		else:
 			fighters += 1
 			_Assert.keep(not (ship.hp_max != FIGHTER_HP), "%s fighter hp_max=%d, expected %d" % [ship.name, ship.hp_max, FIGHTER_HP], _failures)
-		_Assert.keep(not (ship.fuel_amount_max < 400.0), "%s fuel_max=%.0f, expected >= 400" % [ship.name, ship.fuel_amount_max], _failures)
+		_Assert.keep(not (ship.heat_capacity < 400.0), "%s heat_capacity=%.0f, expected >= 400" % [ship.name, ship.heat_capacity], _failures)
 	for team in 3:
 		_Assert.keep(not (by_team[team] != 7), "team %d has %d ships, expected 7" % [team, by_team[team]], _failures)
 	_Assert.keep(not (fighters != 15), "fighters=%d, expected 15" % fighters, _failures)

@@ -706,7 +706,7 @@ void Impl::steer(Object *ship, double delta, bool full, double decision_dt) {
 	const bool was_braking = _brake_strength > 0;
 	_brake_strength = 0;
 	auto *body = Object::cast_to<CharacterBody2D>(ship);
-	if (body && _intent._thrust && (!_low_fuel || _intent._mode == Mode::FLEE)) {
+	if (body && _intent._thrust && (!_low_cooling || _intent._mode == Mode::FLEE)) {
 		const Vector2 current = body->get_velocity();
 		const Vector2 wanted = detouring ? _detour : _v_smooth;
 		const double speed = current.length();

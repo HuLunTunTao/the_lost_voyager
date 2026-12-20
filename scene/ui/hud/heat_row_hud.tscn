@@ -1,6 +1,6 @@
 [gd_scene load_steps=5 format=3]
 
-[ext_resource type="Script" path="res://scripts/ui/hud/fuel_row_hud.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/ui/hud/heat_row_hud.gd" id="1_script"]
 [ext_resource type="FontFile" uid="uid://jcbtauc4b57x" path="res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf" id="2_font"]
 
 [sub_resource type="StyleBoxFlat" id="Style_bar_bg"]
@@ -11,10 +11,10 @@ border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.2, 0.2, 0.24, 1)
 
-[sub_resource type="StyleBoxFlat" id="Style_fuel_fill"]
+[sub_resource type="StyleBoxFlat" id="Style_heat_fill"]
 bg_color = Color(0.95, 0.7, 0.22, 1)
 
-[node name="FuelRowHud" type="VBoxContainer"]
+[node name="HeatRowHud" type="VBoxContainer"]
 custom_minimum_size = Vector2(300, 0)
 mouse_filter = 2
 theme_override_constants/separation = 2
@@ -31,11 +31,11 @@ theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 22
 text = "推进器热量"
 
-[node name="FuelBar" type="ProgressBar" parent="."]
+[node name="HeatBar" type="ProgressBar" parent="."]
 custom_minimum_size = Vector2(0, 14)
 layout_mode = 2
 mouse_filter = 2
 theme_override_styles/background = SubResource("Style_bar_bg")
-theme_override_styles/fill = SubResource("Style_fuel_fill")
+theme_override_styles/fill = SubResource("Style_heat_fill")
 step = 0.1
 show_percentage = false

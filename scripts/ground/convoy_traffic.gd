@@ -118,7 +118,7 @@ func _spawn(c: ConvoyState) -> bool:
 	ship.assigned_pilot = pilot
 	ship.team_id = 2 if c.targeted else 0
 	ship.hull_tint = Color("#ffbe65") if c.id != &"trial" else Color("#ca91ff")
-	ship.infinite_fuel = true
+	ship.overheat_disabled = true
 	ship.weapons_armed = false
 	ship.loadout = ShipLoadout.new()
 	ship.loadout.weapons.resize(4)

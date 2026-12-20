@@ -20,7 +20,7 @@ enum Duty { FREE, GUARD }
 @export var flee_exit_hp_ratio: float = 0.5
 @export var flee_safe_seconds: float = 4.0
 ## 剩余散热余量低于此比例不再主动追击，只滑行 / 转向开火
-@export var low_fuel_ratio: float = 0.2
+@export var low_cooling_ratio: float = 0.2
 ## 目标速度上限，避免常数阻尼下无限加速
 @export var max_speed: float = 350.0
 ## 大胆进攻的压近比例与防撞下限

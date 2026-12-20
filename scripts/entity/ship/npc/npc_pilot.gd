@@ -17,7 +17,7 @@ var formation
 var formation_slot: int = 0
 var escort
 var escort_slot: int = 0
-var low_fuel: bool = false
+var low_cooling: bool = false
 var full_poll_count: int = 0
 var _rng: RandomNumberGenerator
 var _native_controller: RefCounted

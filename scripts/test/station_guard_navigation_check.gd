@@ -16,7 +16,7 @@ func _initialize() -> void:
 func _ship(at: Vector2, guard: bool) -> Ship:
 	var ship := HULL.instantiate() as Ship
 	ship.position = at
-	ship.infinite_fuel = true
+	ship.overheat_disabled = true
 	ship.weapons_armed = false
 	ship.team_id = station.team_id
 	if guard:

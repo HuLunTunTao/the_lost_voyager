@@ -43,5 +43,5 @@ max_range = 1100.0
 
 [resource]
 script = ExtResource("1_loadout")
-fuel_amount_max = 400.0
+heat_capacity = 400.0
 weapons = Array[ExtResource("2_weapon")]([SubResource("Weapon_q"), SubResource("Weapon_w"), SubResource("Weapon_e"), SubResource("Weapon_r")])

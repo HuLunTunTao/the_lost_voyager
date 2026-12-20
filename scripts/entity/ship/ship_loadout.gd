@@ -9,8 +9,8 @@ extends Resource
 @export var shield_max: float = 160.0
 @export var shield_regen_delay: float = 3.0
 @export var shield_regen_per_sec: float = 80.0
-## 推进器热容量，沿用旧字段以兼容已有船体资源。
-@export_range(1.0, 100000.0) var fuel_amount_max: float = 100.0
+## 推进器热容量。
+@export_range(1.0, 100000.0) var heat_capacity: float = 100.0
 ## 满推每秒增加的热量。
 @export_range(0.1, 1000.0, 0.1) var heat_per_second: float = 10.0
 ## 停推时每秒散去的热量。

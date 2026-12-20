@@ -54,7 +54,7 @@ signal unit_died(uid: String, team: int, kind: String, pos: Vector2, recipe: Dic
 ## REPLACE 模式：舰毁爆炸后延迟多少秒在舰队 home 补员。
 @export var replace_delay_sec: float = 0.5
 ## 生成舰禁用推进器升温（综合测试用）。
-@export var spawn_infinite_fuel: bool = false
+@export var spawn_overheat_disabled: bool = false
 ## 生成舰启用无限弹药（综合测试用，开火不扣弹，冷却仍生效）。
 @export var spawn_infinite_ammo: bool = false
 @export var spawn_initial_on_ready: bool = false
@@ -174,7 +174,7 @@ func spawn_ship(
 			ship.player_frames = blue_frames
 			ship.npc_frames = blue_frames
 	_apply_hp(ship, is_cruiser)
-	ship.infinite_fuel = spawn_infinite_fuel
+	ship.overheat_disabled = spawn_overheat_disabled
 	ship.infinite_ammo = spawn_infinite_ammo
 	host.add_child(ship)
 	var rot := ship.get_node_or_null("RotationNode") as Node2D

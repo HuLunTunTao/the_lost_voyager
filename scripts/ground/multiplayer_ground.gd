@@ -32,7 +32,7 @@ var player_regions = {}
 # 场景资源
 var player_scene: PackedScene = preload("res://scene/entity/ship/multiplayer_ship.tscn")
 var rock_scene: PackedScene = preload("res://scene/entity/obstacle/rock_with_gravity.tscn")
-var fuel_scene: PackedScene = preload("res://scene/entity/item/fuel.tscn")
+var coolant_scene: PackedScene = preload("res://scene/entity/item/coolant.tscn")
 var black_hole: PackedScene = preload("res://scene/entity/obstacle/black_hole.tscn")
 var ship_loadout: ShipLoadout = preload("res://resource/ship/default_ship_loadout.tres")
 
@@ -129,7 +129,7 @@ func _ready():
 	# 仅服务器生成物体
 	if multiplayer.get_unique_id() == 1:
 		generate(30, rock_scene)
-		generate(10, fuel_scene)
+		generate(10, coolant_scene)
 
 
 # 随机区域生成逻辑

@@ -365,8 +365,8 @@ func _ship_state(ship: Ship) -> String:
 
 func _ship_flags(ship: Ship) -> String:
 	var parts: PackedStringArray = []
-	if ship.infinite_fuel:
-		parts.append("inf_fuel")
+	if ship.overheat_disabled:
+		parts.append("overheat_off")
 	if ship.infinite_ammo:
 		parts.append("inf_ammo")
 	if ship.invincible:

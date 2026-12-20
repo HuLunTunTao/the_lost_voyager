@@ -45,8 +45,8 @@ struct Symbols {
 	const godot::StringName flee_safe_seconds{"flee_safe_seconds"};
 	const godot::StringName formation{"formation"};
 	const godot::StringName formation_slot{"formation_slot"};
-	const godot::StringName fuel_amount{"fuel_amount"};
-	const godot::StringName fuel_amount_max{"fuel_amount_max"};
+	const godot::StringName cooling_remaining{"cooling_remaining"};
+	const godot::StringName heat_capacity{"heat_capacity"};
 	const godot::StringName full_poll_count{"full_poll_count"};
 	const godot::StringName ground{"ground"};
 	const godot::StringName guard_offset{"guard_offset"};
@@ -58,7 +58,7 @@ struct Symbols {
 	const godot::StringName hp_max{"hp_max"};
 	const godot::StringName hull_max_length{"hull_max_length"};
 	const godot::StringName hull_radius{"hull_radius"};
-	const godot::StringName infinite_fuel{"infinite_fuel"};
+	const godot::StringName overheat_disabled{"overheat_disabled"};
 	const godot::StringName is_arrived{"is_arrived"};
 	const godot::StringName is_blocked{"is_blocked"};
 	const godot::StringName is_combat_dead{"is_combat_dead"};
@@ -67,8 +67,8 @@ struct Symbols {
 	const godot::StringName kind{"kind"};
 	const godot::StringName leash_radius{"leash_radius"};
 	const godot::StringName loadout{"loadout"};
-	const godot::StringName low_fuel{"low_fuel"};
-	const godot::StringName low_fuel_ratio{"low_fuel_ratio"};
+	const godot::StringName low_cooling{"low_cooling"};
+	const godot::StringName low_cooling_ratio{"low_cooling_ratio"};
 	const godot::StringName max_ammo{"max_ammo"};
 	const godot::StringName max_range{"max_range"};
 	const godot::StringName max_speed{"max_speed"};

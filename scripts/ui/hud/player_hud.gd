@@ -16,7 +16,7 @@ extends CanvasLayer
 	$Root/VBox/Slot2,
 	$Root/VBox/Slot3,
 ]
-@onready var fuel_row: FuelRowHud = $Root/VBox/Fuel
+@onready var heat_row: HeatRowHud = $Root/VBox/Heat
 @onready var _enemy_indicator: EnemyIndicator = $EnemyIndicator
 
 
@@ -60,14 +60,14 @@ func refresh() -> void:
 		slot_rows[i].visible = armed and (weapon != null or is_ship)
 	if vitality:
 		vitality.refresh(live)
-	if fuel_row == null:
+	if heat_row == null:
 		return
-	fuel_row.visible = is_ship
+	heat_row.visible = is_ship
 	if is_ship:
 		var live_ship := live as Ship
-		fuel_row.refresh(live_ship.heat_ratio, live_ship.overheated)
+		heat_row.refresh(live_ship.heat_ratio, live_ship.overheated)
 	else:
-		fuel_row.refresh(0.0, false)
+		heat_row.refresh(0.0, false)
 
 
 func _live_subject() -> Node:

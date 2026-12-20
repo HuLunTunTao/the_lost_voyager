@@ -77,7 +77,7 @@ func _check_modes(camera, hud, census, ship: Ship, turret: StationTurret) -> Pac
 	_Assert.keep(census.fps_label.visible, "ui shown should restore census overlay", failures)
 	_Assert.keep(hud.visible, "ui shown in follow mode should restore PlayerHud", failures)
 	_Assert.keep(not (hud.subject != ship), "HUD should bind the followed ship", failures)
-	_Assert.keep(not (hud.fuel_row and not hud.fuel_row.visible), "ship HUD should show fuel", failures)
+	_Assert.keep(not (hud.heat_row and not hud.heat_row.visible), "ship HUD should show heat", failures)
 	_Assert.keep(camera.enter_control(), "enter_control(ship) failed", failures)
 	_Assert.keep(not (int(camera.get("mode")) != MODE_CONTROL), "F from follow should control, got %s" % camera.get("mode"), failures)
 	_Assert.keep(ship.use_player_pilot, "controlled ship should use player pilot", failures)
@@ -93,7 +93,7 @@ func _check_modes(camera, hud, census, ship: Ship, turret: StationTurret) -> Pac
 	_Assert.keep(not (int(camera.get("mode")) != MODE_FOLLOW), "select turret should follow", failures)
 	_Assert.keep(hud.visible, "follow turret should show PlayerHud", failures)
 	_Assert.keep(not (hud.subject != turret), "HUD should bind the followed turret", failures)
-	_Assert.keep(not (hud.fuel_row and hud.fuel_row.visible), "turret HUD should hide fuel", failures)
+	_Assert.keep(not (hud.heat_row and hud.heat_row.visible), "turret HUD should hide heat", failures)
 	if hud.slot_rows.size() >= 4:
 		_Assert.keep(not (not hud.slot_rows[0].visible or not hud.slot_rows[1].visible), "turret HUD should show Q/W", failures)
 		_Assert.keep(not (hud.slot_rows[2].visible or hud.slot_rows[3].visible), "turret HUD should hide empty E/R", failures)

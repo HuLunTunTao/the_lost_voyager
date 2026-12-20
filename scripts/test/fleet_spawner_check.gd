@@ -91,7 +91,7 @@ func _check_spawn_supply_flags() -> void:
 	spawner.guards_per_team = 0
 	spawner.fighter_hp = 200
 	spawner.fighter_profile = AGGRESSIVE
-	spawner.spawn_infinite_fuel = true
+	spawner.spawn_overheat_disabled = true
 	spawner.spawn_infinite_ammo = true
 	root.add_child(spawner)
 	spawner.spawn_initial()
@@ -101,12 +101,12 @@ func _check_spawn_supply_flags() -> void:
 		host.free()
 		return
 	var ship := host.get_child(0) as Ship
-	_Assert.keep(ship.infinite_fuel, "spawn_infinite_fuel should apply to spawned ship", _failures)
+	_Assert.keep(ship.overheat_disabled, "spawn_overheat_disabled should apply to spawned ship", _failures)
 	_Assert.keep(ship.infinite_ammo, "spawn_infinite_ammo should apply to spawned ship", _failures)
-	ship.fuel_amount = 1.0
+	ship.cooling_remaining = 1.0
 	ship.is_thrusting = true
 	ship._tick_heat(1.0, 1.0)
-	_Assert.keep(not (absf(ship.fuel_amount - ship.fuel_amount_max) > 0.001), "infinite fuel ship should stay at max after thrust", _failures)
+	_Assert.keep(not (absf(ship.cooling_remaining - ship.heat_capacity) > 0.001), "overheat-disabled ship should stay at full cooling after thrust", _failures)
 	var weapon: Weapon = ship.weapon_slots[0].weapon if not ship.weapon_slots.is_empty() else null
 	if weapon:
 		weapon.ammo = weapon.ammo_cost

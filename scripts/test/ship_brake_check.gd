@@ -22,10 +22,10 @@ func _run() -> void:
 	cmd.brake_strength = 1.0
 	ship._apply_drive_command(cmd)
 	ship.velocity = Vector2(0, 200)
-	var fuel := ship.fuel_amount
+	var cooling_before := ship.cooling_remaining
 	ship._move(0.1)
 	Assert.keep(ship.velocity.is_equal_approx(Vector2(0, 170)), "横向制动或双键优先级错误", failures)
-	Assert.keep(ship.fuel_amount < fuel, "制动未升温", failures)
+	Assert.keep(ship.cooling_remaining < cooling_before, "制动未升温", failures)
 	ship.velocity = Vector2(0, 1)
 	ship._move(0.1)
 	ship._damp(0.1)
@@ -41,7 +41,7 @@ func _run() -> void:
 	ship._apply_drive_command(cmd)
 	ship._move(0.1)
 	Assert.keep(ship.velocity.x > -13 and ship.velocity.x < 0, "再次按下未制动", failures)
-	ship.fuel_amount = 0.0
+	ship.cooling_remaining = 0.0
 	ship.velocity = Vector2(0, 200)
 	ship._move(0.1)
 	Assert.keep(ship.overheated and ship.velocity.is_equal_approx(Vector2(0, 185)), "过热影响制动", failures)
@@ -71,7 +71,7 @@ func _check_serialization(cmd: ShipCommand) -> void:
 	var replica := preload("res://scene/entity/ship/multiplayer_ship.tscn").instantiate()
 	var state_sync := replica.get_node("MultiplayerSynchronizer") as MultiplayerSynchronizer
 	var config := state_sync.replication_config
-	for path in [^".:fuel_amount", ^".:overheated"]:
+	for path in [^".:cooling_remaining", ^".:overheated"]:
 		Assert.keep(config.has_property(path) and config.property_get_spawn(path)
 			and config.property_get_replication_mode(path) == SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE,
 			"联机推进器状态同步配置缺失 %s" % path, failures)
@@ -93,7 +93,7 @@ func _check_serialization(cmd: ShipCommand) -> void:
 
 
 func _check_pilots(ship: Ship) -> void:
-	ship.infinite_fuel = true
+	ship.overheat_disabled = true
 	var convoy := ConvoyPilot.new()
 	ship.add_child(convoy)
 	convoy.waypoint = ship.position + Vector2(800, 0)

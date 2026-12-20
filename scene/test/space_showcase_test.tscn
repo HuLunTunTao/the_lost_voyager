@@ -280,7 +280,7 @@ animation_speed = 0.2
 [node name="FleetSpawner" parent="." unique_id=454964442 instance=ExtResource("12_fleet")]
 blue_frames = SubResource("SpriteFrames_am0nb")
 red_frames = SubResource("SpriteFrames_hg0v2")
-spawn_infinite_fuel = true
+spawn_overheat_disabled = true
 spawn_infinite_ammo = true
 
 [node name="ObserverCamera" parent="." unique_id=1943075117 instance=ExtResource("9_observer")]

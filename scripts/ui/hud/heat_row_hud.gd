@@ -1,11 +1,11 @@
-class_name FuelRowHud
+class_name HeatRowHud
 extends VBoxContainer
 
 var ratio: float = 0.0
 var _fill: StyleBoxFlat
 
 @onready var _label: Label = $Top/Name
-@onready var _bar: ProgressBar = $FuelBar
+@onready var _bar: ProgressBar = $HeatBar
 
 
 func _ready() -> void:

@@ -82,7 +82,7 @@ func _make_roamer_profile() -> NpcProfile:
 	profile.attack_style = NpcProfile.AttackStyle.BOLD
 	profile.flee_hp_ratio = 0.08
 	profile.flee_exit_hp_ratio = 0.35
-	profile.low_fuel_ratio = 0.1
+	profile.low_cooling_ratio = 0.1
 	profile.max_speed = 360.0
 	return profile
 

@@ -34,7 +34,7 @@ func _check_heat_tick() -> PackedStringArray:
 	ship._tick_heat(10.0, 0.0)
 	_Assert.keep(ship.heat_ratio == 0.0, "热量低于零", failures)
 	ship._tick_heat(20.0, 1.0)
-	ship.infinite_fuel = true
+	ship.overheat_disabled = true
 	ship._tick_heat(1.0, 1.0)
 	_Assert.keep(not ship.overheated and ship.heat_ratio == 0.0, "禁用过热仍降推", failures)
 	ship.free()

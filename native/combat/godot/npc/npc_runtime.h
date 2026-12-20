@@ -24,7 +24,7 @@ struct NpcController::Impl {
 		double _flee = .15;
 		double _exit_hp = .5;
 		double _safe_seconds = 4;
-		double _fuel = .2;
+		double _low_cooling_ratio = .2;
 		double _max_speed = 350;
 		double _bold = .65;
 		double _minimum = 80;
@@ -64,7 +64,7 @@ struct NpcController::Impl {
 	bool _home_set = false;
 	bool _built = false;
 	bool _last_valid = false;
-	bool _low_fuel = false;
+	bool _low_cooling = false;
 	bool _last_bold = false;
 	Vector2 _home;
 	Vector2 _last_pos;

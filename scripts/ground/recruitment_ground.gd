@@ -145,7 +145,7 @@ func _spawn_enemy(index: int, total: int, boss: bool) -> void:
 	enemy.use_player_pilot = false
 	enemy.npc_profile = _rush_profile
 	enemy.infinite_ammo = true
-	enemy.infinite_fuel = true
+	enemy.overheat_disabled = true
 	enemy.hull_tint = Color(1.0, 0.49, 0.51)
 	var loadout := enemy.loadout.duplicate(true) as ShipLoadout if boss else ShipLoadout.make_default()
 	loadout.hp_max = 760 if boss else 70 + _wave * 22

@@ -37,7 +37,7 @@ func _run() -> void:
 		ship.loadout = ShipLoadout.new()
 		ship.loadout.weapons.resize(4)
 		ship.loadout.propulsion_acceleration = 310.0
-		ship.infinite_fuel = true
+		ship.overheat_disabled = true
 		ship.weapons_armed = false
 		if scenario == "formation":
 			var slot := FixedSlot.new()

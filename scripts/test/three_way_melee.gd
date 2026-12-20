@@ -105,7 +105,7 @@ func _make_fight_profile() -> NpcProfile:
 	profile.attack_style = NpcProfile.AttackStyle.BOLD
 	profile.flee_hp_ratio = 0.08
 	profile.flee_exit_hp_ratio = 0.35
-	profile.low_fuel_ratio = 0.1
+	profile.low_cooling_ratio = 0.1
 	profile.max_speed = 360.0
 	return profile
 
@@ -163,13 +163,13 @@ func _spawn_ship(
 	_spawned_ships += 1
 	if is_player:
 		_player = ship
-	var hp_line := "%s  %s  team=%d hp=%d/%d fuel=%.0f pos=(%.0f,%.0f)%s" % [
+	var hp_line := "%s  %s  team=%d hp=%d/%d cooling=%.0f pos=(%.0f,%.0f)%s" % [
 		"SPAWN",
 		ship.name,
 		team,
 		ship.hp,
 		ship.hp_max,
-		ship.fuel_amount,
+		ship.cooling_remaining,
 		ship.global_position.x,
 		ship.global_position.y,
 		"  PLAYER" if is_player else "",
@@ -183,11 +183,11 @@ func _boosted_loadout(is_cruiser: bool) -> ShipLoadout:
 	var loadout := src.duplicate(true) as ShipLoadout
 	if is_cruiser:
 		loadout.hp_max = CRUISER_HP
-		loadout.fuel_amount_max = 480.0
+		loadout.heat_capacity = 480.0
 		loadout.heat_per_second = 7.0
 	else:
 		loadout.hp_max = FIGHTER_HP
-		loadout.fuel_amount_max = 420.0
+		loadout.heat_capacity = 420.0
 		loadout.heat_per_second = 5.0
 	return loadout
 
@@ -368,8 +368,8 @@ func _log_score(tag: String) -> void:
 	var parts: PackedStringArray = []
 	var hp_sum: Array[int] = [0, 0, 0]
 	var hp_max_sum: Array[int] = [0, 0, 0]
-	var fuel_sum: Array[float] = [0.0, 0.0, 0.0]
-	var fuel_max_sum: Array[float] = [0.0, 0.0, 0.0]
+	var cooling_sum: Array[float] = [0.0, 0.0, 0.0]
+	var capacity_sum: Array[float] = [0.0, 0.0, 0.0]
 	var alive: Array[int] = [0, 0, 0]
 	for node in get_tree().get_nodes_in_group("plane"):
 		if not (node is Ship) or (node as Ship).is_dead:
@@ -379,20 +379,20 @@ func _log_score(tag: String) -> void:
 		alive[team] += 1
 		hp_sum[team] += ship.hp
 		hp_max_sum[team] += ship.hp_max
-		fuel_sum[team] += ship.fuel_amount
-		fuel_max_sum[team] += ship.fuel_amount_max
+		cooling_sum[team] += ship.cooling_remaining
+		capacity_sum[team] += ship.heat_capacity
 	for team in TEAM_COUNT:
 		var roster := CRUISERS_PER_TEAM + FIGHTERS_PER_TEAM
-		var fuel_pct := 0
-		if fuel_max_sum[team] > 0.0:
-			fuel_pct = int(100.0 * fuel_sum[team] / fuel_max_sum[team])
-		parts.append("%s=%d/%d(hp %d/%d fuel %d%%)" % [
+		var cooling_pct := 0
+		if capacity_sum[team] > 0.0:
+			cooling_pct = int(100.0 * cooling_sum[team] / capacity_sum[team])
+		parts.append("%s=%d/%d(hp %d/%d cooling %d%%)" % [
 			TEAM_NAMES[team],
 			alive[team],
 			roster,
 			hp_sum[team],
 			hp_max_sum[team],
-			fuel_pct,
+			cooling_pct,
 		])
 	var obstacles := 0
 	if is_inside_tree():

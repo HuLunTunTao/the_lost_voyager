@@ -543,7 +543,7 @@ func _spawn_wingmates() -> void:
 		ship.team_id = 0
 		ship.use_player_pilot = false
 		ship.npc_profile = guard_prof
-		ship.infinite_fuel = true
+		ship.overheat_disabled = true
 		ship.infinite_ammo = true
 		ship.hull_tint = winfo.get("tint", Color(0.65, 0.9, 1.0, 1.0))
 		var w_loadout := ShipLoadout.make_default()
@@ -579,7 +579,7 @@ func _spawn_ambient_fleets() -> void:
 			patrol.team_id = 0
 			patrol.use_player_pilot = false
 			patrol.npc_profile = patrol_prof
-			patrol.infinite_fuel = true
+			patrol.overheat_disabled = true
 			patrol.infinite_ammo = true
 			patrol.hull_tint = Color(0.62, 0.86, 1.0, 1.0)
 			var p_loadout := ShipLoadout.make_default()
@@ -607,7 +607,7 @@ func _spawn_ambient_fleets() -> void:
 			pirate.team_id = 1
 			pirate.use_player_pilot = false
 			pirate.npc_profile = pirate_prof
-			pirate.infinite_fuel = true
+			pirate.overheat_disabled = true
 			pirate.infinite_ammo = true
 			pirate.hull_tint = Color(1.0, 0.45, 0.5, 1.0)
 			var e_loadout := ShipLoadout.make_default()
