@@ -61,6 +61,8 @@ var _entity_detail: Label
 var _entity_selected_id: int = 0
 var _entity_ids: Array[int] = []
 var _entity_refresh_left: float = 0.0
+var _time_page: VBoxContainer
+var _time_label: Label
 
 
 func setup(owner_ground: Node2D, player: Ship, view: Camera2D, session: UniverseState) -> void:
@@ -94,7 +96,10 @@ func _prepare_flight() -> void:
 
 
 func _exit_tree() -> void:
-	if _open and PlayerInputService != null:
+	# Godot may release autoloads before the station hierarchy during application shutdown.
+	if not _flight and is_instance_valid(RpgSession):
+		RpgSession.reset_debug_time_scale()
+	if _open and is_instance_valid(PlayerInputService):
 		PlayerInputService.pop_modal(&"developer_tools")
 
 
@@ -121,6 +126,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _open and _time_page != null and _time_page.is_visible_in_tree():
+		_refresh_time_label()
 	if not _open or not _flight:
 		return
 	_entity_marker.visible = _entity_page != null and _entity_page.is_visible_in_tree()
@@ -157,6 +164,7 @@ func _set_open(value: bool) -> void:
 			_refresh_bodies()
 		_set_status("工具已打开 · 飞船输入已暂停" if _flight else "工具已打开 · 港内行走已暂停")
 	else:
+		if not _flight: RpgSession.reset_debug_time_scale()
 		_close_region_popup()
 		free_camera = false
 		if _flight:
@@ -246,6 +254,56 @@ func _build_ui() -> void:
 	test_points_panel.state = state
 	test_points_panel.status_changed.connect(_set_status)
 	test_points.add_child(test_points_panel)
+	if not _flight:
+		_build_time_tab(tabs)
+
+
+func _build_time_tab(tabs: TabContainer) -> void:
+	_time_page = _tab(tabs,"时间")
+	_section(_time_page,"驻港调试","只在停靠时可用。倍速影响实时游戏，离开本页或打开其他窗口自动归一。")
+	var speed_row := HBoxContainer.new()
+	_time_page.add_child(speed_row)
+	_button(speed_row,"原速",func() -> void: _set_time_speed(1))
+	_button(speed_row,"2×",func() -> void: _set_time_speed(2))
+	_button(speed_row,"4×",func() -> void: _set_time_speed(4))
+	_section(_time_page,"经济时钟步进","仅在原速可用。按真实周期结算，不快进物理画面；不可撤销。")
+	var step_row := HBoxContainer.new()
+	_time_page.add_child(step_row)
+	_button(step_row,"下个周期",func() -> void: _step_clock(1))
+	_button(step_row,"推进 5 周期",func() -> void: _step_clock(5))
+	_button(_time_page,"到下批公售零件入库（最多 10 周期）",func() -> void: _step_clock(10,true))
+	_time_label = Label.new()
+	_time_label.name = "DebugTimeStatus"
+	_time_page.add_child(_time_label)
+	_time_page.visibility_changed.connect(func() -> void:
+		if not is_instance_valid(RpgSession): return
+		if not _time_page.is_visible_in_tree(): RpgSession.reset_debug_time_scale()
+		else: _refresh_time_label()
+	)
+
+
+func _refresh_time_label() -> void:
+	if not state or not _time_label: return
+	_time_label.text = "第 %d 周期 · 游戏秒 %d · 实时 %d×" % [state.clock.cycle,state.clock.seconds,RpgSession.debug_time_scale()]
+
+
+func _set_time_speed(scale: int) -> void:
+	if not RpgSession.set_debug_time_scale(scale):
+		_set_status("仅在正常驻港的开发者工具中可调整实时倍率。")
+	else:
+		_set_status("实时倍率 %d×；离开本页会恢复原速。" % scale)
+	_refresh_time_label()
+
+
+func _step_clock(cycles: int, parts: bool = false) -> void:
+	var result := RpgSession.debug_advance_clock(cycles,parts)
+	if result.reason==&"unavailable":
+		_set_status("时钟步进需要驻港、原速，并且没有其他模态窗口。")
+	elif parts and not result.ok:
+		_set_status("已推进 %d 游戏秒，限额内没有新零件入库。" % result.elapsed)
+	else:
+		_set_status("已实际结算 %d 游戏秒。" % result.elapsed)
+	_refresh_time_label()
 
 
 func _inspect_organization(subject: String) -> void:

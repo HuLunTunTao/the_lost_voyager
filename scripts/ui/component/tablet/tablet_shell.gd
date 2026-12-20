@@ -74,6 +74,8 @@ func setup(state: UniverseState, options: Dictionary = {}) -> void:
 
 
 func _ready() -> void:
+	# 暂停开发者倍速，再保存平板自己的恢复倍率。
+	RpgSession.reset_debug_time_scale()
 	_previous_scale = Engine.time_scale
 	Engine.time_scale = 0.2
 	_sync_overlay_layer()

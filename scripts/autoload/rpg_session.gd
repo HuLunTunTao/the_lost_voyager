@@ -6,6 +6,7 @@ extends Node
 var state: UniverseState = null:
 	set(value):
 		if state == value: return
+		if state: reset_debug_time_scale()
 		if state and state.tablet.messages.posted.is_connected(_on_message_posted):
 			state.tablet.messages.posted.disconnect(_on_message_posted)
 		state = value
@@ -13,6 +14,11 @@ var state: UniverseState = null:
 			state.tablet.messages.posted.connect(_on_message_posted)
 		if is_instance_valid(_visuals): _visuals.bind(value)
 var _visuals: WellVisualService
+const DebugClockStepper = preload("res://scripts/debug/rpg_clock_stepper.gd")
+var _debug_time_scale := 1.0
+var _debug_previous_scale := 1.0
+var _debug_step_frame := -1
+var _debug_step_active := false
 
 
 func visual_service() -> WellVisualService:
@@ -104,6 +110,7 @@ func ensure_state() -> UniverseState:
 
 
 func reset() -> void:
+	reset_debug_time_scale()
 	state = null
 
 
@@ -252,8 +259,58 @@ func _entry_kicker(entry_mode: StringName) -> String:
 			return "进入"
 
 
+## F10 only: neither mode can run in flight, in another modal, or during a change of scene.
+func can_debug_time() -> bool:
+	return OS.is_debug_build() and state != null and not state.docked_station_id.is_empty() \
+		and get_tree().current_scene is StationInterior and not get_tree().paused \
+		and PlayerInputService.top_modal() == &"developer_tools"
+
+func set_debug_time_scale(scale: int) -> bool:
+	if scale == 1:
+		reset_debug_time_scale()
+		return OS.is_debug_build()
+	if not can_debug_time() or _debug_step_active or scale not in [2, 4]:
+		return false
+	if is_equal_approx(_debug_time_scale,1.0):
+		if not is_equal_approx(Engine.time_scale,1.0): return false
+		_debug_previous_scale = Engine.time_scale
+	elif not is_equal_approx(Engine.time_scale,_debug_time_scale):
+		return false
+	_debug_time_scale = float(scale)
+	Engine.time_scale = _debug_time_scale
+	return true
+
+func reset_debug_time_scale() -> void:
+	if not is_equal_approx(_debug_time_scale,1.0) and is_equal_approx(Engine.time_scale,_debug_time_scale):
+		Engine.time_scale = _debug_previous_scale
+	_debug_time_scale = 1.0
+
+func debug_time_scale() -> int:
+	return int(_debug_time_scale)
+
+func debug_advance_clock(cycles: int, until_parts: bool = false) -> Dictionary:
+	if not can_debug_time() or cycles not in [1,5,10] or _debug_step_active \
+		or not is_equal_approx(Engine.time_scale,1.0) or not is_equal_approx(_debug_time_scale,1.0):
+		return {"ok":false,"reason":&"unavailable","elapsed":0}
+	var previous := is_processing()
+	_debug_step_active = true
+	set_process(false)
+	var seconds := cycles*GameClock.PERIOD
+	var last_cycle := state.clock.cycle + cycles
+	var last_batch := state.supply.plant.batches
+	var goal := func(world: UniverseState) -> bool:
+		return world.supply.plant.batches>last_batch if until_parts else world.clock.cycle>=last_cycle
+	var result := DebugClockStepper.until(state,goal,seconds,self)
+	_debug_step_frame = Engine.get_process_frames()
+	_debug_step_active = false
+	set_process(previous)
+	return result
+
 func _process(delta: float) -> void:
-	if state == null or get_tree().paused:
+	if not is_equal_approx(_debug_time_scale,1.0) and not can_debug_time():
+		reset_debug_time_scale()
+		return # Discard this frame's already scaled delta.
+	if state == null or get_tree().paused or _debug_step_active or _debug_step_frame==Engine.get_process_frames():
 		return
 	var scene := get_tree().current_scene
 	if scene is GravityWellGround or scene is StationInterior:

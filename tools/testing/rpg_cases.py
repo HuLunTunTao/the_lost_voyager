@@ -56,6 +56,7 @@ developer_test_points knowledge_refresh notification_interaction space_net world
 
 SHORT = (
     replay("rpg_save_restart", "rpg_save_restart", "VOYAGER_SAVE_STAGE", ("write", "resume")),
+    replay("rpg_fast_forward", "rpg_fast_forward", "VOYAGER_TIME_PROBE", ("layer", "reopen")),
     replay("person_identity", "person_identity", "VOYAGER_IDENTITY_STAGE", ("write", "resume")),
     replay("person_identity_guards", "person_identity", "VOYAGER_IDENTITY_STAGE", ("guards",)),
     replay("person_identity_legacy", "person_identity", "VOYAGER_IDENTITY_STAGE", ("legacy",),
