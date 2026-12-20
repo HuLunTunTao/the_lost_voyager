@@ -1,0 +1,47 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/reputation_sheet.gd" id="1"]
+[sub_resource type="StyleBoxFlat" id="panel"]
+content_margin_left = 16.0
+content_margin_right = 16.0
+content_margin_top = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(0.056, 0.12, 0.14, 1)
+border_width_left = 2
+border_color = Color(0.45, 0.7, 0.64, 1)
+
+[node name="Reputation" type="PanelContainer"]
+theme_override_styles/panel = SubResource("panel")
+script = ExtResource("1")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Body"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "履约信誉  /  公开记录"
+
+[node name="Scope" type="Label" parent="Body"]
+layout_mode = 2
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 15
+text = "评价有方向；不代表影响力、控股或敌对状态。"
+
+[node name="Hand" type="OptionButton" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Empty" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "无公开记录（不是负面评价）"
+
+[node name="Ratings" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Events" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2

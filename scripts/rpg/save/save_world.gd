@@ -7,14 +7,25 @@ const STATION_PREFABS := ["","res://scene/entity/building/space_station.tscn",
 const STATION_FIELDS := ["display_name","position","company_id","dockable","walkable","greeting"]
 const WELL_FIELDS := ["display_name","subtitle","summary","map_position","danger_level","connected_wells","primary_station_id","controlling_faction_id"]
 
+static func _known_ids(sequence: Array) -> Array:
+	var sorted := []
+	for value in sequence:
+		if not (value is String or value is StringName):
+			return []
+		sorted.append(String(value))
+	sorted.sort()
+	return sorted
+
 static func catalog(s: UniverseState) -> Array:
-	var wells := s.wells.keys()
-	var goods := s.commodities.keys()
-	var ships := s.ship_catalog.keys()
-	wells.sort()
-	goods.sort()
-	ships.sort()
-	return [wells,goods,ships]
+	return [_known_ids(s.wells.keys()),_known_ids(s.commodities.keys()),_known_ids(s.ship_catalog.keys())]
+
+static func compatible_config(expected: Array, saved: Variant) -> bool:
+	if not saved is Array or saved.size()!=expected.size():
+		return false
+	for i in expected.size():
+		if not saved[i] is Array or _known_ids(saved[i])!=expected[i]:
+			return false
+	return true
 
 static func _fields(node: Object, names: Array) -> Dictionary:
 	var out := {}

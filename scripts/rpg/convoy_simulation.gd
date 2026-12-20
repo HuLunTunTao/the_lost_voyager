@@ -22,7 +22,7 @@ func _decision_context(s: UniverseState, co: CompanyState, decision: String = "�
 	return s.actor_context("", "系统自动结算")
 
 func dispatch(s: UniverseState, c: ConvoyState) -> void:
-	if c.phase != ConvoyState.Phase.DOCKED or c.ready_cycle > s.clock.cycle:
+	if c.phase != ConvoyState.Phase.DOCKED or c.ready_cycle > s.clock.cycle or s.civil_ops.excluded(c.id):
 		return
 	var market := s.market_for(c.station)
 	if not market or not s.get_station(c.station).dockable or s.station_well(c.station) != c.well:
@@ -38,16 +38,16 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	var risk := int(EnterpriseService.RISKS[co.policy])
 	var route := {}
 	if c.planned_destination != &"":
-		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,c.planned_destination,c.station,c.planned_station)
+		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,c.planned_destination,c.station,c.planned_station,c.company)
 		c.planned_destination = &""
 		c.planned_station = &""
 	if route.is_empty():
-		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,&"",c.station)
+		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,&"",c.station,&"",c.company)
 	if route.is_empty():
 		var high := EnterpriseService.FARE
 		# 从真实装货站空载前往下一井的下一条盈利航线起点。
 		for dest in s.wells[c.well].connected_wells:
-			var onward := FreightRoutes.best(s, dest, c.capacity, cash - EnterpriseService.FARE, risk)
+			var onward := FreightRoutes.best(s,dest,c.capacity,cash-EnterpriseService.FARE,risk,false,&"",&"",&"",c.company)
 			if not onward.is_empty() and onward.score > high:
 				high = onward.score
 				route = {"dest":dest,"from_station":c.station,"to_station":onward.from_station,"qty":0,"cost":0,"cid":&""}
@@ -160,7 +160,7 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false) -> b
 		return false
 	if not lost and c.quantity > 0:
 		if c.contract == CivilianSupply.CONTRACT_ID:
-			receipt = s.supply.contract_quote(s,market.station_id,c.commodity,c.quantity,ref)
+			receipt = s.supply.contract_quote(s,market.station_id,c.commodity,c.quantity,ref,c.company)
 			procurement = receipt != null
 		if not procurement:
 			var gross: int = market.preview_trade(c.commodity,c.quantity,false).total

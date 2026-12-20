@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/component/finance/exchange_page.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/charts/candlestick_chart.tscn" id="2"]
+
+[ext_resource type="PackedScene" path="res://scene/ui/component/finance/operating_facts.tscn" id="3"]
 
 [node name="ExchangePage" type="VBoxContainer"]
 size_flags_horizontal = 3
@@ -65,6 +67,10 @@ text = "—"
 unique_name_in_owner = true
 layout_mode = 2
 decimals = 0
+
+[node name="OperatingFacts" parent="Columns/Quotes/Body" instance=ExtResource("3")]
+unique_name_in_owner = true
+layout_mode = 2
 
 [node name="Order" type="PanelContainer" parent="Columns"]
 layout_mode = 2

@@ -150,13 +150,14 @@ func _found(s: UniverseState, actor: String, title: String, capital: int, partne
 func assets(s: UniverseState, id: String) -> Array[ConvoyState]:
 	var result: Array[ConvoyState] = []
 	for c: ConvoyState in s.economy.fleet.ships.values():
-		if c.company == id:
+		if c.company == id and not s.civil_ops.lost(c.id):
 			result.append(c)
 	return result
 
 func _group_fleet(s: UniverseState) -> Dictionary:
 	var groups := {}
 	for vessel: ConvoyState in s.economy.fleet.ships.values():
+		if s.civil_ops.lost(vessel.id): continue
 		var id := String(vessel.company)
 		if not groups.has(id):
 			var ships: Array[ConvoyState] = []
@@ -522,6 +523,18 @@ func consider(s: UniverseState) -> void:
 		hu.note("有一份新合伙邀约")
 	else:
 		hu.note("储蓄尚不足，继续受雇")
+
+func withdraw_public_contract(s: UniverseState, actor: String, id: String, ship_id: StringName, trip: int) -> Dictionary:
+	var co := company(s,id)
+	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
+	var r := s.governance.region(CivilianSupply.YARD_WELL)
+	var ref := "%s/%d" % [ship_id,trip]
+	if actor!="player" or not co or co.manager!=actor or not ship or ship.company!=co.id or ship.trip!=trip 			or ship.contract!=CivilianSupply.CONTRACT_ID or s.supply.shipment_ref!=ref or not r:
+		return _fail("经理权限或在途公共订单已失效")
+	s.supply.release_manifest(ref)
+	ship.contract = ""
+	s.reputation.public_contract(s,r.holder,ship.company,false,CivilianSupply.CONTRACT_ID+"/withdraw/"+ref)
+	return _ok(s,id,"已公开撤回；货物仍按普通航次运送，采购托管未支付")
 
 func _can_expand(co: CompanyState, ships: Array[ConvoyState], cycle: int) -> bool:
 	# 禁用也涵盖首艘船；由玩家手动购买或签署创业协议仍不受影响。

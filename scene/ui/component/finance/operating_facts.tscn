@@ -1,0 +1,53 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/finance/operating_facts.gd" id="1"]
+
+[node name="OperatingFacts" type="VBoxContainer"]
+theme_override_constants/separation = 4
+script = ExtResource("1")
+
+[node name="Kicker" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.43, 0.77, 0.71, 1)
+theme_override_font_sizes/font_size = 18
+text = "行情与经营事实"
+
+[node name="Facts" type="GridContainer" parent="."]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+columns = 2
+[node name="QuoteLabel" type="Label" parent="Facts"]
+layout_mode = 2
+text = "股份报价"
+[node name="Quote" type="Label" parent="Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+[node name="CashLabel" type="Label" parent="Facts"]
+layout_mode = 2
+text = "经营现金"
+[node name="Cash" type="Label" parent="Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+[node name="ProfitLabel" type="Label" parent="Facts"]
+layout_mode = 2
+text = "累计经营"
+[node name="Profit" type="Label" parent="Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+[node name="RecentLabel" type="Label" parent="Facts"]
+layout_mode = 2
+text = "近期样本"
+[node name="Recent" type="Label" parent="Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Scope" type="Label" parent="."]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+text = "近期样本取每艘船最近五条记录中的载货航次。没有完整资产负债数据，不计算净资产；报价不等于估值。"

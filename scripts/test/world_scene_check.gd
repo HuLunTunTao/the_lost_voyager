@@ -61,8 +61,10 @@ func _run() -> void:
 			var market := RpgSession.state.market_for(station.entity_id)
 			check(live._station_nodes.get(station.entity_id) == station, "保留站点实例 " + station.display_name)
 			var has_industry := station.entity_id in [CivilianSupply.PLANT,CivilianSupply.YARD]
-			check(market != null and market.entries.size() == (5 if has_industry else 4)
+			var has_feed := station.entity_id in [CivilianRefinery.SOURCE,CivilianRefinery.DEST]
+			check(market != null and market.entries.size() == (5 if has_industry or has_feed else 4)
 				and market.has_commodity(CivilianSupply.COMPONENT) == has_industry
+				and market.has_commodity(CivilianRefinery.FEED) == has_feed
 				and RpgSession.state.equity.companies.has(market.company_id),
 				"独立市场及有效运营方 " + station.display_name)
 			live._player.global_position = station.global_position

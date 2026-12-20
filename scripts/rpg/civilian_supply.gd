@@ -100,7 +100,7 @@ func _update_procurement(s: UniverseState, cycle: int) -> void:
 		deadline = cycle + CONTRACT_DURATION
 		procurement_term = r.term
 
-func contract_quote(s: UniverseState, station: StringName, item: StringName, quantity: int, claimant := "") -> RegionalSaleQuote:
+func contract_quote(s: UniverseState, station: StringName, item: StringName, quantity: int, claimant := "", seller: StringName = &"") -> RegionalSaleQuote:
 	if (
 		(not shipment_ref.is_empty() and shipment_ref != claimant)
 		or station != YARD or item != COMPONENT or quantity != CONTRACT_QTY
@@ -109,7 +109,11 @@ func contract_quote(s: UniverseState, station: StringName, item: StringName, qua
 	):
 		return null
 	var r := s.governance.region(YARD_WELL)
-	return s.governance.quote_sale(s,YARD_WELL,CONTRACT_TOTAL) if r and r.kind == RegionalState.Authority.GOVERNMENT and r.term == procurement_term else null
+	if not r or r.kind!=RegionalState.Authority.GOVERNMENT or r.term!=procurement_term:
+		return null
+	if seller!=&"" and not s.reputation.permits(r.holder,seller):
+		return null
+	return s.governance.quote_sale(s,YARD_WELL,CONTRACT_TOTAL)
 
 func accept_manifest(ref: String) -> void:
 	if procurement == Procurement.OPEN and shipment_ref.is_empty():
@@ -129,5 +133,6 @@ func accept_delivery(s: UniverseState, seller: StringName, receipt: RegionalSale
 	procurement_receipt = receipt.snapshot()
 	var r := s.governance.region(YARD_WELL)
 	r.procurement_deliveries += 1
+	s.reputation.public_contract(s,r.holder,seller,true,CONTRACT_ID)
 	s.well_changed.emit(YARD_WELL,UniverseState.Change.INFO)
 	s.tablet.messages.economy_receipt(s,CONTRACT_ID,"公共采购已验收","双潮转运站 · 港务补给服务 +1")

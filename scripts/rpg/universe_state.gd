@@ -17,6 +17,8 @@ var enterprise := EnterpriseService.new()
 var corporate_governance := CorporateGovernanceService.new()
 var governance := GovernanceService.new()
 var disputes := JurisdictionDisputes.new()
+var reputation := CivicReputation.new()
+var civil_ops := CivilianOperations.new()
 var military := {
 	&"qiming_guard": MilitaryOrganization.new(&"qiming_guard", "启明星域卫队", &"qiming_civil", "卫队总长"),
 	&"shield_escort": MilitaryOrganization.new(&"shield_escort", "盾卫护航队", &"qiming_shield", "护航队长"),
@@ -141,6 +143,7 @@ signal news_changed
 var clock := GameClock.new()
 var economy := EconomySimulation.new()
 var supply := CivilianSupply.new()
+var refinery := CivilianRefinery.new()
 var equity := EquityGraph.new()
 var exchange := StockExchange.new()
 var venture := VentureSimulation.new()
@@ -241,6 +244,7 @@ static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> Univer
 	state.governance.tax_enabled = tax_enabled
 	state.governance.setup(state)
 	state.supply.configure(state)
+	state.refinery.configure(state)
 	state.disputes.setup(state)
 	for issue in PersonDirectory.validate(state):
 		push_error("具名人物引用无效：" + issue)
@@ -520,6 +524,12 @@ func buy_commodity(station_id: StringName, commodity_id: StringName, quantity: i
 	return {"ok": true, "spent": spent, "quantity": quantity}
 
 
+func sell_limit(station_id: StringName, commodity_id: StringName) -> int:
+	var owned := cargo_qty(commodity_id)
+	var market := market_for(station_id)
+	return mini(owned,refinery.feed_room(self,market)) if commodity_id==CivilianRefinery.FEED and market else owned
+
+
 func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: int, expected: Array = []) -> Dictionary:
 	if quantity <= 0:
 		return {"ok": false, "reason": "卖出数量必须大于 0"}
@@ -529,8 +539,10 @@ func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: 
 	var owned := cargo_qty(commodity_id)
 	if owned < quantity:
 		return {"ok": false, "reason": "货舱内数量不足"}
+	if quantity>sell_limit(station_id,commodity_id):
+		return {"ok":false,"reason":"燃料原料仓位不足（已预留在途货物）"}
 	var market_quote := market.preview_trade(commodity_id,quantity,false)
-	var contract := supply.contract_quote(self,station_id,commodity_id,quantity) if docked_station_id == station_id and current_well_id == station_well(station_id) else null
+	var contract := supply.contract_quote(self,station_id,commodity_id,quantity,"",&"player") if docked_station_id == station_id and current_well_id == station_well(station_id) else null
 	var receipt := contract if contract else governance.quote_sale(self,station_well(station_id),market_quote.total)
 	var contract_id := CivilianSupply.CONTRACT_ID if contract else ""
 	if not receipt.ok:
@@ -595,16 +607,17 @@ func preview_sell(station_id: StringName, commodity_id: StringName, quantity: in
 	if market == null or def == null or not market.has_commodity(commodity_id):
 		return {"ok": false, "reason": "该站点不收购此商品"}
 	var owned := cargo_qty(commodity_id)
-	var qty := clampi(quantity, 0, owned)
+	var allowed := sell_limit(station_id,commodity_id)
+	var qty := clampi(quantity,0,allowed)
 	var quote := market.preview_trade(commodity_id, qty, false)
 	var volume := maxi(1, def.cargo_volume)
 	quote["ok"] = true
 	quote["requested"] = quantity
 	quote["quantity"] = qty
-	quote["max"] = owned
-	quote["limits"] = {"owned": owned}
+	quote["max"] = allowed
+	quote["limits"] = {"owned":owned}
 	quote["cargo_volume"] = volume
-	var contract := supply.contract_quote(self,station_id,commodity_id,qty) if docked_station_id == station_id and current_well_id == station_well(station_id) else null
+	var contract := supply.contract_quote(self,station_id,commodity_id,qty,"",&"player") if docked_station_id == station_id and current_well_id == station_well(station_id) else null
 	var receipt := contract if contract else governance.quote_sale(self,station_well(station_id),quote.total)
 	var contract_id := CivilianSupply.CONTRACT_ID if contract else ""
 	if contract:

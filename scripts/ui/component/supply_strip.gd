@@ -12,7 +12,7 @@ func _ready() -> void:
 func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 	_state = s
 	_station = station
-	visible = station in [CivilianSupply.MINE,CivilianSupply.PLANT,CivilianSupply.YARD] and s.market_for(station) != null
+	visible = station in [CivilianSupply.MINE,CivilianSupply.PLANT,CivilianSupply.YARD,CivilianRefinery.SOURCE,CivilianRefinery.DEST] and s.market_for(station) != null
 	if not visible:
 		return
 	var chain := s.supply
@@ -43,6 +43,17 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 		CivilianSupply.PLANT:
 			%Title.text = "02   民用船舶零件厂"
 			order = chain.plant
+		CivilianRefinery.SOURCE:
+			%Feeder.text = "牧神采集站   ›   银环能源站"
+			%Title.text = "01   聚变气团采集"
+			%Status.text = "已采集 %d · 剩余储量 %d" % [s.refinery.harvested,s.refinery.reserve]
+			%Inputs.text = "每周期最多 %d 组；既有库存与实际采集分开。" % CivilianRefinery.RATE
+			%Progress.max_value = CivilianRefinery.CAPACITY
+			%Progress.value = s.refinery.harvested
+		CivilianRefinery.DEST:
+			%Feeder.text = "牧神采集站   ›   银环能源站"
+			%Title.text = "02   民用聚变燃料精炼"
+			order = s.refinery.batch
 		CivilianSupply.YARD:
 			%Title.text = "03   民用货船工程"
 			order = chain.yard
@@ -65,7 +76,7 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 				missing.append("%s %d" % [s.commodities[cid].display_name,qty])
 		%Inputs.text = "缺料：%s" % "、".join(missing) if not missing.is_empty() else "材料已齐；验收前不出货。"
 		if order.stage == IndustryOrder.Stage.COMPLETE:
-			%Inputs.text = "批次 %d  ·  验收后入库" % order.batches if station == CivilianSupply.PLANT else "船体编号  " + chain.hull_serial
+			%Inputs.text = "批次 %d  ·  验收后入库" % order.batches if station in [CivilianSupply.PLANT,CivilianRefinery.DEST] else "船体编号  " + chain.hull_serial
 
 func _update_contract(s: UniverseState, chain: CivilianSupply) -> void:
 	var r := s.governance.region(CivilianSupply.YARD_WELL)

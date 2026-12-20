@@ -87,6 +87,23 @@ static func check(s: UniverseState) -> String:
 		last = item.id
 	if unresolved>1 or s.disputes.next_id<1 or s.disputes.cases.size()>JurisdictionDisputes.LIMIT:
 		return "民事争议序号"
+	var refinery := s.refinery
+	if refinery.reserve<0 or refinery.harvested<0 or refinery.reserve+refinery.harvested!=CivilianRefinery.CAPACITY 			or not _order(refinery.batch,CivilianRefinery.DEST,CivilianRefinery.FUEL,{CivilianRefinery.FEED:2,CivilianRefinery.ORE:1},3,1):
+		return "民用燃料生产"
+	if s.reputation.events.size()>CivicReputation.LIMIT or s.reputation.evidence.size()>512:
+		return "民事信誉记录范围"
+	for observer in s.reputation.scores:
+		if not CivicReputation.valid_actor(s,observer) or not s.reputation.scores[observer] is Dictionary:
+			return "信誉观察者"
+		for subject in s.reputation.scores[observer]:
+			var rating: Variant = s.reputation.scores[observer][subject]
+			if not CivicReputation.valid_actor(s,subject) or subject==observer or not rating is int or absi(rating)>100:
+				return "信誉对象或数值"
+	for id in s.civil_ops.jobs:
+		var job := s.civil_ops.jobs[id] as CivilianJob
+		var ship := s.economy.fleet.ships.get(id) as ConvoyState
+		if not job or not ship or job.ship!=id or job.company!=ship.company or job.condition<0 or job.condition>100 				or job.phase<0 or job.phase>CivilianJob.Phase.LOST or job.id<=0 or job.id>=s.civil_ops.next_id 				or not CivilianOperations.TASKS.has(job.incident) or not s.get_well(job.well) or not s.get_well(job.arrived_well):
+			return "民用派遣记录"
 	var supply := s.supply
 	if supply.deposit<0 or supply.mined<0 or supply.deposit+supply.mined!=480 or supply.yard.batches not in [0,1] 			or not _order(supply.yard,CivilianSupply.YARD,CivilianSupply.HULL,{CivilianSupply.COMPONENT:8},1,3) 			or not _order(supply.plant,CivilianSupply.PLANT,CivilianSupply.COMPONENT,{CivilianSupply.ORE:3,CivilianSupply.POWER:1},3,1):
 		return "工业订单"

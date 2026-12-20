@@ -547,6 +547,7 @@ func _assets(co: CompanyState, activity: Activity) -> void:
 	elif not asset.is_empty() and not fleet.any(func(s: ConvoyState) -> bool: return s.id==asset):
 		_note(main,"目标货船已不属于当前企业，或当前已不存在。")
 	if co.manager != "player" or not asset.is_empty(): return
+	CivilianOpsDesk.mount(main,state,co.id)
 	var purchase := _card(main,"ShipPurchase")
 	_title(purchase,"采购与交付")
 	_note(purchase,"公司账户 %d Cr · 标准货船价格 %d Cr · 已持有 %d / 3" % [
@@ -762,6 +763,10 @@ func _voyage_card(item: Dictionary, highlighted := false) -> void:
 	else:
 		_note(card,"进行中 · "+ship.route(state))
 		_note(card,"采购 %d + 已记航费 %d Cr · 尚未结算" % [ship.cost,ship.fee],18)
+		var co := service.company(state,ship.company)
+		if co and co.manager=="player" and ship.contract==CivilianSupply.CONTRACT_ID:
+			_button(card,"撤回公共订单",_confirm.bind("公开撤回将损害本公司履约信誉；继续？",
+				service.withdraw_public_contract.bind(state,"player",co.id,ship.id,ship.trip)))
 
 
 func _people(co: CompanyState) -> void:

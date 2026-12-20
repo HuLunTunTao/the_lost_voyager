@@ -431,6 +431,8 @@ func _overview() -> void:
 
 func _company() -> void:
 	var co: CompanyState = state.equity.companies[_id]
+	OperatingFacts.mount(%Rows,state,_id)
+	ReputationSheet.append_to(%Rows,state,_id)
 	var fleet := _activity.fleet
 	if not _activity.direct.is_empty() or not _activity.indirect.is_empty():
 		_heading("区域治权    直接 %d  ·  间接 %d" % [_activity.direct.size(),_activity.indirect.size()])
@@ -614,6 +616,7 @@ func _region_tile(grid: GridContainer, region: RegionalState, note: String) -> v
 		visuals.request_icon(region.well)
 
 func _government_overview() -> void:
+	ReputationSheet.append_to(%Rows,state,_id)
 	var gov: GovernmentState = state.governance.governments[_id]
 	var regions: Array[RegionalState] = []
 	var charters: Array[RegionalState] = []

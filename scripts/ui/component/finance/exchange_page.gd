@@ -111,6 +111,7 @@ func refresh() -> void:
 	price.text = "%s    %d Cr    %+.2f%%" % [StockExchange.SYMBOL[ticker], bar.close, move]
 	price.add_theme_color_override("font_color", MINT if move >= 0 else RED)
 	_sync_chart()
+	(%OperatingFacts as OperatingFacts).bind(state,ticker)
 	account.text = "可用 %d Cr  ·  未持仓" % state.credits
 	if ex.positions.has(ticker):
 		var pos: Dictionary = ex.positions[ticker]
@@ -126,7 +127,7 @@ func refresh() -> void:
 		button.disabled = not v.series_a or not state.equity.owners.startup.has("player")
 	if v.active:
 		var trial: ConvoyState = state.economy.fleet.ships.trial
-		venture.text = "%s  ·  估值 %d Cr  ·  持股 %.3f%%  ·  已结算 %d 航次\n%s  /  %s" % [
+		venture.text = "%s  ·  融资参考 %d Cr  ·  持股 %.3f%%  ·  已结算 %d 航次\n%s  /  %s" % [
 			"A 轮 · 可转让老股" if v.series_a else "种子轮 · 3 次试航后融资", v.valuation,
 			float(state.equity.owners.startup.get("player",0))/100, v.trials, trial.title, trial.route(state)]
 	var rows := PackedStringArray()

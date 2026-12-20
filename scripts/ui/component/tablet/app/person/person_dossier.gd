@@ -90,6 +90,8 @@ func _render(keep_view: bool = false) -> void:
 	_label(skills, "性格   雄心 %d   风险 %d   社交 %d" % [
 		person.ambition, person.risk, person.social], PALE, 20)
 
+	ReputationSheet.append_to(body,state,StringName(person_id))
+
 	var roles := PersonProfile.roles(state, person_id)
 	_section(body, "组织任职与持股")
 	var role_card := _card(body)

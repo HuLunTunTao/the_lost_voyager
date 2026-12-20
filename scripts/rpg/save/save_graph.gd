@@ -6,7 +6,7 @@ const MARK := &"@voyager.object"
 const MAX_DEPTH := 48
 const MAX_VALUES := 2200000
 var SCHEMA := {
-	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply equity exchange venture feed net_tab last_station_id saved_flight"],
+	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes reputation civil_ops military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply refinery equity exchange venture feed net_tab last_station_id saved_flight"],
 	"ledger": [AccountLedger,"balances history sources journal net sequence cycle"],
 	"journal": [FundsJournal,"entries totals actors recorded"],
 	"clock": [GameClock,"cycle seconds remainder"],
@@ -34,6 +34,10 @@ var SCHEMA := {
 	"messages": [TabletNotificationStore,"entries _serial"],
 	"disputes": [JurisdictionDisputes,"cases next_id"],
 	"dispute": [JurisdictionCase,"id well applicant incumbent awaiting term revision opened reply_after expires compensation service_periods status closed reason"],
+	"refinery": [CivilianRefinery,"reserve harvested batch last_cycle"],
+	"civic_reputation": [CivicReputation,"scores events evidence"],
+	"civil_operations": [CivilianOperations,"jobs incidents next_id"],
+	"civil_job": [CivilianJob,"id ship company site well home arrived_well incident phase condition due expedited outcome"],
 	"request": [TabletOpenRequest,"app source subject vessel trip filter_id page station_id well_id company_id term_id previous"],
 }
 

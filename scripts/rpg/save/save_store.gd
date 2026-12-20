@@ -3,7 +3,8 @@ extends RefCounted
 
 const SLOT := "user://voyager_rpg_v1.sav"
 const MAGIC := 0x56524731
-const VERSION := 1
+const VERSION := 2
+const LEGACY_VERSION := 1
 const MAX_BYTES := 48 * 1024 * 1024
 const HEADER := 44
 
@@ -58,17 +59,28 @@ static func snapshot(s: UniverseState) -> Dictionary:
 		"world":world,"fitting":fitting,"rng_seed":s.economy.rng.seed,"rng_state":s.economy.rng.state,
 		"messages":_refs(s.tablet.messages),"favorites":Array(book.favorites),"recent":Array(book.recent)}}
 
-static func from_snapshot(data: Variant) -> Dictionary:
+static func from_snapshot(data: Variant, legacy := false) -> Dictionary:
 	if not data is Dictionary or data.size()!=10 or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
 		return _fail("存档主结构无效")
 	var candidate := UniverseState.create_new()
-	if data.get("universe") != candidate.universe_key or data.get("catalog") != RpgSaveWorld.catalog(candidate):
+	var known := RpgSaveWorld.catalog(candidate)
+	if legacy: known[1].erase(String(CivilianRefinery.FEED))
+	if data.get("universe") != candidate.universe_key or not RpgSaveWorld.compatible_config(known,data.get("catalog")):
 		return _fail("存档地图或配置版本不兼容")
+	if legacy:
+		var old: Variant = data.state.get("fields")
+		if not old is Dictionary or old.has("reputation") or old.has("civil_ops") or old.has("refinery"):
+			return _fail("v1 状态结构不匹配")
+		var migration := RpgSaveGraph.new()
+		old["reputation"] = migration.encode(candidate.reputation)
+		old["civil_ops"] = migration.encode(candidate.civil_ops)
+		old["refinery"] = migration.encode(candidate.refinery)
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
 	if not RpgSaveWorld.restore(candidate,data.world) or not RpgSaveWorld.restore_assets(candidate,data.fitting):
 		return _fail("存档不含有效的地图或舰船配置")
+	if legacy: candidate.refinery.configure(candidate)
 	if not _restore_refs(candidate.tablet.messages,data.messages):
 		return _fail("存档通知引用无效")
 	var offer := candidate.enterprise.offer
@@ -91,14 +103,15 @@ static func from_snapshot(data: Variant) -> Dictionary:
 		if not key is String: return _fail("图鉴书签类型无效")
 	candidate.knowledge().favorites.assign(data.favorites)
 	candidate.knowledge().recent.assign(data.recent)
-	return {"ok":true,"state":candidate}
+	return {"ok":true,"state":candidate,"migrated_from":LEGACY_VERSION if legacy else 0}
 
 static func _read(path: String) -> Dictionary:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if not file: return _fail("没有可读取的存档")
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
-	if file.get_32() != VERSION:
+	var version := file.get_32()
+	if version not in [LEGACY_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)
@@ -107,7 +120,7 @@ static func _read(path: String) -> Dictionary:
 	var data := file.get_buffer(size)
 	if _sha(data) != checksum: return _fail("存档校验失败")
 	# 禁止对象反序列化；只有硬编码的 schema 才能在新会话中创建受信任的数据对象。
-	return from_snapshot(bytes_to_var(data))
+	return from_snapshot(bytes_to_var(data),version==LEGACY_VERSION)
 
 static func read(path := SLOT) -> Dictionary:
 	var main := _read(path)

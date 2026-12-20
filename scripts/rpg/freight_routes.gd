@@ -26,7 +26,7 @@ static func station_markets(s: UniverseState, id: StringName) -> Array[StationMa
 	return markets
 
 static func best(s: UniverseState, origin: StringName, cap: int, cash: int, risk: int, cheapest := false,
-		only_destination: StringName = &"", from_station: StringName = &"", to_station: StringName = &"") -> Dictionary:
+		only_destination: StringName = &"", from_station: StringName = &"", to_station: StringName = &"", seller: StringName = &"") -> Dictionary:
 	var from_well := s.get_well(origin)
 	if not from_well or cash <= EnterpriseService.FARE:
 		return {}
@@ -41,7 +41,7 @@ static func best(s: UniverseState, origin: StringName, cap: int, cash: int, risk
 			for market in origins:
 				if from_station != &"" and market.station_id != from_station:
 					continue
-				var next := _edge(s, market, target, origin, dest, cap, cash, risk, cheapest)
+				var next := _edge(s, market, target, origin, dest, cap, cash, risk, cheapest,seller)
 				if better(next,route,cheapest):
 					route = next
 	return route
@@ -57,7 +57,7 @@ static func better(next: Dictionary, previous: Dictionary, cheapest: bool) -> bo
 	return next.cost < previous.cost if cheapest else next.score > previous.score
 
 static func _edge(s: UniverseState, from_market: StationMarketState, to_market: StationMarketState,
-		origin: StringName, dest: StringName, cap: int, cash: int, risk: int, cheapest: bool) -> Dictionary:
+		origin: StringName, dest: StringName, cap: int, cash: int, risk: int, cheapest: bool, seller: StringName = &"") -> Dictionary:
 	var route := {}
 	var high := 0
 	var minimum := AccountLedger.LIMIT
@@ -70,7 +70,9 @@ static func _edge(s: UniverseState, from_market: StationMarketState, to_market: 
 		var reserve_qty := 4 if cid == &"fusion_cell" and origin == &"red_iron_belt" else 0
 		var stock := from_market.stock_of(cid)
 		var target_stock := to_market.stock_of(cid)
-		var available := mini(cap, stock - reserve_qty)
+		var available := mini(cap,stock-reserve_qty)
+		if cid==CivilianRefinery.FEED:
+			available = mini(available,s.refinery.feed_room(s,to_market))
 		var cost := 0
 		var sale := 0
 		for i in available:
@@ -78,7 +80,7 @@ static func _edge(s: UniverseState, from_market: StationMarketState, to_market: 
 			if cost + EnterpriseService.FARE > cash:
 				break
 			sale += to_market.sell_price_at_stock(cid, target_stock + i)
-			var procurement := s.supply.contract_quote(s,to_market.station_id,cid,i+1) if cid == CivilianSupply.COMPONENT else null
+			var procurement := s.supply.contract_quote(s,to_market.station_id,cid,i+1,"",seller) if cid == CivilianSupply.COMPONENT else null
 			var gross := procurement.gross if procurement else sale
 			var tax := GovernanceService.portion(gross, rate, true)
 			var score := gross - tax - cost - fee

@@ -164,6 +164,8 @@ func refresh() -> void:
 		var contract := String(quote.get("contract",""))
 		_limit_label.text = "公共采购 · 港务补给验收，不进入现货库存" if not contract.is_empty() else (
 			"最多可卖 %d 件（持有 %d 件）" % [max_qty,_state.cargo_qty(_selected)])
+		if _selected==CivilianRefinery.FEED and max_qty<_state.cargo_qty(_selected):
+			_limit_label.text += " · 原料仓容含在途预留"
 
 	_detail_box.visible = actual_qty > 0
 	if actual_qty > 0:
@@ -227,7 +229,7 @@ func _current_max() -> int:
 		return 0
 	if _buy_mode:
 		return int(_state.buy_limits(_station_id, _selected).get("max", 0))
-	return _state.cargo_qty(_selected)
+	return _state.sell_limit(_station_id,_selected)
 
 
 func _set_mode(is_buy: bool) -> void:

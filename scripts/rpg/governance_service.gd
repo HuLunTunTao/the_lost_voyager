@@ -416,20 +416,26 @@ func is_open(r: RegionalState, cycle: int) -> bool:
 func majority(s: UniverseState, id: StringName, access: OrganizationAccess = null) -> bool:
 	return (access if access else OrganizationAccess.new(s)).controls(id)
 
+func charter_fee(s: UniverseState, id: StringName) -> int:
+	# 公开履约产生信誉，不可用区域影响力抵扣。
+	var score := s.reputation.rating(CivicReputation.ISA,id)
+	return PRICE-30 if score>=12 else (PRICE+50 if score<=CivicReputation.BAR else PRICE)
+
 func qualification(s: UniverseState, id: StringName) -> Dictionary:
 	var co := s.enterprise.company(s, id)
 	if not co:
 		return {}
 	var fleet := s.enterprise.assets(s, id)
-	var ships := fleet.filter(func(ship: ConvoyState) -> bool: return not ship.waiting_repair and ship.phase != ConvoyState.Phase.REBUILD).size()
+	var ships := fleet.filter(func(ship: ConvoyState) -> bool: return not ship.waiting_repair and ship.phase != ConvoyState.Phase.REBUILD and not s.civil_ops.excluded(ship.id)).size()
 	var trips: int = co.stats.deliveries
 	var balance := s.ledger.cash(id)
 	var reserve := s.enterprise.reserve(s, co)
-	var enough := balance >= PRICE + reserve
+	var review_fee := charter_fee(s,id)
+	var enough := balance >= review_fee + reserve
 	var control := majority(s, id)
 	var ready := bool(ships > 0 and trips >= 3 and enough and control and not co.manager.is_empty())
 	return {"id":id,"control":control,"ships":ships,"trips":trips,"cash":balance,
-		"reserve":reserve,"shortfall":maxi(0,PRICE+reserve-balance),"ok":ready}
+		"reserve":reserve,"fee":review_fee,"shortfall":maxi(0,review_fee+reserve-balance),"ok":ready}
 
 func _failure(reason: String) -> Dictionary:
 	return {"ok":false,"reason":reason}
@@ -448,7 +454,7 @@ func charter_quote(s: UniverseState, id: StringName, company: StringName) -> Dic
 		return _failure("需要控制该企业、在营货船、三次载货交付及足够周转资金")
 	_request_id += 1
 	var quote := {"ok":true,"well":id,"company":company,"term":r.term,"start":r.deadline,
-		"end":r.deadline+TERM_LENGTH,"fee":PRICE,"share":SHARE,"serial":_request_id}
+		"end":r.deadline+TERM_LENGTH,"fee":q.fee,"share":SHARE,"serial":_request_id}
 	_quotes[company] = quote.duplicate(true)
 	return quote
 
@@ -461,12 +467,12 @@ func reserve_charter(s: UniverseState, request: Dictionary) -> Dictionary:
 	if not is_open(r,s.clock.cycle) or r.term != request.term or not r.reservation.is_empty():
 		return _failure("任期或名额已经变化")
 	var q := qualification(s, company)
-	if q.is_empty() or not q.ok:
-		return _failure("资格或余额已变化，请核对")
-	if not s.ledger.external(company,-PRICE,"ISA 企业治权费",_term_ref(r), s.actor_context("player", "股东决定", "控股股东")):
+	if q.is_empty() or not q.ok or q.fee!=request.fee:
+		return _failure("资格、信誉报价或余额已变化，请核对")
+	if not s.ledger.external(company,-int(request.fee),"ISA 企业治权费",_term_ref(r), s.actor_context("player", "股东决定", "控股股东")):
 		return _failure("付款失败，未预约")
-	_service_profit(s, company,-PRICE)
-	r.reservation = {"company":company,"fee":PRICE,"ref":_term_ref(r)}
+	_service_profit(s,company,-int(request.fee))
+	r.reservation = {"company":company,"fee":request.fee,"ref":_term_ref(r)}
 	_notice(s,r,"已预约下一任企业治权",company,r.term+1)
 	s.market_changed.emit()
 	return _success("已预约，须等现任届满后接管")

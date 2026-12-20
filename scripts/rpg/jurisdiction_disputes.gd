@@ -160,6 +160,8 @@ func _execute(s: UniverseState, item: JurisdictionCase) -> Dictionary:
 	r.handover_service_remaining = item.service_periods
 	r.handover_service_reference = item.case_ref()
 	s.governance._transition(s,r,item.applicant,not govt,&"authorized" if not govt else &"government")
+	s.reputation.record(s,item.incumbent,item.applicant,6,"双方签署并付清民事交接",item.case_ref())
+	s.reputation.record(s,item.applicant,item.incumbent,6,"遵守民事交接并确认新任期",item.case_ref())
 	return _close(s,item,JurisdictionCase.Status.ACCEPTED,"补偿已入账，民用港务服务已足额托管；站点运营和公司资产不变")
 
 func advance(s: UniverseState) -> void:

@@ -176,7 +176,8 @@ func refresh() -> void:
 			label_text += "\n上期实付 %s · %s档" % [GovernanceMoney.amount(last.cost),GovernanceService.SERVICE[actual]]
 		if well_id == CivilianSupply.YARD_WELL:
 			label_text += "\n港务服务  +%d" % _region.procurement_deliveries
-		%ServiceStatus.text = label_text
+		var civic := state.civil_ops.status_in(well_id)
+		%ServiceStatus.text = label_text + ("\n" + civic if not civic.is_empty() else "")
 		%Context.text = ("后台风险已改善；实地单位变化在下次进井应用。" if _region.improvement else "风险随实付安保变化，连续五期充足可降一档。")
 		if _region.improvement and well.danger_level == 0:
 			%Context.text = "本井基础风险已是最低；投入不会进一步降低。"
@@ -472,8 +473,10 @@ func _charter(rebuild := true) -> void:
 	%Charter.get_node("ControlRow/Control").text = "已控制" if q.get("control",false) else "需控制"
 	%Charter.get_node("ShipsRow/Ships").text = "%d / 1" % int(q.get("ships",0))
 	%Charter.get_node("TripsRow/Trips").text = "%d / 3" % int(q.get("trips",0))
-	%Charter.get_node("CashRow/Cash").text = "—" if q.is_empty() else ("缺 " + GovernanceMoney.amount(q.shortfall) if q.shortfall else GovernanceMoney.amount(q.cash-GovernanceService.PRICE))
-	%Charter.get_node("Fees/Fee").text = GovernanceMoney.amount(GovernanceService.PRICE)
+	%Charter.get_node("CashRow/Cash").text = "—" if q.is_empty() else ("缺 " + GovernanceMoney.amount(q.shortfall) if q.shortfall else GovernanceMoney.amount(q.cash-q.fee))
+	%Charter.get_node("Fees/Fee").text = GovernanceMoney.amount(int(q.get("fee",GovernanceService.PRICE)))
+	if not q.is_empty() and q.fee!=GovernanceService.PRICE:
+		%Charter.get_node("Fees/Fee").text += " · 公共履约信誉调整"
 	var recent := _region.periods.slice(-12)
 	if not recent.is_empty():
 		var low := AccountLedger.LIMIT

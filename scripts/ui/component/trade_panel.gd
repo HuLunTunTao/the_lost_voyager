@@ -12,7 +12,7 @@ const MUTED := Color("#a2b9b8")
 const MINT := Color("#92cbb0")
 const AMBER := Color("#efbb69")
 const DANGER := Color("#ff8867")
-const TRADE_COMMODITIES := [&"red_iron_ore", &"fusion_cell", &"compute_chip", &"synth_milk_tea", CivilianSupply.COMPONENT]
+const TRADE_COMMODITIES := [&"red_iron_ore", &"fusion_cell", &"compute_chip", &"synth_milk_tea", CivilianSupply.COMPONENT, CivilianRefinery.FEED]
 const COLUMNS := [
 	{"key": &"name", "label": "商品", "width": 176.0, "stretch": 3.4, "left": true},
 	{"key": &"buy", "label": "买入价", "width": 90.0, "stretch": 0.9, "left": false},

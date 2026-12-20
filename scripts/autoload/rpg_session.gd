@@ -136,11 +136,13 @@ func continue_saved_game(path := RpgSaveStore.SLOT) -> Dictionary:
 		return {"ok":false,"reason":"无法载入保存地点；当前游戏未更改"}
 	state = next
 	if dock:
-		_finish_station_card(next,dock,"恢复备份" if result.get("recovered",false) else "读取存档")
+		var kicker := "恢复备份" if result.get("recovered",false) else (
+			"升级并读取存档" if result.get("migrated_from",0)>0 else "读取存档")
+		_finish_station_card(next,dock,kicker)
 	else:
 		_finish_well_card(next,&"continue")
 	get_tree().paused = false
-	return {"ok":true,"recovered":result.get("recovered",false)}
+	return {"ok":true,"recovered":result.get("recovered",false),"migrated_from":result.get("migrated_from",0)}
 
 
 func start_new_session(start_docked: bool = true) -> void:
