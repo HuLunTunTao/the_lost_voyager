@@ -53,10 +53,12 @@ func _render(keep_view: bool = false) -> void:
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
-	var person: PersonState = state.people.get(person_id)
+	var person := PersonDirectory.visible_person(state,person_id)
 	if person == null:
 		%Title.text = "未知人物"
-		%Subtitle.text = person_id
+		%Title.tooltip_text = ""
+		%Subtitle.text = ""
+		%Subtitle.tooltip_text = ""
 		_section(body, "档案")
 		_label(body, "暂无此人的公开档案。", MUTED)
 		_restore_view(keep_view, scroll, focus_path, had_body_focus)

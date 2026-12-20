@@ -35,7 +35,7 @@ func _refresh(preserve_profile_view: bool = true) -> void:
 
 
 func _open_profile(id: String) -> void:
-	if id.is_empty():
+	if not PersonDirectory.visible_person(state,id):
 		return
 	profile_id = id
 	pending = false

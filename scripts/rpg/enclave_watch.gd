@@ -59,8 +59,8 @@ func contact(s: UniverseState, actor: StringName) -> Dictionary:
 	if not greeted:
 		greeted = true
 		for contact_id in CONTACTS:
-			var person := s.people.get(CONTACTS[contact_id].person) as PersonState
-			if person: person.known = true
+			var id := PersonDirectory.for_interactable(contact_id)
+			if id==CONTACTS[contact_id].person: PersonDirectory.discover(s,id)
 		_history(s,&"contact","已通过公开联络认识本班三位登记人员，没有撰造冲突或实际拦截。")
 		s.market_changed.emit()
 	return _result(true,note)

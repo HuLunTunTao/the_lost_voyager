@@ -6,6 +6,8 @@ var _state: UniverseState
 
 func bind(s: UniverseState) -> void:
 	_state = s
+	for issue in PersonDirectory.validate_cast(s,"沉沙湾公开联络",public_contacts,EnclaveWatch.CONTACTS):
+		push_error("无站联络引用无效："+issue)
 	s.market_changed.connect(_refresh)
 	_refresh()
 
@@ -15,7 +17,9 @@ func _refresh() -> void:
 		var marker := get_child(index) as Label
 		if not marker or not _state.enclave_watch.members.has(id): continue
 		var key := PersonDirectory.for_interactable(id)
-		var display := PersonDirectory.title(_state,key) if _state.enclave_watch.greeted else String(EnclaveWatch.CONTACTS[id].role)
+		var person := PersonDirectory.visible_person(_state,key)
+		var binding: Dictionary = EnclaveWatch.CONTACTS.get(id,{})
+		var display := person.title if person and person.id==binding.get("person","") else String(binding.get("role","联络员"))
 		marker.text = "%s · %s" % [display, EnclaveWatch.duty_label(_state.enclave_watch.members[id])]
 	queue_redraw()
 
@@ -25,7 +29,7 @@ func _draw() -> void:
 		var row := get_child(index) as Label
 		if not row: continue
 		var center := row.position - Vector2(21,-10)
-		var tint := Color("#9adac3") if _state.enclave_watch.members[public_contacts[index]]==EnclaveWatch.Watch.AVAILABLE else Color("#e2a96d")
+		var tint := Color("#9adac3") if _state.enclave_watch.members.get(public_contacts[index],-1)==EnclaveWatch.Watch.AVAILABLE else Color("#e2a96d")
 		draw_arc(center,12,0,TAU,16,tint,2.2,true)
 		draw_circle(center,3.5,tint)
 		if _state.enclave_watch.stage in [EnclaveWatch.Stage.REPORTED,EnclaveWatch.Stage.OFFERED]:

@@ -104,8 +104,12 @@ theme_override_font_sizes/font_size = 36
 autowrap_mode = 3
 text = ""
 
-[node name="Giver" type="Label" parent="DetailHost/Sheet/Content"]
-theme_override_colors/font_color = Color(0.65, 0.76, 0.78, 1)
+[node name="Giver" type="LinkButton" parent="DetailHost/Sheet/Content"]
+unique_name_in_owner = true
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.65, 0.87, 0.83, 1)
+theme_override_colors/font_disabled_color = Color(0.65, 0.76, 0.78, 1)
 theme_override_font_sizes/font_size = 24
 text = ""
 

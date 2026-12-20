@@ -12,6 +12,17 @@ const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-
 const MAP_WIDTH: float = 1920.0
 const MAP_HEIGHT: float = 820.0
 const WALL_THICKNESS: float = 28.0
+const LINGYIN := &"npc_lingyin"
+const XINGJIAN := &"npc_xingjian"
+const AJIU := &"npc_ajiu"
+const BAILU := &"npc_bailu"
+const NAMED_DIALOGUES := {
+	LINGYIN: {"person":"lingyin"},
+	XINGJIAN: {"person":"xingjian","quest":&"quest_startup_cells"},
+	AJIU: {"person":"ajiu","quest":&"quest_rim_pirates"},
+	BAILU: {"person":"bailu"},
+}
+const ANONYMOUS_DIALOGUES: Array[StringName] = []
 
 const HANGAR_SPAWN: Vector2 = Vector2(360.0, 490.0)
 const ATRIUM_SPAWN: Vector2 = Vector2(960.0, 500.0)
@@ -49,6 +60,8 @@ func _ready() -> void:
 	)
 	_build_station_geometry()
 	_spawn_interactables()
+	for issue in validate_cast():
+		push_error("站内具名交互引用无效："+issue)
 	_spawn_avatar()
 	_build_hud()
 	if OS.is_debug_build():
@@ -119,25 +132,35 @@ func get_interactable(interact_id: StringName) -> StationInteractable:
 	return _interactables.get(interact_id) as StationInteractable
 
 
+func validate_cast() -> PackedStringArray:
+	var npc_ids: Array[StringName] = []
+	for child in _world_root.get_children():
+		var actor := child as StationInteractable
+		if actor and actor.kind==StationInteractable.Kind.NPC:
+			npc_ids.append(actor.interact_id)
+	return PersonDirectory.validate_cast(_state,"启明港站内",npc_ids,NAMED_DIALOGUES,ANONYMOUS_DIALOGUES)
+
+
 func trigger_interactable(interact_id: StringName) -> void:
-	var person := PersonDirectory.for_interactable(interact_id)
-	if not person.is_empty() and _state.people.has(person) and not _state.people[person].known:
-		_state.people[person].known = true
-		_state.knowledge_changed.emit()
+	if not get_interactable(interact_id): return
+	if NAMED_DIALOGUES.has(interact_id):
+		var person := PersonDirectory.for_interactable(interact_id)
+		if person!=NAMED_DIALOGUES[interact_id].person or not _state.people.has(person): return
+		PersonDirectory.discover(_state,person)
 	match interact_id:
 		&"ship_pad":
 			RpgSession.undock_to_well()
-		&"npc_lingyin":
+		LINGYIN:
 			_open_lingyin_dialogue()
 		&"trade_desk":
 			_open_trade_panel()
-		&"npc_xingjian":
+		XINGJIAN:
 			_open_xingjian_dialogue()
 		&"news_board":
 			_open_news_board()
-		&"npc_ajiu":
+		AJIU:
 			_open_ajiu_dialogue()
-		&"npc_bailu":
+		BAILU:
 			_open_bailu_dialogue()
 
 
@@ -242,8 +265,8 @@ func _spawn_interactables() -> void:
 		118.0
 	)
 	_create_interactable(
-		&"npc_lingyin",
-		"改装娘 · " + PersonDirectory.title(_state,"lingyin"),
+		LINGYIN,
+		"改装娘 · " + PersonDirectory.title(_state,PersonDirectory.for_interactable(LINGYIN)),
 		"对话 / 飞船改装",
 		StationInteractable.Kind.NPC,
 		Vector2(470.0, 290.0),
@@ -263,8 +286,8 @@ func _spawn_interactables() -> void:
 		92.0
 	)
 	_create_interactable(
-		&"npc_xingjian",
-		"创业少女 · " + PersonDirectory.title(_state,"xingjian"),
+		XINGJIAN,
+		"创业少女 · " + PersonDirectory.title(_state,PersonDirectory.for_interactable(XINGJIAN)),
 		"聊 BP / 接供货单",
 		StationInteractable.Kind.NPC,
 		Vector2(1090.0, 320.0),
@@ -284,8 +307,8 @@ func _spawn_interactables() -> void:
 		92.0
 	)
 	_create_interactable(
-		&"npc_ajiu",
-		"酒馆情报贩 · " + PersonDirectory.title(_state,"ajiu"),
+		AJIU,
+		"酒馆情报贩 · " + PersonDirectory.title(_state,PersonDirectory.for_interactable(AJIU)),
 		"接赏金清剿单",
 		StationInteractable.Kind.NPC,
 		Vector2(1470.0, 280.0),
@@ -294,8 +317,8 @@ func _spawn_interactables() -> void:
 		Color(1.0, 0.86, 0.88, 1.0)
 	)
 	_create_interactable(
-		&"npc_bailu",
-		"王牌僚机 · " + PersonDirectory.title(_state,"bailu"),
+		BAILU,
+		"王牌僚机 · " + PersonDirectory.title(_state,PersonDirectory.for_interactable(BAILU)),
 		"招募编队跟随",
 		StationInteractable.Kind.NPC,
 		Vector2(1700.0, 340.0),
@@ -513,7 +536,7 @@ func _open_news_board() -> void:
 func _open_lingyin_dialogue() -> void:
 	var dlg := DIALOGUE_SCENE.instantiate() as DialoguePanel
 	dlg.setup(
-		PersonDirectory.title(_state,"lingyin"),
+		PersonDirectory.title(_state,PersonDirectory.for_interactable(LINGYIN)),
 		"港区机库 · 首席改装娘",
 		"得意 · 满手油污",
 		Color(1.0, 0.76, 0.35, 1.0),
@@ -526,6 +549,7 @@ func _open_lingyin_dialogue() -> void:
 			{"text": "先逛逛再说", "callback": Callable(self, "close_active_modal")},
 		]
 	)
+	dlg.speaker_person_id = PersonDirectory.for_interactable(LINGYIN)
 	_open_modal(dlg, &"dialogue")
 
 
@@ -557,7 +581,7 @@ func _open_xingjian_dialogue() -> void:
 	choices.append({"text": "回头再聊", "callback": Callable(self, "close_active_modal")})
 	var dlg := DIALOGUE_SCENE.instantiate() as DialoguePanel
 	dlg.setup(
-		PersonDirectory.title(_state,"xingjian"),
+		PersonDirectory.title(_state,PersonDirectory.for_interactable(XINGJIAN)),
 		"星见动力 · 种子轮创始人",
 		"熬夜赶 PPT 中",
 		Color(0.68, 0.84, 1.0, 1.0),
@@ -565,6 +589,7 @@ func _open_xingjian_dialogue() -> void:
 		body,
 		choices
 	)
+	dlg.speaker_person_id = PersonDirectory.for_interactable(XINGJIAN)
 	_open_modal(dlg, &"dialogue")
 
 
@@ -605,7 +630,7 @@ func _open_ajiu_dialogue() -> void:
 	choices.append({"text": "先去喝一杯", "callback": Callable(self, "close_active_modal")})
 	var dlg := DIALOGUE_SCENE.instantiate() as DialoguePanel
 	dlg.setup(
-		PersonDirectory.title(_state,"ajiu"),
+		PersonDirectory.title(_state,PersonDirectory.for_interactable(AJIU)),
 		"霓虹酒馆 · 悬赏与情报贩子",
 		"微笑算账",
 		Color(1.0, 0.54, 0.62, 1.0),
@@ -613,6 +638,7 @@ func _open_ajiu_dialogue() -> void:
 		body,
 		choices
 	)
+	dlg.speaker_person_id = PersonDirectory.for_interactable(AJIU)
 	_open_modal(dlg, &"dialogue")
 
 
@@ -651,7 +677,7 @@ func _open_bailu_dialogue() -> void:
 	choices.append({"text": "待会儿出港见", "callback": Callable(self, "close_active_modal")})
 	var dlg := DIALOGUE_SCENE.instantiate() as DialoguePanel
 	dlg.setup(
-		PersonDirectory.title(_state,"bailu"),
+		PersonDirectory.title(_state,PersonDirectory.for_interactable(BAILU)),
 		"前大厂王牌试飞员 · 负债僚机",
 		"职业假笑",
 		Color(0.55, 0.92, 1.0, 1.0),
@@ -659,6 +685,7 @@ func _open_bailu_dialogue() -> void:
 		body,
 		choices
 	)
+	dlg.speaker_person_id = PersonDirectory.for_interactable(BAILU)
 	_open_modal(dlg, &"dialogue")
 
 

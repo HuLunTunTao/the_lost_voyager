@@ -146,7 +146,7 @@
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/silt_haven.tres",
-			"dependency_digest": "415ceaa8cdd936c4504006e5ad279c737da22797da8650c3378dbd18391c2009",
+			"dependency_digest": "1dff88976db8587b1a27515d991799027677021776edc6d24040ecc27b0a19b0",
 			"scene_path": "res://scene/world/wells/silt_haven.tscn",
 			"well_id": "silt_haven"
 		},

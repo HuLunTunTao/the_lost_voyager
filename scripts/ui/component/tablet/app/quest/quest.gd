@@ -1,5 +1,7 @@
 extends HBoxContainer
 
+signal navigate(request: TabletOpenRequest)
+
 const ROW := preload("res://scene/ui/component/tablet/app/quest/row.tscn")
 const _GROUPS: Array[int] = [
 	RpgQuestState.Status.READY_TO_TURN_IN,
@@ -20,6 +22,7 @@ var _selected_style: StyleBoxFlat
 
 
 func _ready() -> void:
+	%Giver.pressed.connect(_open_giver)
 	if _state == null:
 		return
 	refresh()
@@ -171,7 +174,11 @@ func _fill(quest: RpgQuestState) -> void:
 	status.text = _status_name(quest.status)
 	status.add_theme_color_override("font_color", tint)
 	content.get_node("Title").text = quest.title
-	content.get_node("Giver").text = "委托人    " + _giver(quest.giver_person_id)
+	var giver := %Giver as LinkButton
+	var person := PersonDirectory.visible_person(_state,String(quest.giver_person_id))
+	giver.text = "委托人    " + _giver(quest.giver_person_id)
+	giver.disabled = person==null
+	giver.tooltip_text = "查看同一人物档案" if person else "尚无可查看的人物档案"
 	content.get_node("Body").text = quest.description
 	content.get_node("ProgressText").text = "%d / %d" % [quest.progress, quest.target]
 	var fill := content.get_node("Track/Fill") as Panel
@@ -291,6 +298,13 @@ func _next(quest: RpgQuestState) -> String:
 			return "这笔委托已经结清。"
 		_:
 			return "尚未完成，当前 %d / %d。" % [quest.progress, quest.target]
+
+
+func _open_giver() -> void:
+	var quest := _state.quest_for(StringName(selected))
+	if not quest or quest.status==RpgQuestState.Status.AVAILABLE: return
+	var person := PersonDirectory.visible_person(_state,String(quest.giver_person_id))
+	if person: navigate.emit(TabletOpenRequest.new(&"social",&"link",person.id))
 
 
 func _giver(id: StringName) -> String:

@@ -395,11 +395,12 @@ func _org_trade(parent: VBoxContainer, raw: Dictionary) -> void:
 	var decision := _label(attribution, "决策人  %s  ·  时任职务 %s  ·  %s" % [
 		str(row.actor_name), str(row.actor_title), str(row.decision)], GOLD, 18)
 	decision.size_flags_horizontal = SIZE_EXPAND_FILL
+	if not PersonDirectory.visible_person(state,actor): return
 	var jump := _button(attribution, "社交档案 · %s" % str(row.actor_name), _open_person.bind(actor))
 	jump.tooltip_text = "在社交 app 查看 %s 的人物详情" % str(row.actor_name)
 
 func _open_person(actor: String) -> void:
-	if actor.is_empty():
+	if not PersonDirectory.visible_person(state,actor):
 		return
 	navigate.emit(TabletOpenRequest.new(&"social", &"link", actor))
 

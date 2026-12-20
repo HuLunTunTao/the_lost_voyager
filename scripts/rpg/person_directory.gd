@@ -40,6 +40,50 @@ static func title(s: UniverseState, id: String) -> String:
 	var person: PersonState = s.people.get(id)
 	return person.title if person else "未知人物"
 
+## A printed name or placement alias is not permission to view a dossier.
+static func visible_person(s: UniverseState, id: String) -> PersonState:
+	if not s: return null
+	var person := s.people.get(id) as PersonState
+	return person if person and person.id==id and (person.known or id=="player") else null
+
+static func discover(s: UniverseState, id: String) -> bool:
+	var person := s.people.get(id) as PersonState
+	if not person or person.id!=id or person.known: return false
+	person.known = true
+	s.knowledge_changed.emit()
+	return true
+
+## Explicit contracts for authored casts; unnamed announcers need no dossier.
+static func validate_cast(s: UniverseState, source: String, placed: Array[StringName],
+		named: Dictionary, anonymous: Array[StringName] = []) -> PackedStringArray:
+	var errors := PackedStringArray()
+	var seen := {}
+	for placement in placed:
+		if placement.is_empty() or seen.has(placement):
+			errors.append("%s/duplicate_or_empty/%s" % [source,placement])
+			continue
+		seen[placement] = true
+		if not named.has(placement) and placement not in anonymous:
+			errors.append("%s/unclassified/%s" % [source,placement])
+	for placement in anonymous:
+		if not seen.has(placement) or named.has(placement) or not for_interactable(placement).is_empty():
+			errors.append("%s/anonymous_conflict/%s" % [source,placement])
+	for raw_placement in named:
+		var binding: Variant = named[raw_placement]
+		if not (raw_placement is String or raw_placement is StringName) or not binding is Dictionary:
+			errors.append("%s/invalid_binding" % source)
+			continue
+		var placement := StringName(raw_placement)
+		var id := String(binding.get("person",""))
+		if not seen.has(placement) or id.is_empty() or id!=for_interactable(placement) or not s.people.has(id):
+			errors.append("%s/unregistered/%s → %s" % [source,placement,id])
+		var quest_id := StringName(binding.get("quest",&""))
+		if not quest_id.is_empty():
+			var quest := s.quest_for(quest_id)
+			if not quest or quest.giver_person_id!=StringName(id):
+				errors.append("%s/quest/%s → %s" % [source,quest_id,id])
+	return errors
+
 static func validate(s: UniverseState) -> PackedStringArray:
 	var errors := PackedStringArray()
 	var ids := {}

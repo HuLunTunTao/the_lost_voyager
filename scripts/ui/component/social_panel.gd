@@ -236,7 +236,7 @@ func _show_people(preserve: bool = false) -> void:
 
 
 func open_person(id: String) -> void:
-	if id.is_empty():
+	if not PersonDirectory.visible_person(state,id):
 		return
 	if _mode != &"person":
 		_person_origin = &"people" if _mode == &"people" else &"news"
@@ -270,7 +270,7 @@ func _filter_people() -> void:
 	var query := _search_box.text.strip_edges()
 	var found: Array[Dictionary] = []
 	for p: PersonState in state.people.values():
-		if p.id != "player" and not p.known:
+		if not PersonDirectory.visible_person(state,p.id):
 			continue
 		var employer := PersonProfile.employer_name(state, p)
 		var text := "%s %s %s %s %s" % [p.title, p.id, p.job, employer, p.location(state)]

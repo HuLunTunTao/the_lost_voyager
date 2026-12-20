@@ -5,6 +5,8 @@ extends Control
 
 const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf")
 
+## Canonical identity for authored speakers; anonymous dialogue leaves this empty.
+var speaker_person_id := ""
 var _speaker_name: String = ""
 var _speaker_title: String = ""
 var _mood_tag: String = ""

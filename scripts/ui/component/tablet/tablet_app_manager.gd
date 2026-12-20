@@ -196,8 +196,7 @@ func _create(id: StringName) -> Control:
 			view.navigate.connect(navigate.emit)
 		&"profile", &"quest":
 			view._state = state
-			if id == &"profile":
-				view.navigate.connect(navigate.emit)
+			view.navigate.connect(navigate.emit)
 		&"finance":
 			view.state = state
 			view.changed.connect(notice.emit)

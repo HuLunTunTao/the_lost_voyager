@@ -39,7 +39,8 @@ func refresh() -> void:
 	for key in EnclaveWatch.CONTACTS:
 		var seed: Dictionary = EnclaveWatch.CONTACTS[key]
 		var row := %Roster.get_child(idx) as HBoxContainer
-		row.get_node("Name").text = PersonDirectory.title(_state,seed.person)
+		var person := PersonDirectory.visible_person(_state,PersonDirectory.for_interactable(key))
+		row.get_node("Name").text = person.title if person and person.id==seed.person else seed.role
 		row.get_node("Role").text = seed.role
 		row.get_node("Duty").text = EnclaveWatch.duty_label(watch.members[key])
 		idx += 1
