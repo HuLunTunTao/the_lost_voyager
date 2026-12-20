@@ -253,6 +253,26 @@ static func check(s: UniverseState) -> String:
 		if not _whole(report,"epoch",1,watch.episode) or not _whole(report,"time",0,s.clock.cycle) \
 				or not report.get("action") is StringName or not report.get("reason") is String or report.reason.is_empty():
 			return "沉沙湾公示留档"
+	var relief := s.facility_relief
+	if relief.next_id<1 or relief.served_episode<0 or relief.served_episode>watch.episode or relief.units_used<0 \
+			or relief.units_used>relief.served_episode or relief.cases.size()>24: return "设施民用维护记录"
+	var rank := relief.next_id
+	var active_count := 0
+	var used_episodes := {}
+	for item: FacilityReliefCase in relief.cases:
+		if item.id<1 or item.id>=rank or item.version<1 or item.phase<0 or item.phase>FacilityReliefCase.Phase.INVALID \
+				or not (s.equity.companies.has(item.owner) or s.governance.governments.has(item.owner)) \
+				or not s.equity.companies.has(item.operator) or not s.governance.governments.has(item.authority) \
+				or item.period<1 or item.title_serial<1 or item.event<1 or item.event>watch.episode or item.offered<1 \
+				or item.offered>500 or item.floor<1 or item.review<0 or item.deadline<0 or item.note.is_empty(): return "有偿维护权利记录"
+		if item.pending(): active_count += 1
+		if item.phase==FacilityReliefCase.Phase.APPLIED:
+			if item.offered!=item.paid or item.event>relief.served_episode or used_episodes.has(item.event):
+				return "重复或无预算维护"
+			used_episodes[item.event] = true
+		elif item.paid!=0: return "还未生效的维护不得付款"
+		rank = item.id
+	if active_count>1: return "重复维护通知"
 	if s.reputation.events.size()>CivicReputation.LIMIT or s.reputation.evidence.size()>512:
 		return "民事信誉记录范围"
 	for observer in s.reputation.scores:

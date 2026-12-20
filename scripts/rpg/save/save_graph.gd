@@ -6,7 +6,7 @@ const MARK := &"@voyager.object"
 const MAX_DEPTH := 48
 const MAX_VALUES := 2200000
 var SCHEMA := {
-	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply refinery fabrication provisioning civic_affairs public_security enclave_watch equity exchange venture feed net_tab last_station_id saved_flight"],
+	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply refinery fabrication provisioning civic_affairs public_security enclave_watch facility_relief equity exchange venture feed net_tab last_station_id saved_flight"],
 	"ledger": [AccountLedger,"balances history sources journal net sequence cycle"],
 	"journal": [FundsJournal,"entries totals actors recorded"],
 	"clock": [GameClock,"cycle seconds remainder"],
@@ -45,6 +45,8 @@ var SCHEMA := {
 	"public_security": [PublicSecurityOrder,"crews mandates docket serial pressure visits_resolved relation_state relation_scope relation_party relation_since truce_request truce_ends"],
 	"public_security_crew": [PublicSecurityCrew,"id owner title location base target phase condition due progress expedited result completed"],
 	"enclave_watch": [EnclaveWatch,"stage episode revision members entries next_at greeted reporter approved_by note"],
+	"facility_relief": [FacilityRelief,"cases next_id served_episode units_used"],
+	"facility_relief_case": [FacilityReliefCase,"id version phase owner operator authority period title_serial event offered floor review deadline paid note"],
 	"civil_job": [CivilianJob,"id ship company site well home arrived_well incident phase condition due expedited outcome"],
 	"peer_service": [GovernmentPeerService,"mandates cases relations next_id"],
 	"peer_claim": [PeerClaim,"id well claimant counterpart incumbent awaiting player_signatory term kind status revision amount opened answer_at deadline closed note"],

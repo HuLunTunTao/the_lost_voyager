@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/region_detail.gd" id="script"]
 
@@ -25,6 +25,7 @@
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/peer_desk.tscn" id="peer_desk"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/civic_accord_desk.tscn" id="aid_desk"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/public_security_desk.tscn" id="security_desk"]
+[ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/facility_relief_desk.tscn" id="relief_desk"]
 
 [sub_resource type="StyleBoxFlat" id="card"]
 content_margin_left = 18.0
@@ -528,6 +529,10 @@ unique_name_in_owner = true
 layout_mode = 2
 
 [node name="PublicSecurity" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("security_desk")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FacilityRelief" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("relief_desk")]
 unique_name_in_owner = true
 layout_mode = 2
 

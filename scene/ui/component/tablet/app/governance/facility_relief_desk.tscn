@@ -1,0 +1,186 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/facility_relief_desk.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="Board"]
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 10.0
+content_margin_bottom = 9.0
+bg_color = Color(0.06, 0.11, 0.13, 1)
+border_width_left = 3
+border_width_bottom = 2
+border_color = Color(0.69, 0.56, 0.39, 1)
+
+[node name="FacilityReliefDesk" type="PanelContainer"]
+theme_override_styles/panel = SubResource("Board")
+script = ExtResource("1")
+
+[node name="Board" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Heading" type="Label" parent="Board"]
+layout_mode = 2
+text = "银环浮标维护  /  有偿行政审查"
+theme_override_font_sizes/font_size = 20
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.94,0.77,0.48,1)
+
+[node name="Boundary" type="Label" parent="Board"]
+layout_mode = 2
+text = "只涉及一组已在库的电池与本次公域维护，产权、经营、治权皆不转让。"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Facts" type="GridContainer" parent="Board"]
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 16
+
+[node name="OwnerHeading" type="Label" parent="Board/Facts"]
+layout_mode = 2
+text = "产权"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Owner" type="Label" parent="Board/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="OperatorHeading" type="Label" parent="Board/Facts"]
+layout_mode = 2
+text = "站点运营"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Operator" type="Label" parent="Board/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="AuthorityHeading" type="Label" parent="Board/Facts"]
+layout_mode = 2
+text = "地方治权"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Authority" type="Label" parent="Board/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="EvidenceHeading" type="Label" parent="Board/Facts"]
+layout_mode = 2
+text = "现场依据"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Evidence" type="Label" parent="Board/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="ProcedureHeading" type="Label" parent="Board/Facts"]
+layout_mode = 2
+text = "程序状态"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Procedure" type="Label" parent="Board/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="CompensationHeading" type="Label" parent="Board/Facts"]
+layout_mode = 2
+text = "补偿"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Compensation" type="Label" parent="Board/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="DeadlineHeading" type="Label" parent="Board/Facts"]
+layout_mode = 2
+text = "有效期"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Deadline" type="Label" parent="Board/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="Note" type="Label" parent="Board"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="OfferLine" type="HBoxContainer" parent="Board"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Amount" type="Label" parent="Board/OfferLine"]
+layout_mode = 2
+text = "拟由区域财政补偿"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Offer" type="SpinBox" parent="Board/OfferLine"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 1.0
+max_value = 500.0
+value = 90.0
+suffix = "Cr"
+
+[node name="Actions" type="HFlowContainer" parent="Board"]
+layout_mode = 2
+theme_override_constants/h_separation = 7
+
+[node name="File" type="Button" parent="Board/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "送达告知"
+
+[node name="Counter" type="Button" parent="Board/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "修订后送达"
+
+[node name="Apply" type="Button" parent="Board/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "支付并执行维护"
+
+[node name="Withdraw" type="Button" parent="Board/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "撤回维护"
+
+[node name="Feedback" type="Label" parent="Board"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.94,0.77,0.48,1)

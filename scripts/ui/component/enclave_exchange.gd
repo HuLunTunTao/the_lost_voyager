@@ -2,6 +2,7 @@ class_name EnclaveExchange
 extends CenterContainer
 
 signal closed
+signal relief_requested
 var _state: UniverseState
 var _watch: int
 var _revision: int
@@ -13,6 +14,7 @@ func _ready() -> void:
 	%Handshake.pressed.connect(_action.bind(&"talk"))
 	%Pass.pressed.connect(_action.bind(&"defer"))
 	%Report.pressed.connect(_action.bind(&"report"))
+	%FollowUp.pressed.connect(relief_requested.emit)
 	%Close.pressed.connect(closed.emit)
 	_state.market_changed.connect(refresh)
 	refresh()
@@ -31,6 +33,8 @@ func refresh() -> void:
 	%Handshake.disabled = not buttons.talk
 	%Pass.disabled = not buttons.defer
 	%Report.disabled = not buttons.report
+	var region := _state.governance.region(FacilityRelief.WELL)
+	%FollowUp.visible = watch.stage==EnclaveWatch.Stage.RELIEVED and region!=null and watch.approved_by==region.holder
 	var idx := 0
 	for key in EnclaveWatch.CONTACTS:
 		var seed: Dictionary = EnclaveWatch.CONTACTS[key]

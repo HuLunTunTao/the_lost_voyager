@@ -192,6 +192,12 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "报送可核实观察"
 
+[node name="FollowUp" type="Button" parent="Panel/Layout/Actions"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "查看镜海后续维护"
+
 [node name="Close" type="Button" parent="Panel/Layout/Actions"]
 unique_name_in_owner = true
 layout_mode = 2

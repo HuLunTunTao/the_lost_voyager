@@ -313,7 +313,16 @@ func _open_enclave() -> void:
 	var view := preload("res://scene/ui/component/enclave_exchange.tscn").instantiate() as EnclaveExchange
 	view.setup(_state)
 	view.closed.connect(close_active_modal)
+	view.relief_requested.connect(_open_facility_relief)
 	_open_modal(view,&"enclave_contact")
+
+func _open_facility_relief() -> void:
+	close_active_modal()
+	var target := FacilityRelief.WELL
+	var request := TabletOpenRequest.new(&"governance",&"link",String(target))
+	request.well_id = target
+	request.page = &"facility_relief"
+	open_tablet(&"governance",false,{"request":request})
 
 func open_tablet(initial_app: StringName = &"", can_jump: bool = false, extra_options: Dictionary = {}) -> void:
 	_sync_ship_state_to_universe()

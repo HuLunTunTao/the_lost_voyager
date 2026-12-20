@@ -83,11 +83,13 @@ func open_request(req: TabletOpenRequest) -> void:
 		_focused_term = req.term_id
 		_show_stale = req.term_id > 0 and (not state.governance.region(next) or state.governance.region(next).term > req.term_id)
 		if not req.company_id.is_empty(): _candidate_company = req.company_id
-		pane = &"" if _show_stale else req.page
+		pane = &"" if _show_stale or req.page==&"facility_relief" else req.page
 		_offer.clear()
 		_treasury_cache = ""
 	refresh()
-	if not pane.is_empty():
+	if req.page==&"facility_relief" and well_id==FacilityRelief.WELL:
+		_reveal_relief.call_deferred()
+	elif not pane.is_empty():
 		_focus_sheet.call_deferred()
 		_reveal_sheet.call_deferred()
 
@@ -109,6 +111,7 @@ func refresh() -> void:
 	(%PeerDesk as GovernmentPeerDesk).bind(state,well_id)
 	(%CivicAccord as CivicAccordDesk).bind(state,well_id)
 	(%PublicSecurity as PublicSecurityDesk).bind(state,well_id)
+	(%FacilityRelief as FacilityReliefDesk).bind(state,well_id)
 	var public_project := %PublicProject as SupplyStrip
 	public_project.bind(state,CivilianSupply.YARD if well_id == CivilianSupply.YARD_WELL else &"",true)
 	var faction := state.get_controlling_faction(well_id)
@@ -361,6 +364,14 @@ func _show(next: StringName) -> void:
 	if next != &"":
 		_focus_sheet.call_deferred()
 		_reveal_sheet.call_deferred()
+
+func _reveal_relief() -> void:
+	if not is_inside_tree(): return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_inside_tree() or well_id!=FacilityRelief.WELL or not %FacilityRelief.is_visible_in_tree(): return
+	%Scroll.ensure_control_visible(%FacilityRelief)
+	(%FacilityRelief as FacilityReliefDesk).focus_first()
 
 func _reveal_sheet() -> void:
 	if not is_inside_tree():
