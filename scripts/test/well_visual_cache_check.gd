@@ -9,6 +9,12 @@ func _run() -> void:
 	service.bind(state)
 	service.attach_consumer(root)
 	service.clear_test_cache()
+	var giant := service._slot(&"planet/ever_summer/moon", &"planet")
+	var lava := service._slot(&"planet/ember_gate/planet", &"planet")
+	check(not giant.is_empty() and giant.snap.layers.size() == 1 and giant.snap.layers[0].look.ring_enabled,
+		"牧神图鉴单独渲染环带")
+	check(not lava.is_empty() and lava.snap.layers[0].look.surface_style == 4 and lava.key != giant.key,
+		"烬土继承熔岩模板，预览缓存相互独立")
 	var id := w.well_id
 	var original_key: String = service._slot(id,&"preview").key
 	var icon_key: String = service._slot(id,&"icon").key

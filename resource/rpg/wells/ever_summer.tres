@@ -1,0 +1,173 @@
+[gd_resource type="Resource" script_class="GravityWellDef" format=3 uid="uid://ict5aromos0g"]
+
+[ext_resource type="Script" path="res://scripts/rpg/well_gate_def.gd" id="dep_01"]
+[ext_resource type="Script" path="res://scripts/vfx/nebula_settings.gd" id="dep_02"]
+[ext_resource type="Script" path="res://scripts/rpg/well_planet_def.gd" id="dep_03"]
+[ext_resource type="Script" path="res://scripts/rpg/planet_appearance.gd" id="dep_04"]
+[ext_resource type="Script" path="res://scripts/rpg/gravity_well_def.gd" id="dep_05"]
+[ext_resource type="Script" path="res://scripts/rpg/well_star_def.gd" id="dep_06"]
+[ext_resource type="Script" path="res://scripts/rpg/well_station_def.gd" id="dep_07"]
+[ext_resource type="Script" path="res://scripts/rpg/well_visual_config.gd" id="dep_08"]
+
+[sub_resource type="Resource" id="world_011"]
+script = ExtResource("dep_01")
+id = &"main_gate"
+display_name = "日晷星门"
+position = Vector2(-1630, 485)
+
+[sub_resource type="Resource" id="world_012"]
+script = ExtResource("dep_02")
+enabled = true
+tint = Color(0.443137, 0.745098, 0.533333, 1)
+strength = 0.46
+cloud_scale = 1.15
+
+[sub_resource type="Resource" id="world_004"]
+script = ExtResource("dep_04")
+abyss_color = Color(0.337255, 0.152941, 0.203922, 1)
+ocean_color = Color(0.580392, 0.294118, 0.223529, 1)
+coast_color = Color(0.745098, 0.462745, 0.294118, 1)
+land_color = Color(0.858824, 0.647059, 0.407843, 1)
+highland_color = Color(0.94902, 0.8, 0.568627, 1)
+ice_color = Color(1, 0.94902, 0.823529, 1)
+cloud_dark_color = Color(0.94902, 0.803922, 0.67451, 1)
+cloud_bright_color = Color(1, 0.952941, 0.862745, 1)
+atmosphere_inner_color = Color(1, 0.917647, 0.6, 0.533333)
+atmosphere_outer_color = Color(1, 0.901961, 0.568627, 0.156863)
+cloud_cover = 0.0
+pixel_cells = 221.0
+surface_cells = 6
+surface_secondary = true
+surface_style = 3
+ring_enabled = true
+ring_angle = -18.0
+animation_speed = 0.16
+sun_direction = Vector3(-1, 0.6, -0.42)
+
+[sub_resource type="Resource" id="world_003"]
+script = ExtResource("dep_03")
+id = &"moon"
+display_name = "牧神"
+position = Vector2(630, -245)
+offset = Vector2(1100, 600)
+diameter = 1110.0
+appearance = SubResource("world_004")
+
+[sub_resource type="Resource" id="world_006"]
+script = ExtResource("dep_04")
+abyss_color = Color(0.0235294, 0.172549, 0.337255, 1)
+ocean_color = Color(0.0431373, 0.501961, 0.596078, 1)
+coast_color = Color(0.439216, 0.788235, 0.705882, 1)
+land_color = Color(0.278431, 0.580392, 0.329412, 1)
+highland_color = Color(0.596078, 0.74902, 0.376471, 1)
+ice_color = Color(0.941176, 0.890196, 0.678431, 1)
+cloud_dark_color = Color(0.72549, 0.854902, 0.854902, 1)
+cloud_bright_color = Color(1, 0.984314, 0.898039, 1)
+atmosphere_inner_color = Color(0.509804, 0.984314, 0.811765, 0.807843)
+atmosphere_outer_color = Color(0.458824, 0.917647, 0.894118, 0.278431)
+cloud_cover = 0.32
+cloud_shadows = true
+pixel_cells = 221.0
+surface_cells = 6
+surface_secondary = true
+animation_speed = 0.16
+sun_direction = Vector3(0.28, 1, -0.6)
+
+[sub_resource type="Resource" id="world_005"]
+script = ExtResource("dep_03")
+id = &"planet"
+display_name = "长夏"
+position = Vector2(-610, 300)
+offset = Vector2(1100, 600)
+diameter = 1300.0
+appearance = SubResource("world_006")
+
+[sub_resource type="Resource" id="world_002"]
+script = ExtResource("dep_06")
+id = &"star"
+display_name = "暖阳"
+position = Vector2(-440, -421)
+offset = Vector2(1100, 600)
+diameter = 188.0
+dark_color = Color(0.737255, 0.270588, 0.145098, 1)
+mid_color = Color(1, 0.596078, 0.243137, 1)
+bright_color = Color(1, 0.972549, 0.784314, 1)
+glow_color = Color(1, 0.721569, 0.313725, 1)
+corona_color = Color(1, 0.470588, 0.129412, 1)
+pixel_cells = 85.0
+noise_scale = 1.18
+color_bands = 7.0
+animation_speed = 0.17
+
+[sub_resource type="Resource" id="world_007"]
+script = ExtResource("dep_07")
+station_id = &"green_ear"
+display_name = "青穗轨道农场"
+position = Vector2(-950, -866)
+scene_path = "res://scene/entity/building/station_cross.tscn"
+artwork_path = "res://resource/sprite/station/station_cross.png"
+company_id = &"summer_food"
+greeting = "温室要开夜灯了，聚变电池送到向阳翼。"
+
+[sub_resource type="Resource" id="world_008"]
+script = ExtResource("dep_07")
+station_id = &"shepherd"
+display_name = "牧神采集站"
+position = Vector2(1370, -1210)
+scene_path = "res://scene/entity/building/station_trident.tscn"
+artwork_path = "res://resource/sprite/station/station_trident.png"
+company_id = &"red_iron_mining"
+greeting = "采气平台刚回收完最后一批燃料，电池可立即装船。"
+
+[sub_resource type="Resource" id="world_009"]
+script = ExtResource("dep_07")
+station_id = &"summer_port"
+display_name = "长夏联合农业港"
+position = Vector2(-110, 200)
+scene_path = "res://scene/entity/building/qiming_port.tscn"
+artwork_path = "res://resource/sprite/station/station_qiming_port_artwork.tres"
+company_id = &"summer_food"
+greeting = "冷藏舱按批次放行。请保管好原浆的合规证明。"
+
+[sub_resource type="Resource" id="world_010"]
+script = ExtResource("dep_07")
+station_id = &"sunny_river"
+display_name = "晴川居住站"
+position = Vector2(890, 1080)
+company_id = &"qiming_commerce"
+greeting = "今天的奶茶配额已经用完。带货入港的舰长请走快线。"
+
+[sub_resource type="Resource" id="world_013"]
+script = ExtResource("dep_08")
+icon_target_id = &"planet"
+preview_focus_id = &"planet"
+composition = {
+&"green_ear": Vector3(0.36, 0.3, 0.17),
+&"moon": Vector3(0.77, 0.29, 0.72),
+&"planet": Vector3(0.24, 0.74, 0.79),
+&"shepherd": Vector3(0.89, 0.53, 0.16),
+&"star": Vector3(0.19, 0.16, 0.14),
+&"summer_port": Vector3(0.5, 0.6, 0.23),
+&"sunny_river": Vector3(0.74, 0.78, 0.2)
+}
+
+[resource]
+script = ExtResource("dep_05")
+stars = Array[ExtResource("dep_06")]([SubResource("world_002")])
+planets = Array[ExtResource("dep_03")]([SubResource("world_003"), SubResource("world_005")])
+stations = Array[ExtResource("dep_07")]([SubResource("world_007"), SubResource("world_008"), SubResource("world_009"), SubResource("world_010")])
+gates = Array[ExtResource("dep_01")]([SubResource("world_011")])
+well_id = &"ever_summer"
+display_name = "长夏庭"
+subtitle = "恒温农业殖民地"
+map_position = Vector2(-52, 269)
+connected_wells = Array[StringName]([&"qiming_hub", &"mirror_sea"])
+danger_level = 1
+pirate_count = 1
+patrol_count = 2
+ambient_tint = Color(0.0431373, 0.156863, 0.156863, 1)
+nebula = SubResource("world_012")
+summary = "牧神采集站向青穗轨道农场供应能源。农场的原浆大多出口，晴川的居民只能排队抢购余货。"
+description = "长夏已经一百三十七年没有下过雪。晴川居住站推出人工降雪体验券后，第一场雪因为温室临时调用冷却水，推迟到了下个季度。"
+primary_station_id = &"summer_port"
+visual = SubResource("world_013")

@@ -1,0 +1,158 @@
+[gd_resource type="Resource" script_class="GravityWellDef" format=3 uid="uid://ku2bsyc25sw0"]
+
+[ext_resource type="Script" path="res://scripts/rpg/well_gate_def.gd" id="dep_01"]
+[ext_resource type="Script" path="res://scripts/vfx/nebula_settings.gd" id="dep_02"]
+[ext_resource type="Script" path="res://scripts/rpg/well_planet_def.gd" id="dep_03"]
+[ext_resource type="Script" path="res://scripts/rpg/planet_appearance.gd" id="dep_04"]
+[ext_resource type="Script" path="res://scripts/rpg/gravity_well_def.gd" id="dep_05"]
+[ext_resource type="Script" path="res://scripts/rpg/well_star_def.gd" id="dep_06"]
+[ext_resource type="Script" path="res://scripts/rpg/well_station_def.gd" id="dep_07"]
+[ext_resource type="Script" path="res://scripts/rpg/well_visual_config.gd" id="dep_08"]
+
+[sub_resource type="Resource" id="world_010"]
+script = ExtResource("dep_01")
+id = &"main_gate"
+display_name = "折光星门"
+position = Vector2(-1480, 570)
+
+[sub_resource type="Resource" id="world_011"]
+script = ExtResource("dep_02")
+enabled = true
+tint = Color(0.341176, 0.384314, 0.843137, 1)
+strength = 0.46
+cloud_scale = 1.15
+
+[sub_resource type="Resource" id="world_004"]
+script = ExtResource("dep_04")
+abyss_color = Color(0.0980392, 0.207843, 0.447059, 1)
+ocean_color = Color(0.278431, 0.458824, 0.639216, 1)
+coast_color = Color(0.545098, 0.662745, 0.803922, 1)
+land_color = Color(0.709804, 0.839216, 0.929412, 1)
+highland_color = Color(0.866667, 0.921569, 1, 1)
+ice_color = Color(0.972549, 1, 1, 1)
+cloud_dark_color = Color(0.74902, 0.803922, 0.937255, 1)
+cloud_bright_color = Color(0.917647, 1, 1, 1)
+atmosphere_inner_color = Color(0.603922, 0.811765, 0.937255, 0.458824)
+atmosphere_outer_color = Color(0.396078, 0.619608, 1, 0.145098)
+cloud_cover = 0.0
+pixel_cells = 105.0
+surface_cells = 10
+surface_secondary = true
+surface_style = 2
+animation_speed = 0.16
+sun_direction = Vector3(-1, 0.25, -0.4)
+
+[sub_resource type="Resource" id="world_003"]
+script = ExtResource("dep_03")
+id = &"moon"
+display_name = "静默"
+position = Vector2(820, -390)
+offset = Vector2(1100, 600)
+diameter = 440.0
+appearance = SubResource("world_004")
+
+[sub_resource type="Resource" id="world_006"]
+script = ExtResource("dep_04")
+abyss_color = Color(0.0235294, 0.0470588, 0.215686, 1)
+ocean_color = Color(0.0627451, 0.152941, 0.447059, 1)
+coast_color = Color(0.0980392, 0.278431, 0.623529, 1)
+land_color = Color(0.129412, 0.482353, 0.752941, 1)
+highland_color = Color(0.447059, 0.835294, 0.898039, 1)
+ice_color = Color(0.819608, 0.988235, 1, 1)
+cloud_dark_color = Color(0.462745, 0.584314, 0.854902, 1)
+cloud_bright_color = Color(0.890196, 0.980392, 1, 1)
+atmosphere_inner_color = Color(0.376471, 0.623529, 1, 0.941176)
+atmosphere_outer_color = Color(0.466667, 0.419608, 1, 0.258824)
+cloud_cover = 0.21
+cloud_shadows = true
+pixel_cells = 221.0
+surface_cells = 7
+surface_secondary = true
+surface_style = 1
+animation_speed = 0.16
+sun_direction = Vector3(-1, 0.42, -0.24)
+
+[sub_resource type="Resource" id="world_005"]
+script = ExtResource("dep_03")
+id = &"planet"
+display_name = "镜海"
+position = Vector2(560, 218)
+offset = Vector2(1100, 600)
+diameter = 1550.0
+appearance = SubResource("world_006")
+
+[sub_resource type="Resource" id="world_002"]
+script = ExtResource("dep_06")
+id = &"star"
+display_name = "皓光"
+position = Vector2(-730, -354)
+offset = Vector2(1100, 600)
+diameter = 205.0
+dark_color = Color(0.407843, 0.509804, 0.839216, 1)
+mid_color = Color(0.745098, 0.87451, 1, 1)
+bright_color = Color(1, 1, 1, 1)
+glow_color = Color(0.658824, 0.87451, 1, 1)
+corona_color = Color(0.576471, 0.619608, 1, 1)
+pixel_cells = 85.0
+noise_scale = 0.83
+color_bands = 7.0
+
+[sub_resource type="Resource" id="world_007"]
+script = ExtResource("dep_07")
+station_id = &"mirror_center"
+display_name = "镜海星网中心"
+position = Vector2(330, 520)
+scene_path = "res://scene/entity/building/station_cross.tscn"
+artwork_path = "res://resource/sprite/station/station_cross.png"
+company_id = &"mirror_info"
+greeting = "计算阵列正在换班。电池交给蓝灯货舱，芯片从三号廊桥提取。"
+
+[sub_resource type="Resource" id="world_008"]
+script = ExtResource("dep_07")
+station_id = &"silent_eye"
+display_name = "静默观测站"
+position = Vector2(1560, -970)
+company_id = &"mirror_info"
+greeting = "观测期间请关闭远光灯。阵列升级还缺一批算力芯片。"
+
+[sub_resource type="Resource" id="world_009"]
+script = ExtResource("dep_07")
+station_id = &"silver_ring"
+display_name = "银环能源站"
+position = Vector2(-650, -830)
+scene_path = "res://scene/entity/building/station_trident.tscn"
+artwork_path = "res://resource/sprite/station/station_trident.png"
+company_id = &"qiming_commerce"
+greeting = "本班电池已充满，发往星网中心的货船优先装载。"
+
+[sub_resource type="Resource" id="world_012"]
+script = ExtResource("dep_08")
+icon_target_id = &"planet"
+preview_focus_id = &"planet"
+composition = {
+&"mirror_center": Vector3(0.46, 0.66, 0.26),
+&"moon": Vector3(0.81, 0.19, 0.29),
+&"planet": Vector3(0.74, 0.65, 0.87),
+&"silent_eye": Vector3(0.59, 0.28, 0.16),
+&"silver_ring": Vector3(0.36, 0.24, 0.18),
+&"star": Vector3(0.15, 0.17, 0.16)
+}
+
+[resource]
+script = ExtResource("dep_05")
+stars = Array[ExtResource("dep_06")]([SubResource("world_002")])
+planets = Array[ExtResource("dep_03")]([SubResource("world_003"), SubResource("world_005")])
+stations = Array[ExtResource("dep_07")]([SubResource("world_007"), SubResource("world_008"), SubResource("world_009")])
+gates = Array[ExtResource("dep_01")]([SubResource("world_010")])
+well_id = &"mirror_sea"
+display_name = "镜海"
+subtitle = "深空算力中心"
+map_position = Vector2(-44, 5)
+connected_wells = Array[StringName]([&"twin_tide", &"ever_summer"])
+patrol_count = 3
+ambient_tint = Color(0.0392157, 0.0627451, 0.2, 1)
+nebula = SubResource("world_011")
+summary = "镜海星网中心以聚变电池驱动计算阵列。银环的运电船穿过蓝色海面上空，向静默深处的观测站驶去。"
+description = "启明星域政府每年都要讨论一次镜海信息技术公司的市场份额。会议用的统计报告由镜海星网中心出具，算力费按页结算。"
+primary_station_id = &"mirror_center"
+visual = SubResource("world_012")

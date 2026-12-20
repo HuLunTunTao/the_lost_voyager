@@ -1,7 +1,7 @@
 extends "res://scripts/test/enterprise_checks.gd"
 
 const Builder = preload("res://addons/world_catalog/builder.gd")
-const IDS := ["qiming_hub", "red_iron_belt", "shattered_rim", "twin_tide", "amber_forge"]
+const IDS := ["qiming_hub", "red_iron_belt", "shattered_rim", "twin_tide", "amber_forge", "mirror_sea", "ever_summer", "ember_gate"]
 const SCENES := "res://scene/world/wells/"
 const INDEX := "res://resource/rpg/knowledge/world_catalog.json"
 
@@ -94,7 +94,7 @@ func _run() -> void:
 		var initial := _hashes(index)
 		check(initial.size()==IDS.size()+1,"空输出生成各井定义和目录")
 		var data := JSON.parse_string(FileAccess.get_file_as_string(index)) as Dictionary
-		check(data.get("keys",[]).size()==26,"五井含双潮湾的第二颗行星")
+		check(data.get("keys",[]).size()==51,"八井、八门、八恒星、十二行星和十五站")
 		check(builder.run(false,source,output,index) and _hashes(index)==initial,"同源第二次逐字节一致")
 		check(builder.run(true,source,output,index) and _hashes(index)==initial,"检查无需改写")
 		var duplicated := FileAccess.open(source+"duplicate.tscn",FileAccess.WRITE)

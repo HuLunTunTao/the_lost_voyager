@@ -3,10 +3,11 @@ extends "res://scripts/test/governance_test_kit.gd"
 func _run() -> void:
 	var s := UniverseState.create_new()
 	var gst := s.governance
-	check(gst.regions.size()==5 and gst.governments.size()==2,"初始五井归属")
-	for pair in [[&"qiming_hub",400],[&"twin_tide",200],[&"red_iron_belt",300],[&"amber_forge",500],[&"shattered_rim",100]]:
+	check(gst.regions.size()==8 and gst.governments.size()==2,"初始八井归属")
+	for pair in [[&"qiming_hub",400],[&"twin_tide",200],[&"red_iron_belt",300],[&"amber_forge",500],[&"shattered_rim",100],
+		[&"mirror_sea",300],[&"ever_summer",200],[&"ember_gate",500]]:
 		check(gst.basis_points(pair[0])==pair[1] and s.get_controlling_faction(pair[0])!=null,"归属与税率")
-	check(gst.government_balance(s,&"qiming_civil")==120,"两井财政汇总")
+	check(gst.government_balance(s,&"qiming_civil")==240,"启明四井财政汇总")
 	check(s.get_station_operator(&"tide_port")==s.get_station_operator(&"qiming_station"),"经营与归属独立")
 	check(s.knowledge().entry("faction/qiming_civil").links.values().has("well/twin_tide"),"资料反向索引")
 	var extra := GravityWellDef.new()

@@ -1,0 +1,109 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/ground/gravity_well_ground.tscn" id="Ground"]
+[ext_resource type="Script" uid="uid://btyg0jmu5yp11" path="res://scripts/vfx/nebula_settings.gd" id="Nebula"]
+[ext_resource type="Script" uid="uid://ci815csflbu5d" path="res://scripts/rpg/well_visual_config.gd" id="Visual"]
+[ext_resource type="Script" path="res://scripts/rpg/well_initial_config.gd" id="Well"]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/celestial_presets/ocean_world.tscn" id="ocean_world"]
+[ext_resource type="PackedScene" path="res://scene/vfx/celestial_presets/frozen_world.tscn" id="frozen_world"]
+[ext_resource type="PackedScene" path="res://scene/vfx/celestial_presets/white_star.tscn" id="white_star"]
+[ext_resource type="PackedScene" path="res://scene/entity/building/station_cross.tscn" id="station_cross"]
+[ext_resource type="PackedScene" path="res://scene/entity/building/station_trident.tscn" id="station_trident"]
+[ext_resource type="PackedScene" path="res://scene/entity/building/space_station.tscn" id="space_station"]
+[ext_resource type="PackedScene" path="res://scene/entity/world/gate_hexagon.tscn" id="gate_hexagon"]
+
+[sub_resource type="Resource" id="Nebula"]
+script = ExtResource("Nebula")
+enabled = true
+tint = Color(0.341176, 0.384314, 0.843137, 1)
+strength = 0.46
+cloud_scale = 1.15
+
+[sub_resource type="Resource" id="Visual"]
+script = ExtResource("Visual")
+icon_target_id = &"planet"
+preview_focus_id = &"planet"
+composition = {&"planet": Vector3(0.74, 0.65, 0.87), &"moon": Vector3(0.81, 0.19, 0.29), &"star": Vector3(0.15, 0.17, 0.16), &"mirror_center": Vector3(0.46, 0.66, 0.26), &"silver_ring": Vector3(0.36, 0.24, 0.18), &"silent_eye": Vector3(0.59, 0.28, 0.16)}
+
+[sub_resource type="Resource" id="Settings"]
+script = ExtResource("Well")
+well_id = &"mirror_sea"
+display_name = "镜海"
+subtitle = "深空算力中心"
+map_position = Vector2(-44, 5)
+connected_wells = Array[StringName]([&"twin_tide", &"ever_summer"])
+danger_level = 0
+pirate_count = 0
+patrol_count = 3
+ambient_tint = Color(0.0392157, 0.0627451, 0.2, 1)
+nebula = SubResource("Nebula")
+summary = "镜海星网中心以聚变电池驱动计算阵列。银环的运电船穿过蓝色海面上空，向静默深处的观测站驶去。"
+description = "启明星域政府每年都要讨论一次镜海信息技术公司的市场份额。会议用的统计报告由镜海星网中心出具，算力费按页结算。"
+primary_station_id = &"mirror_center"
+visual = SubResource("Visual")
+
+[node name="MirrorSea" instance=ExtResource("Ground")]
+initial_config = SubResource("Settings")
+
+[node name="PlanetParallax" parent="CelestialLayer" index="0"]
+scroll_offset = Vector2(1100, 600)
+
+[node name="OceanWorld" parent="CelestialLayer/PlanetParallax" instance=ExtResource("ocean_world")]
+entity_id = &"planet"
+display_name = "镜海"
+position = Vector2(560, 218)
+
+[node name="FrozenWorld" parent="CelestialLayer/PlanetParallax" instance=ExtResource("frozen_world")]
+entity_id = &"moon"
+display_name = "静默"
+position = Vector2(820, -390)
+
+[node name="StarParallax" parent="CelestialLayer" index="1"]
+scroll_offset = Vector2(1100, 600)
+
+[node name="WhiteStar" parent="CelestialLayer/StarParallax" instance=ExtResource("white_star")]
+entity_id = &"star"
+display_name = "皓光"
+position = Vector2(-730, -354)
+
+[node name="MainSpaceStation" parent="WorldObjects" instance=ExtResource("station_cross")]
+entity_id = &"mirror_center"
+display_name = "镜海星网中心"
+position = Vector2(330, 520)
+initial_company_id = &"mirror_info"
+greeting = "计算阵列正在换班。电池交给蓝灯货舱，芯片从三号廊桥提取。"
+team_id = 0
+invincible = true
+turret_invincible = true
+turret_infinite_ammo = true
+portal_print = false
+
+[node name="SilverRing" parent="WorldObjects" instance=ExtResource("station_trident")]
+entity_id = &"silver_ring"
+display_name = "银环能源站"
+position = Vector2(-650, -830)
+initial_company_id = &"qiming_commerce"
+greeting = "本班电池已充满，发往星网中心的货船优先装载。"
+team_id = 0
+invincible = true
+turret_invincible = true
+turret_infinite_ammo = true
+portal_print = false
+
+[node name="SilentEye" parent="WorldObjects" instance=ExtResource("space_station")]
+entity_id = &"silent_eye"
+display_name = "静默观测站"
+position = Vector2(1560, -970)
+initial_company_id = &"mirror_info"
+greeting = "观测期间请关闭远光灯。阵列升级还缺一批算力芯片。"
+team_id = 0
+invincible = true
+turret_invincible = true
+turret_infinite_ammo = true
+portal_print = false
+
+[node name="MainGate" parent="WorldObjects" instance=ExtResource("gate_hexagon")]
+entity_id = &"main_gate"
+display_name = "折光星门"
+position = Vector2(-1480, 570)

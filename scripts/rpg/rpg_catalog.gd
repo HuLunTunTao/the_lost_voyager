@@ -62,6 +62,22 @@ static func _catalog_station(wells: Dictionary, id: StringName) -> WellStationDe
 	return null
 
 
+# 每站按同一商品顺序指定开局库存，后续供需由 EconomySimulation 按周期结算。
+const STOCK_ORDER := [&"red_iron_ore", &"fusion_cell", &"compute_chip", &"synth_milk_tea"]
+const OPENING_STOCK := {
+	&"mirror_center": [14, 5, 27, 13],
+	&"silver_ring": [10, 26, 14, 14],
+	&"silent_eye": [14, 10, 5, 11],
+	&"summer_port": [15, 11, 8, 24],
+	&"green_ear": [13, 4, 9, 28],
+	&"sunny_river": [12, 10, 11, 4],
+	&"shepherd": [8, 28, 10, 12],
+	&"ember_fort": [5, 5, 5, 10],
+	&"ash_yard": [27, 9, 14, 11],
+	&"pier_seven": [12, 21, 22, 6],
+}
+
+
 static func build_markets(commodities: Dictionary, wells: Dictionary) -> Dictionary:
 	var markets: Dictionary = {}
 
@@ -114,6 +130,18 @@ static func build_markets(commodities: Dictionary, wells: Dictionary) -> Diction
 		market.configure_entry(&"fusion_cell", commodities[&"fusion_cell"].base_price, 8 if cold_storage else 21, 16)
 		market.configure_entry(&"compute_chip", commodities[&"compute_chip"].base_price, 15 if cold_storage else 10, 14)
 		market.configure_entry(&"synth_milk_tea", commodities[&"synth_milk_tea"].base_price, 21 if cold_storage else 8, 14)
+		markets[id] = market
+	for id: StringName in OPENING_STOCK:
+		var station := _catalog_station(wells, id)
+		if not station:
+			continue
+		var market := StationMarketState.new()
+		market.station_id = id
+		market.station_name = station.display_name
+		market.company_id = station.company_id
+		for i in STOCK_ORDER.size():
+			var commodity: StringName = STOCK_ORDER[i]
+			market.configure_entry(commodity, commodities[commodity].base_price, OPENING_STOCK[id][i], 16)
 		markets[id] = market
 	return markets
 

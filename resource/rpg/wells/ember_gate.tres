@@ -1,0 +1,159 @@
+[gd_resource type="Resource" script_class="GravityWellDef" format=3 uid="uid://gmqkwq78tt0v"]
+
+[ext_resource type="Script" path="res://scripts/rpg/well_gate_def.gd" id="dep_01"]
+[ext_resource type="Script" path="res://scripts/vfx/nebula_settings.gd" id="dep_02"]
+[ext_resource type="Script" path="res://scripts/rpg/well_planet_def.gd" id="dep_03"]
+[ext_resource type="Script" path="res://scripts/rpg/planet_appearance.gd" id="dep_04"]
+[ext_resource type="Script" path="res://scripts/rpg/gravity_well_def.gd" id="dep_05"]
+[ext_resource type="Script" path="res://scripts/rpg/well_star_def.gd" id="dep_06"]
+[ext_resource type="Script" path="res://scripts/rpg/well_station_def.gd" id="dep_07"]
+[ext_resource type="Script" path="res://scripts/rpg/well_visual_config.gd" id="dep_08"]
+
+[sub_resource type="Resource" id="world_010"]
+script = ExtResource("dep_01")
+id = &"main_gate"
+display_name = "余烬星门"
+position = Vector2(-510, 1450)
+
+[sub_resource type="Resource" id="world_011"]
+script = ExtResource("dep_02")
+enabled = true
+tint = Color(0.768627, 0.219608, 0.160784, 1)
+strength = 0.46
+cloud_scale = 1.15
+
+[sub_resource type="Resource" id="world_004"]
+script = ExtResource("dep_04")
+abyss_color = Color(0.0745098, 0.0823529, 0.137255, 1)
+ocean_color = Color(0.188235, 0.192157, 0.235294, 1)
+coast_color = Color(0.286275, 0.27451, 0.329412, 1)
+land_color = Color(0.411765, 0.392157, 0.454902, 1)
+highland_color = Color(0.580392, 0.541176, 0.564706, 1)
+ice_color = Color(0.796078, 0.737255, 0.690196, 1)
+cloud_dark_color = Color(0, 0, 0, 1)
+cloud_bright_color = Color(0, 0, 0, 1)
+atmosphere_inner_color = Color(0, 0, 0, 0)
+atmosphere_outer_color = Color(0, 0, 0, 0)
+cloud_cover = 0.0
+pixel_cells = 105.0
+surface_cells = 9
+surface_secondary = true
+surface_style = 5
+animation_speed = 0.16
+sun_direction = Vector3(-0.6, 1, -0.2)
+
+[sub_resource type="Resource" id="world_003"]
+script = ExtResource("dep_03")
+id = &"moon"
+display_name = "铅月"
+position = Vector2(-380, -190)
+offset = Vector2(1100, 600)
+diameter = 490.0
+appearance = SubResource("world_004")
+
+[sub_resource type="Resource" id="world_006"]
+script = ExtResource("dep_04")
+abyss_color = Color(0.0745098, 0.0588235, 0.12549, 1)
+ocean_color = Color(0.156863, 0.113725, 0.172549, 1)
+coast_color = Color(0.262745, 0.14902, 0.196078, 1)
+land_color = Color(0.376471, 0.196078, 0.219608, 1)
+highland_color = Color(0.564706, 0.25098, 0.184314, 1)
+ice_color = Color(0.776471, 0.341176, 0.141176, 1)
+cloud_dark_color = Color(0.435294, 0.160784, 0.145098, 1)
+cloud_bright_color = Color(0.956863, 0.568627, 0.341176, 1)
+atmosphere_inner_color = Color(1, 0.341176, 0.141176, 0.686275)
+atmosphere_outer_color = Color(0.913725, 0.12549, 0.0823529, 0.243137)
+cloud_cover = 0.0
+pixel_cells = 221.0
+surface_secondary = true
+surface_style = 4
+animation_speed = 0.16
+sun_direction = Vector3(-1, 0.68, 0.1)
+
+[sub_resource type="Resource" id="world_005"]
+script = ExtResource("dep_03")
+id = &"planet"
+display_name = "烬土"
+position = Vector2(592, 278)
+offset = Vector2(1100, 600)
+diameter = 1660.0
+appearance = SubResource("world_006")
+
+[sub_resource type="Resource" id="world_002"]
+script = ExtResource("dep_06")
+id = &"star"
+display_name = "残烛"
+position = Vector2(-838, -400)
+offset = Vector2(1100, 600)
+diameter = 165.0
+dark_color = Color(0.419608, 0.027451, 0.113725, 1)
+mid_color = Color(0.843137, 0.180392, 0.129412, 1)
+bright_color = Color(1, 0.666667, 0.313725, 1)
+glow_color = Color(0.921569, 0.192157, 0.0901961, 1)
+corona_color = Color(1, 0.188235, 0.12549, 1)
+pixel_cells = 85.0
+noise_scale = 1.55
+color_bands = 7.0
+animation_speed = 0.36
+
+[sub_resource type="Resource" id="world_007"]
+script = ExtResource("dep_07")
+station_id = &"ash_yard"
+display_name = "灰烬拆解场"
+position = Vector2(-1220, 86)
+scene_path = "res://scene/entity/building/station_trident.tscn"
+artwork_path = "res://resource/sprite/station/station_trident.png"
+company_id = &"red_iron_mining"
+greeting = "拆解完的船壳已经熔成矿锭。原船名牌可以单独购买。"
+
+[sub_resource type="Resource" id="world_008"]
+script = ExtResource("dep_07")
+station_id = &"ember_fort"
+display_name = "烬门联合防卫堡垒"
+position = Vector2(370, 925)
+company_id = &"red_iron_mining"
+greeting = "赤铁自治政府防务区。赤铁矿业补给处收购矿锭、电池和军用芯片。"
+
+[sub_resource type="Resource" id="world_009"]
+script = ExtResource("dep_07")
+station_id = &"pier_seven"
+display_name = "第七码头"
+position = Vector2(1530, -1180)
+scene_path = "res://scene/entity/building/station_cross.tscn"
+artwork_path = "res://resource/sprite/station/station_cross.png"
+company_id = &"shattered_freeport"
+greeting = "重新开业，旧会员卡依然有效。请勿向巡逻舰出示本店收据。"
+
+[sub_resource type="Resource" id="world_012"]
+script = ExtResource("dep_08")
+icon_target_id = &"planet"
+preview_focus_id = &"planet"
+composition = {
+&"ash_yard": Vector3(0.14, 0.55, 0.21),
+&"ember_fort": Vector3(0.47, 0.71, 0.29),
+&"moon": Vector3(0.32, 0.34, 0.34),
+&"pier_seven": Vector3(0.8, 0.19, 0.18),
+&"planet": Vector3(0.73, 0.7, 0.95),
+&"star": Vector3(0.11, 0.15, 0.15)
+}
+
+[resource]
+script = ExtResource("dep_05")
+stars = Array[ExtResource("dep_06")]([SubResource("world_002")])
+planets = Array[ExtResource("dep_03")]([SubResource("world_003"), SubResource("world_005")])
+stations = Array[ExtResource("dep_07")]([SubResource("world_007"), SubResource("world_008"), SubResource("world_009")])
+gates = Array[ExtResource("dep_01")]([SubResource("world_010")])
+well_id = &"ember_gate"
+display_name = "烬门"
+subtitle = "边境军事管制区"
+map_position = Vector2(879, 132)
+connected_wells = Array[StringName]([&"amber_forge", &"shattered_rim"])
+danger_level = 2
+pirate_count = 4
+patrol_count = 3
+ambient_tint = Color(0.14902, 0.0313725, 0.0823529, 1)
+nebula = SubResource("world_011")
+summary = "赤铁自治政府驻防星门，堡垒的军需补给由赤铁矿业承包。铅月背后还有一座不在巡查表上的码头。"
+description = "赤铁自治政府已连续六年宣布取缔第七码头。码头也连续六年举办重新开业促销。两边的公告一直由灰烬拆解场的同一台印刷机承印。"
+primary_station_id = &"ember_fort"
+visual = SubResource("world_012")

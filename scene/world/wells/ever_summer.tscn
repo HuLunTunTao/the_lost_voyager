@@ -1,0 +1,122 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/ground/gravity_well_ground.tscn" id="Ground"]
+[ext_resource type="Script" uid="uid://btyg0jmu5yp11" path="res://scripts/vfx/nebula_settings.gd" id="Nebula"]
+[ext_resource type="Script" uid="uid://ci815csflbu5d" path="res://scripts/rpg/well_visual_config.gd" id="Visual"]
+[ext_resource type="Script" path="res://scripts/rpg/well_initial_config.gd" id="Well"]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/celestial_presets/garden_world.tscn" id="garden_world"]
+[ext_resource type="PackedScene" path="res://scene/vfx/celestial_presets/gas_giant.tscn" id="gas_giant"]
+[ext_resource type="PackedScene" path="res://scene/vfx/celestial_presets/orange_dwarf.tscn" id="orange_dwarf"]
+[ext_resource type="PackedScene" path="res://scene/entity/building/qiming_port.tscn" id="qiming_port"]
+[ext_resource type="PackedScene" path="res://scene/entity/building/station_cross.tscn" id="station_cross"]
+[ext_resource type="PackedScene" path="res://scene/entity/building/space_station.tscn" id="space_station"]
+[ext_resource type="PackedScene" path="res://scene/entity/building/station_trident.tscn" id="station_trident"]
+[ext_resource type="PackedScene" path="res://scene/entity/world/gate_crescent.tscn" id="gate_crescent"]
+
+[sub_resource type="Resource" id="Nebula"]
+script = ExtResource("Nebula")
+enabled = true
+tint = Color(0.443137, 0.745098, 0.533333, 1)
+strength = 0.46
+cloud_scale = 1.15
+
+[sub_resource type="Resource" id="Visual"]
+script = ExtResource("Visual")
+icon_target_id = &"planet"
+preview_focus_id = &"planet"
+composition = {&"planet": Vector3(0.24, 0.74, 0.79), &"moon": Vector3(0.77, 0.29, 0.72), &"star": Vector3(0.19, 0.16, 0.14), &"summer_port": Vector3(0.5, 0.6, 0.23), &"green_ear": Vector3(0.36, 0.3, 0.17), &"sunny_river": Vector3(0.74, 0.78, 0.2), &"shepherd": Vector3(0.89, 0.53, 0.16)}
+
+[sub_resource type="Resource" id="Settings"]
+script = ExtResource("Well")
+well_id = &"ever_summer"
+display_name = "长夏庭"
+subtitle = "恒温农业殖民地"
+map_position = Vector2(-52, 269)
+connected_wells = Array[StringName]([&"qiming_hub", &"mirror_sea"])
+danger_level = 1
+pirate_count = 1
+patrol_count = 2
+ambient_tint = Color(0.0431373, 0.156863, 0.156863, 1)
+nebula = SubResource("Nebula")
+summary = "牧神采集站向青穗轨道农场供应能源。农场的原浆大多出口，晴川的居民只能排队抢购余货。"
+description = "长夏已经一百三十七年没有下过雪。晴川居住站推出人工降雪体验券后，第一场雪因为温室临时调用冷却水，推迟到了下个季度。"
+primary_station_id = &"summer_port"
+visual = SubResource("Visual")
+
+[node name="EverSummer" instance=ExtResource("Ground")]
+initial_config = SubResource("Settings")
+
+[node name="PlanetParallax" parent="CelestialLayer" index="0"]
+scroll_offset = Vector2(1100, 600)
+
+[node name="GardenWorld" parent="CelestialLayer/PlanetParallax" instance=ExtResource("garden_world")]
+entity_id = &"planet"
+display_name = "长夏"
+position = Vector2(-610, 300)
+
+[node name="GasGiant" parent="CelestialLayer/PlanetParallax" instance=ExtResource("gas_giant")]
+entity_id = &"moon"
+display_name = "牧神"
+position = Vector2(630, -245)
+
+[node name="StarParallax" parent="CelestialLayer" index="1"]
+scroll_offset = Vector2(1100, 600)
+
+[node name="OrangeDwarf" parent="CelestialLayer/StarParallax" instance=ExtResource("orange_dwarf")]
+entity_id = &"star"
+display_name = "暖阳"
+position = Vector2(-440, -421)
+
+[node name="MainSpaceStation" parent="WorldObjects" instance=ExtResource("qiming_port")]
+entity_id = &"summer_port"
+display_name = "长夏联合农业港"
+position = Vector2(-110, 200)
+initial_company_id = &"summer_food"
+greeting = "冷藏舱按批次放行。请保管好原浆的合规证明。"
+team_id = 0
+invincible = true
+turret_invincible = true
+turret_infinite_ammo = true
+portal_print = false
+
+[node name="GreenEar" parent="WorldObjects" instance=ExtResource("station_cross")]
+entity_id = &"green_ear"
+display_name = "青穗轨道农场"
+position = Vector2(-950, -866)
+initial_company_id = &"summer_food"
+greeting = "温室要开夜灯了，聚变电池送到向阳翼。"
+team_id = 0
+invincible = true
+turret_invincible = true
+turret_infinite_ammo = true
+portal_print = false
+
+[node name="SunnyRiver" parent="WorldObjects" instance=ExtResource("space_station")]
+entity_id = &"sunny_river"
+display_name = "晴川居住站"
+position = Vector2(890, 1080)
+initial_company_id = &"qiming_commerce"
+greeting = "今天的奶茶配额已经用完。带货入港的舰长请走快线。"
+team_id = 0
+invincible = true
+turret_invincible = true
+turret_infinite_ammo = true
+portal_print = false
+
+[node name="Shepherd" parent="WorldObjects" instance=ExtResource("station_trident")]
+entity_id = &"shepherd"
+display_name = "牧神采集站"
+position = Vector2(1370, -1210)
+initial_company_id = &"red_iron_mining"
+greeting = "采气平台刚回收完最后一批燃料，电池可立即装船。"
+team_id = 0
+invincible = true
+turret_invincible = true
+turret_infinite_ammo = true
+portal_print = false
+
+[node name="MainGate" parent="WorldObjects" instance=ExtResource("gate_crescent")]
+entity_id = &"main_gate"
+display_name = "日晷星门"
+position = Vector2(-1630, 485)

@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/planet.tscn" id="Body"]
+
+[node name="BarrenWorld" instance=ExtResource("Body")]
+body_diameter = 490.0
+abyss_color = Color(0.0745098, 0.0823529, 0.137255, 1)
+ocean_color = Color(0.188235, 0.192157, 0.235294, 1)
+coast_color = Color(0.286275, 0.27451, 0.329412, 1)
+land_color = Color(0.411765, 0.392157, 0.454902, 1)
+highland_color = Color(0.580392, 0.541176, 0.564706, 1)
+ice_color = Color(0.796078, 0.737255, 0.690196, 1)
+cloud_dark_color = Color(0, 0, 0, 1)
+cloud_bright_color = Color(0, 0, 0, 1)
+atmosphere_inner_color = Color(0, 0, 0, 0)
+atmosphere_outer_color = Color(0, 0, 0, 0)
+cloud_cover = 0.00
+cloud_shadows = false
+surface_cells = 9
+pixel_cells = 105.0
+surface_style = 5
+animation_speed = 0.16
+sun_direction = Vector3(-0.6, 1, -0.2)

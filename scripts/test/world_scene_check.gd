@@ -19,7 +19,8 @@ func _arrival_visible(hint: String) -> bool:
 
 func _run() -> void:
 	RpgSession.reset()
-	var wells: Array[StringName] = [&"qiming_hub",&"red_iron_belt",&"shattered_rim", &"twin_tide", &"amber_forge"]
+	var wells: Array[StringName] = [&"qiming_hub",&"red_iron_belt",&"shattered_rim", &"twin_tide", &"amber_forge",
+		&"mirror_sea", &"ever_summer", &"ember_gate"]
 	for id in wells:
 		var path := RpgCatalog.scene_path_for(id)
 		check(path.begins_with("res://scene/world/wells/"),"正式井进入实际场景 %s" % id)
@@ -43,8 +44,9 @@ func _run() -> void:
 		for node: Node in ground.get_node("WorldObjects").get_children():
 			if node is SpaceStation: stations.append(node)
 			if node is JumpGate: gates.append(node)
-		var expected_planets := 2 if id == &"twin_tide" else 1
-		if planets.size()!=expected_planets or stars.size()!=1 or stations.size()!=1 or gates.size()!=1:
+		var expected_stations: int = {&"mirror_sea": 3, &"ever_summer": 4, &"ember_gate": 3}.get(id, 1)
+		var expected_planets := 2 if id == &"twin_tide" or expected_stations > 1 else 1
+		if planets.size()!=expected_planets or stars.size()!=1 or stations.size()!=expected_stations or gates.size()!=1:
 			check(false,"实际场景天体、站点或跃迁门数量不符 %s" % id)
 			ground.free()
 			continue
@@ -55,12 +57,25 @@ func _run() -> void:
 		check(live!=null and live==ground,"直接 F6 初始化到正确井")
 		if not live: continue
 		check(RpgSession.state.market_for(live._well.primary_station_id) != null, "主站可交易 %s" % id)
+		for station in stations:
+			var market := RpgSession.state.market_for(station.entity_id)
+			check(live._station_nodes.get(station.entity_id) == station, "保留站点实例 " + station.display_name)
+			check(market != null and market.entries.size() == 4 and RpgSession.state.equity.companies.has(market.company_id),
+				"独立市场及有效运营方 " + station.display_name)
+			live._player.global_position = station.global_position
+			check(live._nearest_station() == station.entity_id, "就近接驳 " + station.display_name)
 		for planet in planets:
 			check(is_instance_valid(planet) and planet.is_inside_tree(), "保留背景行星 %s" % id)
 		check(is_instance_id_valid(ids[0]) and is_instance_id_valid(ids[1]) and is_instance_valid(live._station) and is_instance_valid(live._jump_gate) and live._station.get_instance_id()==ids[2] and live._jump_gate.get_instance_id()==ids[3],"保留编辑场景实例 ID")
-		check(live._station_nodes.size()==1 and is_instance_valid(live._station) and is_instance_valid(live._jump_gate) and live._station.ship_entered_portal.get_connections().size()==1 and live._jump_gate.ship_entered_gate.get_connections().size()==1 and live.player_hud!=null,"一次实体注册、一次信号和 HUD")
+		check(live._station_nodes.size()==expected_stations and is_instance_valid(live._station) and is_instance_valid(live._jump_gate) and live._station.ship_entered_portal.get_connections().size()==1 and live._jump_gate.ship_entered_gate.get_connections().size()==1 and live.player_hud!=null,"一次实体注册、一次信号和 HUD")
 	var session := RpgSession.ensure_state()
-	for id in [&"qiming_hub", &"twin_tide", &"amber_forge", &"red_iron_belt", &"shattered_rim", &"qiming_hub"]:
+	var farm := session.market_for(&"green_ear")
+	var collector := session.market_for(&"shepherd")
+	var residence := session.market_for(&"sunny_river")
+	check(collector.buy_price(&"fusion_cell") < farm.sell_price(&"fusion_cell"), "牧神至青穗的电池价差")
+	check(farm.buy_price(&"synth_milk_tea") < residence.sell_price(&"synth_milk_tea"), "青穗至晴川的原浆价差")
+	for id in [&"qiming_hub", &"ever_summer", &"mirror_sea", &"twin_tide", &"amber_forge",
+			&"ember_gate", &"shattered_rim", &"red_iron_belt", &"qiming_hub"]:
 		check(RpgSession.enter_gravity_well(id),"正式会话路线 %s" % id)
 		check(SceneManager.presented_title()==RpgSession.state.current_well().display_name and SceneManager.presented_kicker()=="星门跃迁","进井地名 %s" % id)
 		var ground := await _ground(id)

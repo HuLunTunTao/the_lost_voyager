@@ -1,8 +1,7 @@
 class_name FieldDiagram
 extends Control
 
-## Shared detail-image control: cached Shader previews for wells and stars;
-## existing art and small diagram fallbacks for physical objects.
+## 已发布的行星静帧优先，缺少静帧时复用井和恒星的离屏预览。
 const INK := Color("#badad9")
 const JADE := Color("#75d9c6")
 const GOLD := Color("#ffd184")
@@ -55,35 +54,39 @@ func configure(state: UniverseState, key: String, visuals: WellVisualService = n
 	var parts := KnowledgeRef.parse(key)
 	var new_kind := parts[0] if not parts.is_empty() else ""
 	var image_kind: StringName = &"preview" if new_kind == "well" else (&"star" if new_kind == "star" else &"")
+	var planet_still: Texture2D
+	if new_kind == "planet":
+		var well := state.get_well(parts[1])
+		if well:
+			for planet in well.planets:
+				if planet.id == parts[-1]:
+					planet_still = planet.still
+					break
+		if not planet_still and is_instance_valid(visuals):
+			image_kind = &"planet"
 	var image_id := StringName(parts[-1]) if new_kind == "well" else StringName(key)
 	if subject != key or _visuals != visuals or _preview_kind != image_kind:
 		release_preview()
 	subject = key
 	kind = new_kind
 	_item = parts[-1] if not parts.is_empty() else ""
-	match kind:
-		"well","star":
-			if is_instance_valid(visuals) and is_visible_in_tree():
-				if not is_instance_valid(_visuals):
-					_visuals = visuals
-					_visuals.attach_consumer(self)
-					_visuals.ready_texture.connect(_on_texture)
-				_preview_id = image_id
-				_preview_kind = image_kind
-				call_deferred("_sync_panel_preview")
-		"planet":
-			var w := state.get_well(parts[1])
-			if w:
-				for planet in w.planets:
-					if planet.id == parts[-1]:
-						still = planet.still
-						break
-		"station":
-			var station := state.get_station(parts[-1])
-			if station: still = station.artwork
-		"ship":
-			var info: Dictionary = state.ship_catalog.get(StringName(_item), {})
-			still = _sprite_frame(String(info.get("frames_path", "")))
+	if not image_kind.is_empty():
+		if is_instance_valid(visuals) and is_visible_in_tree():
+			if not is_instance_valid(_visuals):
+				_visuals = visuals
+				_visuals.attach_consumer(self)
+				_visuals.ready_texture.connect(_on_texture)
+			_preview_id = image_id
+			_preview_kind = image_kind
+			call_deferred("_sync_panel_preview")
+	elif kind == "planet":
+		still = planet_still
+	elif kind == "station":
+		var station := state.get_station(parts[-1])
+		if station: still = station.artwork
+	elif kind == "ship":
+		var info: Dictionary = state.ship_catalog.get(StringName(_item), {})
+		still = _sprite_frame(String(info.get("frames_path", "")))
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if kind == "ship" and still else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	queue_redraw()
 
@@ -140,12 +143,12 @@ func _draw() -> void:
 		for y in range(14,int(size.y),20):
 			draw_circle(Vector2(x,y),1.0,Color("#254450"))
 	draw_rect(bounds.grow(-1.0),Color("#35606e"),false,1.0)
-	if kind in ["well","star"]:
+	if kind in ["well","star"] or _preview_kind == &"planet":
 		var preview_area := _shader_preview_rect()
 		if still:
 			draw_texture_rect(still, preview_area, false)
 		else:
-			_label(preview_area.position + Vector2(8, 22),"星域预览" if kind == "well" else "恒星预览",JADE)
+			_label(preview_area.position + Vector2(8, 22),"星域预览" if kind == "well" else ("行星预览" if kind == "planet" else "恒星预览"),JADE)
 			_label(preview_area.position + Vector2(8, 46),"暂无预览")
 		return
 	_label(Vector2(12,24),"图鉴 / 参考图",JADE)

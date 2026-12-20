@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/star.tscn" id="Body"]
+
+[node name="WhiteStar" instance=ExtResource("Body")]
+body_diameter = 205.0
+dark_color = Color(0.407843, 0.509804, 0.839216, 1)
+mid_color = Color(0.745098, 0.87451, 1, 1)
+bright_color = Color(1, 1, 1, 1)
+glow_color = Color(0.658824, 0.87451, 1, 1)
+corona_color = Color(0.576471, 0.619608, 1, 1)
+pixel_cells = 85.0
+noise_scale = 0.83
+color_bands = 7.0
+animation_speed = 0.2

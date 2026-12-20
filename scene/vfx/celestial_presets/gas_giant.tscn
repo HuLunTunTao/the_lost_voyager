@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/planet.tscn" id="Body"]
+
+[node name="GasGiant" instance=ExtResource("Body")]
+body_diameter = 1110.0
+abyss_color = Color(0.337255, 0.152941, 0.203922, 1)
+ocean_color = Color(0.580392, 0.294118, 0.223529, 1)
+coast_color = Color(0.745098, 0.462745, 0.294118, 1)
+land_color = Color(0.858824, 0.647059, 0.407843, 1)
+highland_color = Color(0.94902, 0.8, 0.568627, 1)
+ice_color = Color(1, 0.94902, 0.823529, 1)
+cloud_dark_color = Color(0.94902, 0.803922, 0.67451, 1)
+cloud_bright_color = Color(1, 0.952941, 0.862745, 1)
+atmosphere_inner_color = Color(1, 0.917647, 0.6, 0.533333)
+atmosphere_outer_color = Color(1, 0.901961, 0.568627, 0.156863)
+cloud_cover = 0.00
+cloud_shadows = false
+surface_cells = 6
+pixel_cells = 221.0
+surface_style = 3
+animation_speed = 0.16
+sun_direction = Vector3(-1, 0.6, -0.42)
+ring_enabled = true
+ring_angle = -18.0

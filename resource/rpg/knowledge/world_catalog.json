@@ -1,27 +1,52 @@
 {
 	"keys": [
 		"gate/amber_forge/main_gate",
+		"gate/ember_gate/main_gate",
+		"gate/ever_summer/main_gate",
+		"gate/mirror_sea/main_gate",
 		"gate/qiming_hub/main_gate",
 		"gate/red_iron_belt/main_gate",
 		"gate/shattered_rim/main_gate",
 		"gate/twin_tide/main_gate",
 		"planet/amber_forge/planet",
+		"planet/ember_gate/moon",
+		"planet/ember_gate/planet",
+		"planet/ever_summer/moon",
+		"planet/ever_summer/planet",
+		"planet/mirror_sea/moon",
+		"planet/mirror_sea/planet",
 		"planet/qiming_hub/planet",
 		"planet/red_iron_belt/planet",
 		"planet/shattered_rim/planet",
 		"planet/twin_tide/frost",
 		"planet/twin_tide/planet",
 		"star/amber_forge/star",
+		"star/ember_gate/star",
+		"star/ever_summer/star",
+		"star/mirror_sea/star",
 		"star/qiming_hub/star",
 		"star/red_iron_belt/star",
 		"star/shattered_rim/star",
 		"star/twin_tide/star",
+		"station/ash_yard",
+		"station/ember_fort",
 		"station/forge_station",
+		"station/green_ear",
+		"station/mirror_center",
+		"station/pier_seven",
 		"station/qiming_station",
 		"station/red_iron_station",
 		"station/shattered_outpost",
+		"station/shepherd",
+		"station/silent_eye",
+		"station/silver_ring",
+		"station/summer_port",
+		"station/sunny_river",
 		"station/tide_port",
 		"well/amber_forge",
+		"well/ember_gate",
+		"well/ever_summer",
+		"well/mirror_sea",
 		"well/qiming_hub",
 		"well/red_iron_belt",
 		"well/shattered_rim",
@@ -30,6 +55,9 @@
 	"required_paths": [
 		"res://resource/rpg/knowledge/world_catalog.json",
 		"res://resource/rpg/wells/amber_forge.tres",
+		"res://resource/rpg/wells/ember_gate.tres",
+		"res://resource/rpg/wells/ever_summer.tres",
+		"res://resource/rpg/wells/mirror_sea.tres",
 		"res://resource/rpg/wells/qiming_hub.tres",
 		"res://resource/rpg/wells/red_iron_belt.tres",
 		"res://resource/rpg/wells/shattered_rim.tres",
@@ -48,6 +76,9 @@
 		"res://scene/entity/building/station_cross.tscn",
 		"res://scene/entity/building/station_trident.tscn",
 		"res://scene/world/wells/amber_forge.tscn",
+		"res://scene/world/wells/ember_gate.tscn",
+		"res://scene/world/wells/ever_summer.tscn",
+		"res://scene/world/wells/mirror_sea.tscn",
 		"res://scene/world/wells/qiming_hub.tscn",
 		"res://scene/world/wells/red_iron_belt.tscn",
 		"res://scene/world/wells/shattered_rim.tscn",
@@ -57,31 +88,49 @@
 	"wells": [
 		{
 			"definition_path": "res://resource/rpg/wells/amber_forge.tres",
-			"dependency_digest": "5bf448e829b02bfed54c2489217e8889521b1eedceed53b2291499a931994776",
+			"dependency_digest": "806afbef9a678692f3138a4f1fff6bf6b30788ae29c28dbd7546278a4ce7a010",
 			"scene_path": "res://scene/world/wells/amber_forge.tscn",
 			"well_id": "amber_forge"
 		},
 		{
+			"definition_path": "res://resource/rpg/wells/ember_gate.tres",
+			"dependency_digest": "48b717536ca6eb4b75c03bbba030ef5a25e5e12972d02fef346e089766e48de0",
+			"scene_path": "res://scene/world/wells/ember_gate.tscn",
+			"well_id": "ember_gate"
+		},
+		{
+			"definition_path": "res://resource/rpg/wells/ever_summer.tres",
+			"dependency_digest": "8692b55834a53de985dbec1b2ba72c41d606072aa4d3ac09eb0cf070586f4c12",
+			"scene_path": "res://scene/world/wells/ever_summer.tscn",
+			"well_id": "ever_summer"
+		},
+		{
+			"definition_path": "res://resource/rpg/wells/mirror_sea.tres",
+			"dependency_digest": "39ab92badcaca89778121f70b6e9073c0a7e84d1ee0bbacc9ed1733c5fd44fb9",
+			"scene_path": "res://scene/world/wells/mirror_sea.tscn",
+			"well_id": "mirror_sea"
+		},
+		{
 			"definition_path": "res://resource/rpg/wells/qiming_hub.tres",
-			"dependency_digest": "af780d2ad8348e42e5c749649cba33338a3978266e1cc1e0e485fc1e8e33a7e9",
+			"dependency_digest": "998fb52271cb1bd2edd716a64753cb7236b7bd61c5f2cf9872ee81905beb7ada",
 			"scene_path": "res://scene/world/wells/qiming_hub.tscn",
 			"well_id": "qiming_hub"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/red_iron_belt.tres",
-			"dependency_digest": "0d1663ca19517bb93e44e43f01feced6e38c4a967ad047144663f2128a32793f",
+			"dependency_digest": "31b32620c1a365afaf936591a0c2ef051bd39ef3bf6f4e0731ba9d204fda2b12",
 			"scene_path": "res://scene/world/wells/red_iron_belt.tscn",
 			"well_id": "red_iron_belt"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/shattered_rim.tres",
-			"dependency_digest": "751373aac6a565e8395f29e9f7164220f65afb208255f97a26a208f5728c8058",
+			"dependency_digest": "9a84780662c44a3733d10ff6dc5a977442fd1083590b9a16a10ba9c673753de7",
 			"scene_path": "res://scene/world/wells/shattered_rim.tscn",
 			"well_id": "shattered_rim"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/twin_tide.tres",
-			"dependency_digest": "16d3e239a58dbe22bb5b3b911c940646a63f8eb4277e9bb8aa390e669e0c0525",
+			"dependency_digest": "9e138b0075b7d8dd077b4c3bd77767f47459a47cc939cc64b9ebb2b59bf4a755",
 			"scene_path": "res://scene/world/wells/twin_tide.tscn",
 			"well_id": "twin_tide"
 		}

@@ -15,7 +15,7 @@ const CELESTIAL_PRESETS: Array[Dictionary] = [
 	{"name": "蓝白恒星", "scene": preload("res://scene/vfx/celestial_presets/blue_star.tscn")},
 ]
 const BODY_PROPERTIES: Array[String] = ["position", "body_diameter", "modulate", "visible"]
-const PLANET_PROPERTIES: Array[String] = ["abyss_color", "ocean_color", "coast_color", "land_color", "highland_color", "ice_color", "cloud_dark_color", "cloud_bright_color", "atmosphere_inner_color", "atmosphere_outer_color", "cloud_cover", "cloud_shadows", "pixel_cells", "surface_cells", "surface_secondary", "animation_speed", "sun_direction"]
+const PLANET_PROPERTIES: Array[String] = ["abyss_color", "ocean_color", "coast_color", "land_color", "highland_color", "ice_color", "cloud_dark_color", "cloud_bright_color", "atmosphere_inner_color", "atmosphere_outer_color", "cloud_cover", "cloud_shadows", "pixel_cells", "surface_cells", "surface_secondary", "surface_style", "ring_enabled", "ring_angle", "ring_color", "animation_speed", "sun_direction"]
 const STAR_PROPERTIES: Array[String] = ["dark_color", "mid_color", "bright_color", "glow_color", "corona_color", "pixel_cells", "noise_scale", "color_bands", "animation_speed"]
 
 var _flight := false

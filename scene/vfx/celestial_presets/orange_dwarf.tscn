@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/star.tscn" id="Body"]
+
+[node name="OrangeDwarf" instance=ExtResource("Body")]
+body_diameter = 188.0
+dark_color = Color(0.737255, 0.270588, 0.145098, 1)
+mid_color = Color(1, 0.596078, 0.243137, 1)
+bright_color = Color(1, 0.972549, 0.784314, 1)
+glow_color = Color(1, 0.721569, 0.313725, 1)
+corona_color = Color(1, 0.470588, 0.129412, 1)
+pixel_cells = 85.0
+noise_scale = 1.18
+color_bands = 7.0
+animation_speed = 0.17

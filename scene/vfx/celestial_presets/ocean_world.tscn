@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/planet.tscn" id="Body"]
+
+[node name="OceanWorld" instance=ExtResource("Body")]
+body_diameter = 1550.0
+abyss_color = Color(0.0235294, 0.0470588, 0.215686, 1)
+ocean_color = Color(0.0627451, 0.152941, 0.447059, 1)
+coast_color = Color(0.0980392, 0.278431, 0.623529, 1)
+land_color = Color(0.129412, 0.482353, 0.752941, 1)
+highland_color = Color(0.447059, 0.835294, 0.898039, 1)
+ice_color = Color(0.819608, 0.988235, 1, 1)
+cloud_dark_color = Color(0.462745, 0.584314, 0.854902, 1)
+cloud_bright_color = Color(0.890196, 0.980392, 1, 1)
+atmosphere_inner_color = Color(0.376471, 0.623529, 1, 0.941176)
+atmosphere_outer_color = Color(0.466667, 0.419608, 1, 0.258824)
+cloud_cover = 0.21
+cloud_shadows = true
+surface_cells = 7
+pixel_cells = 221.0
+surface_style = 1
+animation_speed = 0.16
+sun_direction = Vector3(-1, 0.42, -0.24)

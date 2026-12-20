@@ -4,6 +4,7 @@ extends RefCounted
 ## 按被投资方索引股东。流通股用一万股为总股本，未上市股权保留小数。
 const TOTAL := 10000.0
 const NAMES := {
+	"mirror_info":"镜海信息技术公司", "summer_food":"长夏食品联合公司",
 	"player":"自由舰长", "tycoon":"天穹财阀", "xingjian":"小明", "xiaohu":"小胡", "bailu":"小蓝", "lingyin":"小红", "ajiu":"小方", "fund":"星云 VC",
 	"qiming_shield":"启明盾卫私人军事公司",
 	"holding":"天穹控股", "spv":"碎星离岸 SPV", "float":"流通股池",
@@ -13,6 +14,8 @@ const NAMES := {
 var companies: Dictionary = {}
 var government_titles: Dictionary = {}
 var owners: Dictionary = {
+	"mirror_info":{"fund":6000.0,"holding":4000.0},
+	"summer_food":{"qiming_commerce":6500.0,"fund":3500.0},
 	"qiming_shield":{"qiming_civil":6000.0,"fund":4000.0},
 	"holding":{"tycoon":10000.0}, "spv":{"tycoon":10000.0}, "fund":{"tycoon":6000.0,"xingjian":4000.0},
 	"stlg":{"holding":5500.0,"red_iron_mining":800.0,"float":3700.0},

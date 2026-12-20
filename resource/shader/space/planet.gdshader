@@ -15,6 +15,10 @@ const int MAX_PALETTE = 16;
 const int MAX_DITHER_LEVELS = 8;
 const float COLOUR_ESTIMATION_CUTOFF = 0.001;
 
+uniform int surface_style = 0;
+uniform bool ring_enabled = false;
+uniform float ring_angle = 0.0;
+uniform vec4 ring_color : source_color = vec4(1.0, 0.85, 0.63, 0.84);
 uniform float pixel_scale = 96.0;
 
 //// Surface
@@ -315,6 +319,27 @@ float apply_surface_noise(
 	return clamp(perlin + ((noise - 0.5) * strength), 0.0, 1.0);
 }
 
+// 最近和次近的种子距离分别用于陨石坑半径和冰层、熔岩板块的交界线。
+vec2 plate_distances(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 nearest = vec2(8.0);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 tile = cell + vec2(float(x), float(y));
+			vec2 delta = tile + 0.5 + 0.39 * random(vec3(tile, 1.0)).xy - p;
+			float d = dot(delta, delta);
+			nearest.y = min(nearest.y, max(nearest.x, d));
+			nearest.x = min(nearest.x, d);
+		}
+	}
+	return sqrt(nearest);
+}
+
+vec2 equatorial(vec2 p) {
+	float angle = radians(ring_angle);
+	return vec2(dot(p, vec2(cos(angle), sin(angle))), dot(p, vec2(-sin(angle), cos(angle))));
+}
+
 vec4 surface(vec2 disk_uv, vec2 sample_uv, mat3 rot_p, mat3 rot_p2, mat3 rot_p3) {
 	if (!inside_pixel_disk(disk_uv, surface_radius)) {
 		return vec4(0.0);
@@ -359,6 +384,33 @@ vec4 surface(vec2 disk_uv, vec2 sample_uv, mat3 rot_p, mat3 rot_p2, mat3 rot_p3)
 		);
 	}
 
+	float heat = 0.0;
+	if (surface_style == 1) {
+		perlin = clamp(perlin * 0.82 - 0.1, 0.0, 1.0);
+	} else if (surface_style == 3) {
+		vec2 local = equatorial(sample_uv - 0.5) / surface_radius;
+		vec2 vortex = (local - vec2(0.32, 0.26)) * vec2(4.5, 10.0);
+		float radius = length(vortex);
+		float latitude = local.y + 0.09 * w + 0.065 * (perlin - 0.5);
+		latitude += 0.13 * vortex.y * exp(-radius * radius);
+		float bands = 0.21 * sin(latitude * 18.0) + 0.12 * sin(latitude * 51.0);
+		perlin = clamp(0.56 + bands + 0.26 * (perlin - 0.5), 0.0, 1.0);
+		perlin = mix(0.3 + 0.14 * cos(radius * 10.0), perlin, smoothstep(0.73, 1.2, radius));
+	} else if (surface_style == 2 || surface_style == 4 || surface_style == 5) {
+		vec3 point = rot_p * vec3(sample_uv - 0.5, w);
+		vec2 plate = plate_distances(point.xy * float(surface_primary_cell_amount) + 0.16 * perlin);
+		float edge = plate.y - plate.x;
+		if (surface_style == 2) {
+			perlin = clamp(0.42 + 0.55 * perlin - 0.38 * (1.0 - smoothstep(0.01, 0.07, edge)), 0.0, 1.0);
+		} else if (surface_style == 4) {
+			heat = (1.0 - smoothstep(0.012, 0.09, edge)) * smoothstep(0.15, 0.63, perlin);
+			perlin *= 0.7;
+		} else {
+			float rim = smoothstep(0.18, 0.24, plate.x) - smoothstep(0.24, 0.3, plate.x);
+			perlin = clamp(perlin + 0.19 * rim - 0.25 * (1.0 - step(0.19, plate.x)), 0.0, 1.0);
+		}
+	}
+
 	vec4 color = background_colour;
 	ivec2 palette_size = textureSize(surface_palette, 0);
 	int columns = min(palette_size.x, MAX_PALETTE);
@@ -389,6 +441,8 @@ vec4 surface(vec2 disk_uv, vec2 sample_uv, mat3 rot_p, mat3 rot_p2, mat3 rot_p3)
 
 	float light = calculate_light(sample_uv, surface_radius);
 	color.rgb = color.rgb * light;
+	// 岩浆自发光在日照之后叠加，夜半球仍保留裂隙。
+	color.rgb += heat * vec3(1.0, 0.15 + 0.48 * heat, 0.055);
 	return color;
 }
 
@@ -497,7 +551,8 @@ vec4 atmosphere(vec2 uv) {
 }
 
 void fragment() {
-	vec2 grid_uv = calculate_grid_uv(UV);
+	vec2 disk_uv = ring_enabled ? (UV - 0.5) * 1.55 + 0.5 : UV;
+	vec2 grid_uv = calculate_grid_uv(disk_uv);
 
 	mat3 srot = generate_rotation_matrix(
 		surface_base_rotation + bake_phase * 6.2831853 + ((fixed_clock < 0.0 ? TIME : fixed_clock) * surface_rotation_speed)
@@ -509,7 +564,7 @@ void fragment() {
 		surface_tertiary_rotation + ((fixed_clock < 0.0 ? TIME : fixed_clock) * surface_tertiary_rotation_speed)
 	);
 
-	vec4 color = surface(UV, grid_uv, srot, srot2, srot3);
+	vec4 color = surface(disk_uv, grid_uv, srot, srot2, srot3);
 	vec4 clouds_1_shadows = vec4(0.0);
 	vec4 clouds_1 = vec4(0.0);
 	if (cloud_1_cover > 0.0) {
@@ -517,7 +572,7 @@ void fragment() {
 		if (display_cloud_shadows) {
 			clouds_1_shadows = clouds(
 				cloud_1_cover,
-				UV,
+				disk_uv,
 				grid_uv,
 				cloud_1_period,
 				cloud_1_cell_amount,
@@ -533,7 +588,7 @@ void fragment() {
 		}
 		clouds_1 = clouds(
 			cloud_1_cover,
-			UV,
+			disk_uv,
 			grid_uv,
 			cloud_1_period,
 			cloud_1_cell_amount,
@@ -555,7 +610,7 @@ void fragment() {
 		if (display_cloud_shadows) {
 			clouds_2_shadows = clouds(
 				cloud_2_cover,
-				UV,
+				disk_uv,
 				grid_uv,
 				cloud_2_period,
 				cloud_2_cell_amount,
@@ -571,7 +626,7 @@ void fragment() {
 		}
 		clouds_2 = clouds(
 			cloud_2_cover,
-			UV,
+			disk_uv,
 			grid_uv,
 			cloud_2_period,
 			cloud_2_cell_amount,
@@ -597,6 +652,18 @@ void fragment() {
 	}
 	if (clouds_2.a >= 1.0) {
 		COLOR = clouds_2;
+	}
+	// 环的背面受行星遮挡，近侧跨过球面。沿半径留出一道缝隙。
+	if (ring_enabled) {
+		vec2 local = equatorial(grid_uv - 0.5);
+		float radius = length(local * vec2(1.0, 4.3));
+		if ((local.y >= 0.0 || color.a == 0.0) && radius > 0.51 && radius < 0.745
+				&& abs(radius - 0.66) > 0.014) {
+			float alpha = ring_color.a * (0.68 + 0.22 * sin(radius * 154.0));
+			float combined = alpha + COLOR.a * (1.0 - alpha);
+			COLOR.rgb = mix(COLOR.rgb, ring_color.rgb, alpha / max(combined, 0.0001));
+			COLOR.a = combined;
+		}
 	}
 	if (posterise) {
 		COLOR.rgb = get_nearest_colour(posterisation_palette, COLOR.rgb);

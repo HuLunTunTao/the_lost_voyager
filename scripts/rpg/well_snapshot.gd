@@ -17,6 +17,17 @@ static func _star_layer(star: WellStarDef) -> Dictionary:
 	return {"id": star.id, "kind": "star", "position": star.position, "offset": star.offset, "diameter": star.diameter, "look": look}
 
 
+static func _planet_layer(p: WellPlanetDef) -> Dictionary:
+	return {"id": p.id, "kind": "planet", "position": p.position, "offset": p.offset, "diameter": p.diameter, "look": values_of(p.appearance)}
+
+
+static func single_planet(w: GravityWellDef, id: StringName) -> Dictionary:
+	for planet in w.planets:
+		if planet.id == id:
+			return {"focus": id, "layers": [_planet_layer(planet)], "kind": &"planet", "id": w.well_id}
+	return {}
+
+
 static func single_star(w: GravityWellDef, id: StringName) -> Dictionary:
 	for star in w.stars:
 		if star.id == id:
@@ -30,7 +41,7 @@ static func resolve(w: GravityWellDef, kind: StringName) -> Dictionary:
 	var stars: Array[Dictionary] = []
 	var stations: Array[Dictionary] = []
 	for p in w.planets:
-		var d := {"id": p.id, "kind": "planet", "position": p.position, "offset": p.offset, "diameter": p.diameter, "look": values_of(p.appearance)}
+		var d := _planet_layer(p)
 		items[p.id] = d
 		planets.append(d)
 	for star in w.stars:

@@ -3,7 +3,7 @@ extends "res://scripts/test/enterprise_checks.gd"
 func _run() -> void:
 	var state := UniverseState.create_new()
 	var kb := state.knowledge()
-	var keys := ["qiming_hub", "red_iron_belt", "shattered_rim", "twin_tide", "amber_forge"]
+	var keys := ["qiming_hub", "red_iron_belt", "shattered_rim", "twin_tide", "amber_forge", "mirror_sea", "ever_summer", "ember_gate"]
 	for id: String in keys:
 		var well := state.get_well(id)
 		var key := KnowledgeRef.key("gate","main_gate",id)
@@ -14,6 +14,7 @@ func _run() -> void:
 		check(entry.get("title","")==well.main_gate().display_name and kb.search(well.main_gate().display_name).has(key), "无专属文案亦可搜索 "+id)
 		check(kb.entry("well/"+id).get("links",{}).values().has(key) and entry.get("links",{}).values().has("well/"+id), "井与门双向关系 "+id)
 		for destination in well.connected_wells:
+			check(state.get_well(destination).connected_wells.has(StringName(id)), "正式航道可返航 " + id)
 			check(entry.get("links",{}).values().has("well/"+String(destination)), "相邻航道从井网推导 "+String(destination))
 	var key := "gate/qiming_hub/main_gate"
 	var gate := state.get_well(&"qiming_hub").main_gate()

@@ -6,10 +6,10 @@ signal ready_texture(generation: int, id: StringName, kind: StringName, version:
 const RENDERER := preload("res://scene/ui/component/starmap/well_preview_renderer.tscn")
 const DIR := "user://well_visuals_v1/"
 const DISK_LIMIT := 256 * 1024 * 1024
-const SIZE := {&"icon": Vector2i(128,128), &"preview": Vector2i(1024,512), &"atlas": Vector2i(128,128), &"star": Vector2i(512,512)}
+const SIZE := {&"icon": Vector2i(128,128), &"preview": Vector2i(1024,512), &"atlas": Vector2i(128,128), &"star": Vector2i(512,512), &"planet": Vector2i(512,512)}
 const ASSET_DIGEST := preload("res://resource/rpg/well_visuals/asset_digests.gd")
 const PUBLISHED := preload("res://resource/rpg/well_visuals/manifest.tres")
-var limits := {&"icon": 32 << 20, &"preview": 32 << 20, &"atlas": 16 << 20, &"star": 16 << 20}
+var limits := {&"icon": 32 << 20, &"preview": 32 << 20, &"atlas": 16 << 20, &"star": 16 << 20, &"planet": 16 << 20}
 var stats := {"renders":0, "memory":0, "disk":0, "published":0, "evictions":0, "peak_queue":0, "headless":0}
 var generation := 0
 var state: UniverseState
@@ -151,15 +151,15 @@ func invalidate(id: StringName, flags: int) -> void:
 		if w:
 			for p in w.stations:
 				if p.artwork: _asset_hashes.erase(p.artwork.resource_path)
-	# A scoped star key differs from a well ID; invalidate only its owning well.
+	# 单天体以知识库键索引，按所属井清理。
 	if flags & (UniverseState.Change.ICON | UniverseState.Change.PREVIEW | UniverseState.Change.OBJECTS):
 		for slot_id: String in _slots.keys():
 			var slot: Dictionary = _slots[slot_id]
-			if slot.kind == &"star" and slot.snap.id == id:
+			if slot.kind in [&"star", &"planet"] and slot.snap.id == id:
 				_queue.erase(slot.key)
 				_slots.erase(slot_id)
-	for kind: StringName in [&"icon",&"preview",&"atlas",&"star"]:
-		if kind == &"star":
+	for kind: StringName in [&"icon",&"preview",&"atlas",&"star",&"planet"]:
+		if kind in [&"star", &"planet"]:
 			if not (flags & (UniverseState.Change.ICON | UniverseState.Change.PREVIEW | UniverseState.Change.OBJECTS)):
 				continue
 		elif not (flags & (UniverseState.Change.PREVIEW if kind == &"preview" else UniverseState.Change.ICON)) and not (flags & UniverseState.Change.OBJECTS):
@@ -193,12 +193,12 @@ func _slot(id: StringName, kind: StringName, dims: Vector2i = Vector2i.ZERO) -> 
 	if not state: return {}
 	var w: GravityWellDef
 	var snap: Dictionary
-	if kind == &"star":
+	if kind in [&"star", &"planet"]:
 		var parts := KnowledgeRef.parse(id)
-		if parts.size() != 3 or parts[0] != "star": return {}
+		if parts.size() != 3 or parts[0] != String(kind): return {}
 		w = state.get_well(parts[1])
 		if not w: return {}
-		snap = WellSnapshot.single_star(w,parts[2])
+		snap = WellSnapshot.single_star(w, parts[2]) if kind == &"star" else WellSnapshot.single_planet(w, parts[2])
 		if snap.is_empty(): return {}
 	else:
 		w = state.get_well(id)
@@ -216,7 +216,7 @@ func _slot(id: StringName, kind: StringName, dims: Vector2i = Vector2i.ZERO) -> 
 		canonical_parts.append(WellPreviewRenderer.VIEW_SIZE)
 	var canonical := WellSnapshot.canonical(canonical_parts)
 	_sequence += 1
-	var data := {"id":id, "kind":kind, "dims":dims, "key":canonical.sha256_text(), "snap":snap, "version":_sequence, "generation":generation, "override":null if kind == &"star" else (w.visual.custom_portrait if kind == &"preview" else w.visual.custom_icon), "failed":false}
+	var data := {"id":id, "kind":kind, "dims":dims, "key":canonical.sha256_text(), "snap":snap, "version":_sequence, "generation":generation, "override":null if kind in [&"star", &"planet"] else (w.visual.custom_portrait if kind == &"preview" else w.visual.custom_icon), "failed":false}
 	_slots[slot_id] = data
 	return data
 

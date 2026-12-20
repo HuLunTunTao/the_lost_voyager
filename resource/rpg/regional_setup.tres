@@ -11,7 +11,7 @@ id = &"qiming_civil"
 display_name = "启明星域政府"
 badge = ExtResource("3")
 color = Color(0.37, 0.79, 0.69, 1)
-summary = "启明港与双潮湾的地方公共机构。辖区预算汇总，不另设重复金库。"
+summary = "启明港、双潮湾、镜海与长夏庭的地方公共机构。辖区预算汇总，不另设重复金库。"
 
 [sub_resource type="Resource" id="iron"]
 script = ExtResource("2")
@@ -19,7 +19,7 @@ id = &"iron_civil"
 display_name = "赤铁自治政府"
 badge = ExtResource("4")
 color = Color(0.94, 0.65, 0.33, 1)
-summary = "负责赤铁矿带与琥珀炉的区域财政及公共服务，独立于当地矿业公司。"
+summary = "负责赤铁矿带、琥珀炉与烬门的区域财政及公共服务，独立于当地矿业公司。"
 
 [resource]
 script = ExtResource("1")
@@ -29,5 +29,8 @@ regional_rules = {
 &"twin_tide": [&"qiming_civil", 200],
 &"red_iron_belt": [&"iron_civil", 300],
 &"amber_forge": [&"iron_civil", 500],
+&"mirror_sea": [&"qiming_civil", 300],
+&"ever_summer": [&"qiming_civil", 200],
+&"ember_gate": [&"iron_civil", 500],
 &"shattered_rim": [&"shattered_freeport", 100]
 }

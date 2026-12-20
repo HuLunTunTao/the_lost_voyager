@@ -2,6 +2,16 @@ class_name EconomySimulation
 extends RefCounted
 
 const INDUSTRY := {
+	"mirror_center": {"fusion_cell": -3, "compute_chip": 3, "synth_milk_tea": -1},
+	"silver_ring": {"red_iron_ore": -1, "fusion_cell": 3},
+	"silent_eye": {"fusion_cell": -1, "compute_chip": -2, "synth_milk_tea": -1},
+	"summer_port": {"fusion_cell": -1, "compute_chip": -1, "synth_milk_tea": 2},
+	"green_ear": {"fusion_cell": -3, "compute_chip": -1, "synth_milk_tea": 3},
+	"sunny_river": {"red_iron_ore": -1, "fusion_cell": -1, "compute_chip": -1, "synth_milk_tea": -3},
+	"shepherd": {"red_iron_ore": -2, "fusion_cell": 3, "compute_chip": -1},
+	"ember_fort": {"red_iron_ore": -2, "fusion_cell": -2, "compute_chip": -2, "synth_milk_tea": -1},
+	"ash_yard": {"red_iron_ore": 3, "fusion_cell": -1},
+	"pier_seven": {"fusion_cell": 1, "compute_chip": 1, "synth_milk_tea": -2},
 	"tide_port":{"fusion_cell":-2,"synth_milk_tea":2},
 	"forge_station":{"red_iron_ore":-2,"fusion_cell":2,"synth_milk_tea":-1},
 	"qiming_station":{"compute_chip":3,"synth_milk_tea":3,"red_iron_ore":-2,"fusion_cell":-2},

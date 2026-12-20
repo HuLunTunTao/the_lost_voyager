@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/star.tscn" id="Body"]
+
+[node name="RedDwarf" instance=ExtResource("Body")]
+body_diameter = 165.0
+dark_color = Color(0.419608, 0.027451, 0.113725, 1)
+mid_color = Color(0.843137, 0.180392, 0.129412, 1)
+bright_color = Color(1, 0.666667, 0.313725, 1)
+glow_color = Color(0.921569, 0.192157, 0.0901961, 1)
+corona_color = Color(1, 0.188235, 0.12549, 1)
+pixel_cells = 85.0
+noise_scale = 1.55
+color_bands = 7.0
+animation_speed = 0.36

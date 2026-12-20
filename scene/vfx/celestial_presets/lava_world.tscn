@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/planet.tscn" id="Body"]
+
+[node name="LavaWorld" instance=ExtResource("Body")]
+body_diameter = 1660.0
+abyss_color = Color(0.0745098, 0.0588235, 0.12549, 1)
+ocean_color = Color(0.156863, 0.113725, 0.172549, 1)
+coast_color = Color(0.262745, 0.14902, 0.196078, 1)
+land_color = Color(0.376471, 0.196078, 0.219608, 1)
+highland_color = Color(0.564706, 0.25098, 0.184314, 1)
+ice_color = Color(0.776471, 0.341176, 0.141176, 1)
+cloud_dark_color = Color(0.435294, 0.160784, 0.145098, 1)
+cloud_bright_color = Color(0.956863, 0.568627, 0.341176, 1)
+atmosphere_inner_color = Color(1, 0.341176, 0.141176, 0.686275)
+atmosphere_outer_color = Color(0.913725, 0.12549, 0.0823529, 0.243137)
+cloud_cover = 0.00
+cloud_shadows = false
+surface_cells = 8
+pixel_cells = 221.0
+surface_style = 4
+animation_speed = 0.16
+sun_direction = Vector3(-1, 0.68, 0.1)

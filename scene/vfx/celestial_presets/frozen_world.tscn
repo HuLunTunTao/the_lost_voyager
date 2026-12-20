@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scene/vfx/planet.tscn" id="Body"]
+
+[node name="FrozenWorld" instance=ExtResource("Body")]
+body_diameter = 440.0
+abyss_color = Color(0.0980392, 0.207843, 0.447059, 1)
+ocean_color = Color(0.278431, 0.458824, 0.639216, 1)
+coast_color = Color(0.545098, 0.662745, 0.803922, 1)
+land_color = Color(0.709804, 0.839216, 0.929412, 1)
+highland_color = Color(0.866667, 0.921569, 1, 1)
+ice_color = Color(0.972549, 1, 1, 1)
+cloud_dark_color = Color(0.74902, 0.803922, 0.937255, 1)
+cloud_bright_color = Color(0.917647, 1, 1, 1)
+atmosphere_inner_color = Color(0.603922, 0.811765, 0.937255, 0.458824)
+atmosphere_outer_color = Color(0.396078, 0.619608, 1, 0.145098)
+cloud_cover = 0.00
+cloud_shadows = false
+surface_cells = 10
+pixel_cells = 105.0
+surface_style = 2
+animation_speed = 0.16
+sun_direction = Vector3(-1, 0.25, -0.4)

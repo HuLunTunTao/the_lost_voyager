@@ -99,6 +99,27 @@ const _DEFAULT_MAT: ShaderMaterial = preload("res://resource/shader/space/planet
 		surface_secondary = value
 		_apply_look()
 
+## 地表结构，普通模式保留原有地形。
+@export_enum("普通", "海洋", "冰裂", "气态", "熔岩", "陨石坑") var surface_style: int = 0:
+	set(value):
+		surface_style = value
+		_apply_look()
+## 在星体前后绘制环带，直径包含外环。
+@export var ring_enabled: bool = false:
+	set(value):
+		ring_enabled = value
+		_apply_look()
+## 环带长轴的屏幕倾角，单位为度。
+@export_range(-90.0, 90.0, 1.0) var ring_angle: float = 0.0:
+	set(value):
+		ring_angle = value
+		_apply_look()
+## 环带颜色和最大不透明度。
+@export var ring_color: Color = Color(1.0, 0.85, 0.63, 0.84):
+	set(value):
+		ring_color = value
+		_apply_look()
+
 @export_group("动画速度")
 ## 自转、云层移动、云形变化一起乘这个倍率。
 @export_range(0.0, 4.0, 0.01) var animation_speed: float = 1.0:
@@ -270,6 +291,10 @@ func _apply_look() -> void:
 	mat.set_shader_parameter("cloud_1_cover", cloud_cover)
 	mat.set_shader_parameter("display_cloud_shadows", cloud_shadows)
 	mat.set_shader_parameter("surface_secondary_enabled", surface_secondary)
+	mat.set_shader_parameter("surface_style", surface_style)
+	mat.set_shader_parameter("ring_enabled", ring_enabled)
+	mat.set_shader_parameter("ring_angle", ring_angle)
+	mat.set_shader_parameter("ring_color", ring_color)
 	mat.set_shader_parameter("surface_primary_cell_amount", surface_cells)
 	mat.set_shader_parameter("surface_secondary_cell_amount", surface_cells * 2)
 	mat.set_shader_parameter("cloud_1_cell_amount", surface_cells)
