@@ -38,10 +38,10 @@ func _preview() -> void:
 	var active := plan!=null and plan.enabled
 	%From.text = home.display_name if home else "暂无可用起航站"
 	%Elapsed.text = "%d 周期" % preview.cycles if preview.reachable else "断开"
-	%Price.text = "%d Cr / 1 组电池" % preview.cost if preview.cost>0 else "暂无电池报价"
+	%Price.text = "%d Cr / 1 组电池" % preview.cost if preview.cost>0 else "当前无可购电池"
 	%Public.text = CivicAffairs.posture_title(affairs.posture(_state))
 	var actual := _state.civil_ops.jobs.get(plan.ship) as CivilianJob if plan and plan.job>0 else null
-	%Readout.text = ("当值经理可安排已有货船；实际开航才购料。" if not plan else (
+	%Readout.text = ("行情仅供参考。开航前按当时的库存、价格与公司准备金核验，超过授权上限不会扣款。" if not plan else (
 		plan.note if not actual else "%s · %s · 下次复核第 %d 周期" % [actual.label(),plan.note,actual.due]))
 	%Schedule.disabled = active or _ship().is_empty()
 	%Stop.disabled = not active

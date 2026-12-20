@@ -194,7 +194,8 @@ func hint(s: UniverseState,company: StringName,ship_id: StringName) -> Dictionar
 	if not ship or ship.company!=company: return {"reachable":false,"cost":0,"cycles":0,"site":&""}
 	var market := s.market_for(ship.station)
 	var distance: int = s.civil_ops.reachable(s,ship.well).get(REGION,-1)
-	return {"reachable":distance>=0,"cost":market.buy_price(FUEL) if market else 0,"cycles":maxi(1,2*distance),"site":ship.station}
+	var quote := market.preview_trade(FUEL,1,true) if market else {}
+	return {"reachable":distance>=0,"cost":quote.get("total",0),"cycles":maxi(1,2*distance),"site":ship.station}
 
 func schedule(s: UniverseState,actor: StringName,company: StringName,ship_id: StringName,repeat: bool,cap: int) -> Dictionary:
 	var firm := s.enterprise.company(s,company)
