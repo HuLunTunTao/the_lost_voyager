@@ -1,0 +1,156 @@
+[gd_resource type="Resource" script_class="PersonCatalog" load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://scripts/rpg/person_catalog.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/rpg/person_definition.gd" id="2"]
+
+[sub_resource type="Resource" id="player"]
+script = ExtResource("2")
+person_id = "player"
+display_name = "自由舰长"
+opening_account = true
+government_skill = 50
+business_skill = 55
+administration_skill = 60
+ambition = 50
+
+[sub_resource type="Resource" id="xiaohu"]
+script = ExtResource("2")
+person_id = "xiaohu"
+display_name = "小胡"
+enterprise_eligible = true
+opening_account = true
+government_skill = 35
+business_skill = 70
+administration_skill = 55
+ambition = 85
+
+[sub_resource type="Resource" id="xingjian"]
+script = ExtResource("2")
+person_id = "xingjian"
+display_name = "小明"
+interaction_id = &"npc_xingjian"
+opening_account = true
+government_skill = 40
+business_skill = 78
+administration_skill = 65
+ambition = 50
+
+[sub_resource type="Resource" id="lingyin"]
+script = ExtResource("2")
+person_id = "lingyin"
+display_name = "小红"
+interaction_id = &"npc_lingyin"
+enterprise_eligible = true
+opening_account = true
+government_skill = 30
+business_skill = 68
+administration_skill = 55
+ambition = 20
+
+[sub_resource type="Resource" id="bailu"]
+script = ExtResource("2")
+person_id = "bailu"
+display_name = "小蓝"
+interaction_id = &"npc_bailu"
+enterprise_eligible = true
+opening_account = true
+government_skill = 45
+business_skill = 55
+administration_skill = 68
+ambition = 50
+
+[sub_resource type="Resource" id="ajiu"]
+script = ExtResource("2")
+person_id = "ajiu"
+display_name = "小方"
+interaction_id = &"npc_ajiu"
+enterprise_eligible = true
+opening_account = true
+government_skill = 72
+business_skill = 38
+administration_skill = 45
+ambition = 85
+
+[sub_resource type="Resource" id="administration_qiming_civil"]
+script = ExtResource("2")
+person_id = "administration_qiming_civil"
+display_name = "温岚"
+initial_leadership = &"qiming_civil"
+government_skill = 55
+business_skill = 60
+administration_skill = 72
+ambition = 50
+
+[sub_resource type="Resource" id="administration_iron_civil"]
+script = ExtResource("2")
+person_id = "administration_iron_civil"
+display_name = "闻铸"
+initial_leadership = &"iron_civil"
+government_skill = 68
+business_skill = 52
+administration_skill = 60
+ambition = 50
+
+[sub_resource type="Resource" id="office_applicant_0"]
+script = ExtResource("2")
+person_id = "office_applicant_0"
+display_name = "林岚"
+office_applicant = true
+government_skill = 78
+business_skill = 42
+administration_skill = 50
+ambition = 50
+
+[sub_resource type="Resource" id="office_applicant_1"]
+script = ExtResource("2")
+person_id = "office_applicant_1"
+display_name = "梁澈"
+office_applicant = true
+government_skill = 45
+business_skill = 80
+administration_skill = 48
+ambition = 50
+
+[sub_resource type="Resource" id="office_applicant_2"]
+script = ExtResource("2")
+person_id = "office_applicant_2"
+display_name = "闻舒"
+office_applicant = true
+government_skill = 38
+business_skill = 52
+administration_skill = 82
+ambition = 50
+
+[sub_resource type="Resource" id="office_applicant_3"]
+script = ExtResource("2")
+person_id = "office_applicant_3"
+display_name = "陆原"
+office_applicant = true
+government_skill = 60
+business_skill = 60
+administration_skill = 60
+ambition = 50
+
+[sub_resource type="Resource" id="office_applicant_4"]
+script = ExtResource("2")
+person_id = "office_applicant_4"
+display_name = "秦禾"
+office_applicant = true
+government_skill = 70
+business_skill = 45
+administration_skill = 72
+ambition = 50
+
+[sub_resource type="Resource" id="office_applicant_5"]
+script = ExtResource("2")
+person_id = "office_applicant_5"
+display_name = "柏川"
+office_applicant = true
+government_skill = 64
+business_skill = 66
+administration_skill = 56
+ambition = 50
+
+[resource]
+script = ExtResource("1")
+people = Array[ExtResource("2")]([SubResource("player"), SubResource("xiaohu"), SubResource("xingjian"), SubResource("lingyin"), SubResource("bailu"), SubResource("ajiu"), SubResource("administration_qiming_civil"), SubResource("administration_iron_civil"), SubResource("office_applicant_0"), SubResource("office_applicant_1"), SubResource("office_applicant_2"), SubResource("office_applicant_3"), SubResource("office_applicant_4"), SubResource("office_applicant_5")])

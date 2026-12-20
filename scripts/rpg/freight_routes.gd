@@ -71,8 +71,8 @@ static func _edge(s: UniverseState, from_market: StationMarketState, to_market: 
 		var stock := from_market.stock_of(cid)
 		var target_stock := to_market.stock_of(cid)
 		var available := mini(cap,stock-reserve_qty)
-		if cid==CivilianRefinery.FEED:
-			available = mini(available,s.refinery.feed_room(s,to_market))
+		if bounded_material(cid):
+			available = mini(available,material_room(s,to_market,cid))
 		var cost := 0
 		var sale := 0
 		for i in available:
@@ -135,3 +135,15 @@ static func lanes(s: UniverseState, risk: int) -> Array[Dictionary]:
 
 static func lane_key(origin: StringName, dest: StringName) -> String:
 	return "%d:%s%s" % [origin.length(), origin, dest]
+
+## 实物货源的仓位扣除已经装运的数量；预订仓容约束同样适用于玩家。
+static func bounded_material(item: StringName) -> bool:
+	return item in [CivilianRefinery.FEED,CivilianFabrication.FEED]
+
+static func material_room(s: UniverseState, station: StationMarketState, item: StringName) -> int:
+	var room := 2*station.target_stock_of(item)-station.stock_of(item)
+	for vessel: ConvoyState in s.economy.fleet.ships.values():
+		if vessel.destination_station==station.station_id and vessel.commodity==item and vessel.quantity>0 \
+				and vessel.phase in [ConvoyState.Phase.OUTBOUND,ConvoyState.Phase.JUMPING,ConvoyState.Phase.INBOUND]:
+			room -= vessel.quantity
+	return maxi(0,room)

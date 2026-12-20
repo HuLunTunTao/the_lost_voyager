@@ -105,9 +105,38 @@ static func check(s: UniverseState) -> String:
 	for key in peer.mandates:
 		if not s.governance.governments.has(key) or not peer.mandates[key] is bool:
 			return "双边代表权"
+	var property := s.facilities
+	if property.next_id<1 or property.offers.size()>30:
+		return "产权登记范围"
+	var sequence := property.next_id
+	var pending := {}
+	for site in property.titles:
+		var deed := property.titles[site] as FacilityTitle
+		if not FacilityRegistry.ASSETS.has(site) or not deed or deed.station!=site or deed.serial<1 \
+				or deed.date<0 or deed.date>s.clock.cycle or deed.source.is_empty() or not _organization(s,deed.owner):
+			return "产权身份"
+	for site in FacilityRegistry.ASSETS:
+		if s.get_station(site) and not property.titles.has(site):
+			return "缺少已登记的地上资产"
+	for offer: FacilityOffer in property.offers:
+		if offer.id<=0 or offer.id>=sequence or offer.status<0 or offer.status>FacilityOffer.Status.EXPIRED \
+				or not property.titles.has(offer.station) or not _organization(s,offer.seller) or not _organization(s,offer.buyer) \
+				or offer.seller==offer.buyer or offer.awaiting not in [offer.seller,offer.buyer] \
+				or offer.compensation<1 or offer.compensation>6000 or offer.revised<1 or offer.revised>3 \
+				or offer.title_serial<1 or offer.answer_at<2 or offer.deadline!=offer.answer_at+8:
+			return "产权补偿提案"
+		if offer.active():
+			if pending.has(offer.station): return "同一民用资产存在两个待决报价"
+			pending[offer.station] = true
+		sequence = offer.id
 	var refinery := s.refinery
 	if refinery.reserve<0 or refinery.harvested<0 or refinery.reserve+refinery.harvested!=CivilianRefinery.CAPACITY 			or not _order(refinery.batch,CivilianRefinery.DEST,CivilianRefinery.FUEL,{CivilianRefinery.FEED:2,CivilianRefinery.ORE:1},3,1):
 		return "民用燃料生产"
+	var fabrication := s.fabrication
+	if fabrication.reserve<0 or fabrication.reclaimed<0 or fabrication.reserve+fabrication.reclaimed!=CivilianFabrication.CAPACITY \
+			or not _order(fabrication.batch,CivilianFabrication.DEST,CivilianFabrication.CHIPS, \
+				{CivilianFabrication.FEED:2,CivilianFabrication.POWER:1},3,1):
+		return "民用芯片生产"
 	if s.reputation.events.size()>CivicReputation.LIMIT or s.reputation.evidence.size()>512:
 		return "民事信誉记录范围"
 	for observer in s.reputation.scores:
@@ -132,6 +161,9 @@ static func check(s: UniverseState) -> String:
 		if not assigned or supply.shipment_ref!="%s/%d" % [assigned.id,assigned.trip] or assigned.contract!=CivilianSupply.CONTRACT_ID:
 			return "公共订单承运"
 	return ""
+
+static func _organization(s: UniverseState, id: StringName) -> bool:
+	return s.equity.companies.has(id) or s.governance.governments.has(id)
 
 static func _order(order: IndustryOrder, site: StringName, item: StringName, input: Dictionary, qty: int, length: int) -> bool:
 	return order.station==site and order.output==item and order.inputs==input and order.quantity==qty 		and order.duration==length and order.stage>=0 and order.stage<=IndustryOrder.Stage.COMPLETE 		and order.next_cycle>=0 and order.batches>=0

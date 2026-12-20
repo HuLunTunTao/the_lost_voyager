@@ -10,7 +10,6 @@ const REPAIR := 400
 const POLICIES := ["保守", "均衡", "激进"]
 const RISKS := [30, 20, 10]
 const RETAIN := [2.0, 1.5, 1.0]
-const CANDIDATES := ["lingyin", "ajiu", "bailu", "xiaohu"]
 var offer := {}
 var inbox: Array[Dictionary] = []
 var founded := ""
@@ -29,12 +28,6 @@ func setup(s: UniverseState) -> void:
 	s.ledger.open("float")
 	for ship: ConvoyState in s.economy.fleet.ships.values():
 		s.ledger.external(ship.company, 5000, "开局经营金", ship.id)
-	for id in ["player","xiaohu","xingjian","lingyin","bailu","ajiu"]:
-		var p := PersonState.new(id, s.equity.title(id), int({"xiaohu":75,"lingyin":20,"ajiu":85}.get(id, 50)))
-		p.can_manage_enterprise = id in CANDIDATES
-		s.people[id] = p
-		if id != "player":
-			s.ledger.open(id)
 	s.people.player.job = "舰长"
 	s.people.xingjian.job = "创始人"
 	s.people.xingjian.employer = "startup"
@@ -101,7 +94,7 @@ func _found(s: UniverseState, actor: String, title: String, capital: int, partne
 	title = title.strip_edges()
 	if title.is_empty() or title.length() > 24 or title.to_lower() in ["isa","icb","unknown","星际管理局","星际中央银行","未披露代持"]:
 		return _fail("请输入 1～24 字的非保留名称")
-	for key in EquityGraph.NAMES.keys() + s.equity.companies.keys():
+	for key in EquityGraph.NAMES.keys() + s.equity.companies.keys() + s.people.keys():
 		var label: String = EquityGraph.NAMES.get(key, s.equity.title(key))
 		if label.nocasecmp_to(title) == 0 or str(key).nocasecmp_to(title) == 0:
 			return _fail("名称已被使用")

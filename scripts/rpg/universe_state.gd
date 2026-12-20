@@ -20,6 +20,7 @@ var disputes := JurisdictionDisputes.new()
 var peer_claims := GovernmentPeerService.new()
 var reputation := CivicReputation.new()
 var civil_ops := CivilianOperations.new()
+var facilities := FacilityRegistry.new()
 var military := {
 	&"qiming_guard": MilitaryOrganization.new(&"qiming_guard", "启明星域卫队", &"qiming_civil", "卫队总长"),
 	&"shield_escort": MilitaryOrganization.new(&"shield_escort", "盾卫护航队", &"qiming_shield", "护航队长"),
@@ -145,6 +146,7 @@ var clock := GameClock.new()
 var economy := EconomySimulation.new()
 var supply := CivilianSupply.new()
 var refinery := CivilianRefinery.new()
+var fabrication := CivilianFabrication.new()
 var equity := EquityGraph.new()
 var exchange := StockExchange.new()
 var venture := VentureSimulation.new()
@@ -240,12 +242,15 @@ static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> Univer
 			"detail": "建议在启明港酒馆拉一位靠谱僚机再去碰瓷。",
 		},
 	]
+	PersonDirectory.setup(state)
 	state.economy.setup(state, seed_value)
 	state.enterprise.setup(state)
 	state.governance.tax_enabled = tax_enabled
 	state.governance.setup(state)
 	state.supply.configure(state)
 	state.refinery.configure(state)
+	state.fabrication.configure(state)
+	state.facilities.setup(state)
 	state.disputes.setup(state)
 	for issue in PersonDirectory.validate(state):
 		push_error("具名人物引用无效：" + issue)
@@ -528,7 +533,7 @@ func buy_commodity(station_id: StringName, commodity_id: StringName, quantity: i
 func sell_limit(station_id: StringName, commodity_id: StringName) -> int:
 	var owned := cargo_qty(commodity_id)
 	var market := market_for(station_id)
-	return mini(owned,refinery.feed_room(self,market)) if commodity_id==CivilianRefinery.FEED and market else owned
+	return mini(owned,FreightRoutes.material_room(self,market,commodity_id)) if FreightRoutes.bounded_material(commodity_id) and market else owned
 
 
 func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: int, expected: Array = []) -> Dictionary:

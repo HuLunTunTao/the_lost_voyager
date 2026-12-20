@@ -12,7 +12,7 @@ func _ready() -> void:
 func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 	_state = s
 	_station = station
-	visible = station in [CivilianSupply.MINE,CivilianSupply.PLANT,CivilianSupply.YARD,CivilianRefinery.SOURCE,CivilianRefinery.DEST] and s.market_for(station) != null
+	visible = station in [CivilianSupply.MINE,CivilianSupply.PLANT,CivilianSupply.YARD,CivilianRefinery.SOURCE,CivilianRefinery.DEST,CivilianFabrication.SOURCE,CivilianFabrication.DEST] and s.market_for(station) != null
 	if not visible:
 		return
 	var chain := s.supply
@@ -54,6 +54,17 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 			%Feeder.text = "牧神采集站   ›   银环能源站"
 			%Title.text = "02   民用聚变燃料精炼"
 			order = s.refinery.batch
+		CivilianFabrication.SOURCE:
+			%Feeder.text = "晴川居住站   ›   镜海星网中心"
+			%Title.text = "01   民用基片回收"
+			%Status.text = "已分拣 %d · 剩余 %d" % [s.fabrication.reclaimed,s.fabrication.reserve]
+			%Inputs.text = "每周期最多 %d 组；满仓停工，不会凭空生料。" % CivilianFabrication.RATE
+			%Progress.max_value = CivilianFabrication.CAPACITY
+			%Progress.value = s.fabrication.reclaimed
+		CivilianFabrication.DEST:
+			%Feeder.text = "晴川居住站   ›   镜海星网中心"
+			%Title.text = "02   民用芯片制造"
+			order = s.fabrication.batch
 		CivilianSupply.YARD:
 			%Title.text = "03   民用货船工程"
 			order = chain.yard
@@ -76,7 +87,7 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 				missing.append("%s %d" % [s.commodities[cid].display_name,qty])
 		%Inputs.text = "缺料：%s" % "、".join(missing) if not missing.is_empty() else "材料已齐；验收前不出货。"
 		if order.stage == IndustryOrder.Stage.COMPLETE:
-			%Inputs.text = "批次 %d  ·  验收后入库" % order.batches if station in [CivilianSupply.PLANT,CivilianRefinery.DEST] else "船体编号  " + chain.hull_serial
+			%Inputs.text = "批次 %d  ·  验收后入库" % order.batches if station in [CivilianSupply.PLANT,CivilianRefinery.DEST,CivilianFabrication.DEST] else "船体编号  " + chain.hull_serial
 
 func _update_contract(s: UniverseState, chain: CivilianSupply) -> void:
 	var r := s.governance.region(CivilianSupply.YARD_WELL)

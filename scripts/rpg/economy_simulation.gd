@@ -2,7 +2,7 @@ class_name EconomySimulation
 extends RefCounted
 
 const INDUSTRY := {
-	"mirror_center": {"fusion_cell": -3, "compute_chip": 3, "synth_milk_tea": -1},
+	"mirror_center": {"synth_milk_tea": -1},
 	"silver_ring": {},
 	"silent_eye": {"fusion_cell": -1, "compute_chip": -2, "synth_milk_tea": -1},
 	"summer_port": {"fusion_cell": -1, "compute_chip": -1, "synth_milk_tea": 2},
@@ -50,6 +50,7 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 	s.disputes.advance(s)
 	s.peer_claims.advance(s)
 	s.civil_ops.advance(s)
+	s.facilities.advance(s)
 	s.corporate_governance.advance(s)
 	s.venture.start(s)
 	for station in INDUSTRY:
@@ -86,6 +87,7 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 				market.entries[cid].stock = maxi(0,stock+change)
 	s.supply.advance(s,now_cycle)
 	s.refinery.advance(s,now_cycle)
+	s.fabrication.advance(s,now_cycle)
 	# 轮换调度优先级，避免同一艘船抢走所有高收益航线。
 	var all := fleet.ships.values()
 	for i in all.size():

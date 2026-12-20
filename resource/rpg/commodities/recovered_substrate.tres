@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CommodityDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rpg/commodity_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"recovered_substrate"
+display_name = "回收硅基料"
+description = "晴川居住站回收有限的废旧基片；镜海星网中心用真实运抵的基片和电池制造民用计算芯片。"
+base_price = 64
+cargo_volume = 1
+category = &"material"

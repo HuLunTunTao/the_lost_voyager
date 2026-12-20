@@ -5,7 +5,7 @@ extends RefCounted
 const TOTAL := 10000.0
 const NAMES := {
 	"mirror_info":"镜海信息技术公司", "summer_food":"长夏食品联合公司",
-	"player":"自由舰长", "tycoon":"天穹财阀", "xingjian":"小明", "xiaohu":"小胡", "bailu":"小蓝", "lingyin":"小红", "ajiu":"小方", "fund":"星云 VC",
+	"tycoon":"天穹财阀", "fund":"星云 VC",
 	"qiming_shield":"启明盾卫私人军事公司",
 	"holding":"天穹控股", "spv":"碎星离岸 SPV", "float":"流通股池",
 	"stlg":"星穹物流", "qiming_commerce":"启明商业", "red_iron_mining":"赤铁矿业",
@@ -46,12 +46,14 @@ func title(id: StringName) -> String:
 		return "未披露代持"
 	if companies.has(id):
 		return companies[id].title
-	return government_titles.get(id, NAMES.get(id, String(id)))
+	var entry := PersonDirectory.authored(id)
+	return entry.display_name if entry else government_titles.get(id,NAMES.get(id,String(id)))
 
 func visible(id: StringName) -> bool:
 	if id == &"unknown" or (id == &"spv" and not revealed):
 		return false
-	return companies.has(id) or NAMES.has(id) or government_titles.has(id)
+	var person := PersonDirectory.authored(id)
+	return companies.has(id) or NAMES.has(id) or government_titles.has(id) or (person!=null and person.opening_account)
 
 # 股东 → 被投公司反向索引，翻页和拖拽时不扫描全部公司。
 func investments(id: StringName) -> Dictionary:

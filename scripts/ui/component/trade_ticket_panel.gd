@@ -164,7 +164,7 @@ func refresh() -> void:
 		var contract := String(quote.get("contract",""))
 		_limit_label.text = "公共采购 · 港务补给验收，不进入现货库存" if not contract.is_empty() else (
 			"最多可卖 %d 件（持有 %d 件）" % [max_qty,_state.cargo_qty(_selected)])
-		if _selected==CivilianRefinery.FEED and max_qty<_state.cargo_qty(_selected):
+		if FreightRoutes.bounded_material(_selected) and max_qty<_state.cargo_qty(_selected):
 			_limit_label.text += " · 原料仓容含在途预留"
 
 	_detail_box.visible = actual_qty > 0

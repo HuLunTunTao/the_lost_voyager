@@ -28,23 +28,6 @@ const GOVERNMENT_BASE_INFLUENCE := 20
 const ENTERPRISE_BASE_INFLUENCE := 20
 const INFLUENCE_LIMIT := 100
 const INFLUENCE_PRICE := 5
-const OFFICE_APPLICANTS := [
-	{"id":"office_applicant_0","name":"林岚","military":78,"economy":42,"administration":50},
-	{"id":"office_applicant_1","name":"梁澈","military":45,"economy":80,"administration":48},
-	{"id":"office_applicant_2","name":"闻舒","military":38,"economy":52,"administration":82},
-	{"id":"office_applicant_3","name":"陆原","military":60,"economy":60,"administration":60},
-	{"id":"office_applicant_4","name":"秦禾","military":70,"economy":45,"administration":72},
-	{"id":"office_applicant_5","name":"柏川","military":52,"economy":74,"administration":40},
-]
-const PERSON_SKILLS := {
-	"player":[50,55,60],
-	"xiaohu":[35,70,55],
-	"lingyin":[30,68,55],
-	"ajiu":[72,38,45],
-	"bailu":[45,55,68],
-	"xingjian":[40,78,65],
-}
-
 var regions: Dictionary = {}
 var governments: Dictionary = {}
 var _company_profiles: Dictionary = {}
@@ -54,35 +37,13 @@ var influence_points: Dictionary = {}
 var tax_enabled := true
 
 func setup(s: UniverseState) -> void:
-	for i in SETUP.governments.size():
-		var profile := SETUP.governments[i]
-		var officer := StringName("administration_" + String(profile.id))
-		var person := PersonState.new(officer, "温岚" if i == 0 else "闻铸", 50)
-		person.known = true
-		person.job = "政府首脑"
-		person.military_skill = 55 if i == 0 else 68
-		person.economy_skill = 60 if i == 0 else 52
-		person.administration_skill = 72 if i == 0 else 60
-		s.people[officer] = person
+	for profile in SETUP.governments:
+		var officer := PersonDirectory.leader(profile.id)
 		s.factions[profile.id] = profile
-		# 政府持股收益独立入账，不计入玩家余额或重复计入辖区金库。
+		# 政府股息在独立账户；地方金库仍独立。
 		s.ledger.open(String(profile.id))
 		s.equity.government_titles[profile.id] = profile.display_name
-		governments[profile.id] = GovernmentState.new(profile, officer)
-	for id in PERSON_SKILLS:
-		if not s.people.has(id):
-			continue
-		var abilities: Array = PERSON_SKILLS[id]
-		var person: PersonState = s.people[id]
-		person.military_skill = int(abilities[0])
-		person.economy_skill = int(abilities[1])
-		person.administration_skill = int(abilities[2])
-	for entry in OFFICE_APPLICANTS:
-		var applicant := PersonState.new(String(entry.id),String(entry.name),50)
-		applicant.military_skill = int(entry.military)
-		applicant.economy_skill = int(entry.economy)
-		applicant.administration_skill = int(entry.administration)
-		s.people[applicant.id] = applicant
+		governments[profile.id] = GovernmentState.new(profile,officer)
 	for id in SETUP.regional_rules:
 		if not s.wells.has(id):
 			continue
@@ -251,7 +212,9 @@ func project_influence(s: UniverseState, org_id: StringName, well_id: StringName
 
 func office_source_valid(s: UniverseState, person: PersonState, source: StringName) -> bool:
 	match source:
-		&"public": return person.id.begins_with("office_applicant_")
+		&"public":
+			var entry := PersonDirectory.authored(StringName(person.id))
+			return entry!=null and entry.office_applicant
 		&"retainer": return person.known
 		&"invite": return person.can_manage_enterprise
 	return false

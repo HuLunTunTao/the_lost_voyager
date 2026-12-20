@@ -92,7 +92,13 @@ func _run() -> void:
 	check(page.get_node("%Tabs").get_child_count() == 4,"行政、内阁、军事和投资四个页签")
 	page._toggle_regions()
 	var grid := page.get_node("%Rows").find_children("*","GridContainer",true,false)[0] as GridContainer
-	check(grid.columns == 3 and grid.get_child_count() == 2,"辖区横排")
+	var direct_regions := 0
+	for territory: RegionalState in s.governance.regions.values():
+		if territory.holder==&"qiming_civil" and territory.kind==RegionalState.Authority.GOVERNMENT:
+			direct_regions += 1
+	check(direct_regions >= 2 and grid.columns == 3 and grid.get_child_count() == direct_regions,
+		"展开正式辖区逐条对应游戏状态，不硬编码旧世界数量")
+	check(is_instance_valid(page._region_toggle) and page._region_toggle.has_focus(),"展开后键盘焦点留在实际辖区开关")
 	grid.get_child(0).pressed.emit()
 	check(shell.active_app_id() == &"governance","辖区进入区域治理")
 	shell.go_back()

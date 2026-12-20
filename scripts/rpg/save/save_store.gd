@@ -3,7 +3,8 @@ extends RefCounted
 
 const SLOT := "user://voyager_rpg_v1.sav"
 const MAGIC := 0x56524731
-const VERSION := 3
+const VERSION := 4
+const PEER_VERSION := 3
 const REPUTATION_VERSION := 2
 const LEGACY_VERSION := 1
 const MAX_BYTES := 48 * 1024 * 1024
@@ -67,6 +68,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	var candidate := UniverseState.create_new()
 	var known := RpgSaveWorld.catalog(candidate)
 	if legacy: known[1].erase(String(CivilianRefinery.FEED))
+	if version<VERSION: known[1].erase(String(CivilianFabrication.FEED))
 	if data.get("universe") != candidate.universe_key or not RpgSaveWorld.compatible_config(known,data.get("catalog")):
 		return _fail("存档地图或配置版本不兼容")
 	if legacy:
@@ -77,7 +79,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 		old["reputation"] = migration.encode(candidate.reputation)
 		old["civil_ops"] = migration.encode(candidate.civil_ops)
 		old["refinery"] = migration.encode(candidate.refinery)
-	if version<VERSION:
+	if version<PEER_VERSION:
 		var fields: Variant = data.state.get("fields")
 		if not fields is Dictionary or fields.has("peer_claims"):
 			return _fail("旧版双边字段无效")
@@ -92,12 +94,30 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 				if not row is Dictionary: return _fail("旧版财政行无效")
 				row["peer_paid"] = 0
 				row["peer_received"] = 0
+	if version<VERSION:
+		var fields: Variant = data.state.get("fields")
+		if not fields is Dictionary or fields.has("facilities") or fields.has("fabrication"):
+			return _fail("旧版民用产权字段无效")
+		var migration := RpgSaveGraph.new()
+		fields["facilities"] = migration.encode(candidate.facilities)
+		fields["fabrication"] = migration.encode(candidate.fabrication)
+		var layers: Variant = fields.get("governance")
+		if not layers is Dictionary or not layers.get("fields") is Dictionary or not layers.fields.get("regions") is Dictionary:
+			return _fail("旧版辖区字段无效")
+		for region in layers.fields.regions.values():
+			if not region is Dictionary or not region.get("fields") is Dictionary or not region.fields.get("activity") is Dictionary 					or not region.fields.get("periods") is Array:
+				return _fail("旧版预算数据无效")
+			for row in region.fields.periods + [region.fields.activity]:
+				if not row is Dictionary: return _fail("旧版预算行无效")
+				row["facility_paid"] = 0
+				row["facility_received"] = 0
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
 	if not RpgSaveWorld.restore(candidate,data.world) or not RpgSaveWorld.restore_assets(candidate,data.fitting):
 		return _fail("存档不含有效的地图或舰船配置")
 	if legacy: candidate.refinery.configure(candidate)
+	if version<VERSION: candidate.fabrication.configure(candidate)
 	if not _restore_refs(candidate.tablet.messages,data.messages):
 		return _fail("存档通知引用无效")
 	var offer := candidate.enterprise.offer
@@ -128,7 +148,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,REPUTATION_VERSION,VERSION]:
+	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)

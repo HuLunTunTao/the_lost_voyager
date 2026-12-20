@@ -6,7 +6,7 @@ const MARK := &"@voyager.object"
 const MAX_DEPTH := 48
 const MAX_VALUES := 2200000
 var SCHEMA := {
-	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply refinery equity exchange venture feed net_tab last_station_id saved_flight"],
+	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply refinery fabrication equity exchange venture feed net_tab last_station_id saved_flight"],
 	"ledger": [AccountLedger,"balances history sources journal net sequence cycle"],
 	"journal": [FundsJournal,"entries totals actors recorded"],
 	"clock": [GameClock,"cycle seconds remainder"],
@@ -35,11 +35,15 @@ var SCHEMA := {
 	"disputes": [JurisdictionDisputes,"cases next_id"],
 	"dispute": [JurisdictionCase,"id well applicant incumbent awaiting term revision opened reply_after expires compensation service_periods status closed reason"],
 	"refinery": [CivilianRefinery,"reserve harvested batch last_cycle"],
+	"fabrication": [CivilianFabrication,"reserve reclaimed batch last_cycle"],
 	"civic_reputation": [CivicReputation,"scores events evidence"],
 	"civil_operations": [CivilianOperations,"jobs incidents next_id"],
 	"civil_job": [CivilianJob,"id ship company site well home arrived_well incident phase condition due expedited outcome"],
 	"peer_service": [GovernmentPeerService,"mandates cases relations next_id"],
 	"peer_claim": [PeerClaim,"id well claimant counterpart incumbent awaiting player_signatory term kind status revision amount opened answer_at deadline closed note"],
+	"facility_registry": [FacilityRegistry,"titles offers next_id"],
+	"facility_title": [FacilityTitle,"station owner serial date source"],
+	"facility_offer": [FacilityOffer,"id station seller buyer awaiting revised title_serial compensation deadline answer_at status note"],
 	"request": [TabletOpenRequest,"app source subject vessel trip filter_id page station_id well_id company_id term_id previous"],
 }
 

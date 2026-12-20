@@ -22,14 +22,6 @@ func configure(s: UniverseState) -> void:
 	if target and not target.has_commodity(FEED):
 		target.configure_entry(FEED,s.commodities[FEED].base_price,0,22,1.45)
 
-## 只为这条新物料链留仓位。NPC 派单先占用在途余量，玩家也不能抢占已承诺泊位。
-func feed_room(s: UniverseState, station: StationMarketState) -> int:
-	var room := 2*station.target_stock_of(FEED)-station.stock_of(FEED)
-	for vessel: ConvoyState in s.economy.fleet.ships.values():
-		if vessel.destination_station==station.station_id and vessel.commodity==FEED and vessel.quantity>0 				and vessel.phase in [ConvoyState.Phase.OUTBOUND,ConvoyState.Phase.JUMPING,ConvoyState.Phase.INBOUND]:
-			room -= vessel.quantity
-	return maxi(0,room)
-
 func advance(s: UniverseState, cycle: int) -> void:
 	if cycle<=last_cycle: return
 	last_cycle = cycle

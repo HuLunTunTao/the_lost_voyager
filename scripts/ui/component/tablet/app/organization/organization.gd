@@ -13,6 +13,7 @@ const PALE := Color("#b4ced6")
 const TILE := preload("res://scene/ui/component/tablet/app/organization/government_tile.tscn")
 var visuals: WellVisualService
 var _expanded := false
+var _region_toggle: Button
 var _world_icons := {}
 var state: UniverseState
 var subject := "mine"
@@ -559,7 +560,7 @@ func _world_ready(generation: int, id: StringName, kind: StringName, _version: i
 	if generation == visuals.generation and kind == &"icon" and _world_icons.has(id):
 		_world_icons[id].texture = visuals.get_icon(id)
 
-func _group_grid(title: String, count: int, columns: int, action: Callable, caption: String) -> GridContainer:
+func _group_grid(title: String, count: int, columns: int, action: Callable, caption: String, focus_after_toggle := false) -> GridContainer:
 	var header := HBoxContainer.new()
 	%Rows.add_child(header)
 	_label(header,title,GOLD,25)
@@ -569,6 +570,7 @@ func _group_grid(title: String, count: int, columns: int, action: Callable, capt
 		link.text = caption
 		link.pressed.connect(action)
 		header.add_child(link)
+		if focus_after_toggle: _region_toggle = link
 	var rule := ColorRect.new()
 	rule.color = Color("#43586a")
 	rule.custom_minimum_size.y = 2
@@ -597,7 +599,8 @@ func _toggle_regions() -> void:
 	_expanded = not _expanded
 	_render()
 	%Content.scroll_vertical = 0
-	%Rows.get_child(0).get_child(1).grab_focus()
+	if is_instance_valid(_region_toggle) and _region_toggle.is_visible_in_tree():
+		_region_toggle.grab_focus()
 
 func _control_note(stake: Dictionary) -> String:
 	if stake.kind == 1:
@@ -630,7 +633,7 @@ func _government_overview() -> void:
 			else:
 				regions.append(region)
 	var caption := "正式辖区 %d    控股企业治权 %d  〉" % [regions.size(),charters.size()]
-	var grid := _group_grid("区域治权",regions.size()+charters.size(),3,_toggle_regions,"收起治权" if _expanded else caption)
+	var grid := _group_grid("区域治权",regions.size()+charters.size(),3,_toggle_regions,"收起治权" if _expanded else caption,true)
 	var shown := regions.size() if _expanded else mini(regions.size(),3 if charters.is_empty() else 2)
 	for region in regions.slice(0,shown):
 		var note := "首府" if region.well == gov.capital else "正式辖区"

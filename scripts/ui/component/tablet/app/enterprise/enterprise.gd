@@ -846,7 +846,7 @@ func _render_manager_rows() -> void:
 			child.queue_free()
 	var co := service.company(state,selected)
 	if not co: return
-	var ids: Array = service.call("manager_roster",state) if service.has_method("manager_roster") else service.CANDIDATES
+	var ids := service.manager_roster(state)
 	if not ids.has("player"):
 		ids.append("player")
 	var visible: Array[PersonState] = []
