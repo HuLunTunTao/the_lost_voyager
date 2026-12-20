@@ -16,32 +16,50 @@ const LINE := Color("#335462")
 
 var state: UniverseState
 var person_id := ""
+var _rendered_id := ""
 
 func _ready() -> void:
 	%Back.pressed.connect(back_requested.emit)
 
-func bind(s: UniverseState, id: String, with_back: bool = false) -> void:
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_rendered_id = ""
+
+func bind(s: UniverseState, id: String, with_back: bool = false, preserve_view: bool = false) -> void:
 	state = s
+	var keep_view := preserve_view and id == _rendered_id
 	person_id = id
 	%Back.visible = with_back
-	_render()
+	_render(keep_view)
+	_rendered_id = id
 
 
 func focus_back() -> void:
 	if %Back.visible:
 		%Back.grab_focus()
 
-func _render() -> void:
+func _render(keep_view: bool = false) -> void:
 	var body: VBoxContainer = %Body
+	var scroller := $Scroll as ScrollContainer
+	var scroll := 0
+	var focus_path := NodePath()
+	var had_body_focus := false
+	if keep_view:
+		scroll = scroller.scroll_vertical
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus != null and body.is_ancestor_of(focus):
+			had_body_focus = true
+			focus_path = body.get_path_to(focus)
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
 	var person: PersonState = state.people.get(person_id)
 	if person == null:
-		%Title.text = state.equity.title(StringName(person_id))
+		%Title.text = "未知人物"
 		%Subtitle.text = person_id
 		_section(body, "档案")
 		_label(body, "暂无此人的公开档案。", MUTED)
+		_restore_view(keep_view, scroll, focus_path, had_body_focus)
 		return
 	%Title.text = person.title
 	%Title.tooltip_text = person.title
@@ -109,9 +127,24 @@ func _render() -> void:
 				str(row.reason), TabletReceipt.credits(int(row.amount)),
 				FundsService.account_title(state, str(row.src)),
 				FundsService.account_title(state, str(row.dst))], INK, 18)
-			_label(entry, "决策", GOLD, 18)
 		if trades.size() > 12:
 			_label(trade_card, "仅显示最近 12 条，共 %d 条署名交易。" % trades.size(), MUTED, 16)
+	_restore_view(keep_view, scroll, focus_path, had_body_focus)
+
+
+func _restore_view(keep_view: bool, scroll: int, focus_path: NodePath, had_body_focus: bool) -> void:
+	var scroller := $Scroll as ScrollContainer
+	if not keep_view:
+		scroller.scroll_vertical = 0
+		return
+	scroller.set_deferred("scroll_vertical", scroll)
+	if not had_body_focus:
+		return
+	var target := %Body.get_node_or_null(focus_path) as Control
+	if target != null and target.is_visible_in_tree():
+		target.grab_focus()
+	elif %Back.visible:
+		%Back.grab_focus()
 
 func _section(parent: VBoxContainer, title: String) -> void:
 	_label(parent, title, GOLD, 21)

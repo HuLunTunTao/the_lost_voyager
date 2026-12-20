@@ -11,7 +11,8 @@ func _ready() -> void:
 	_refresh()
 
 
-func _refresh() -> void:
+func _refresh(preserve_profile_view: bool = true) -> void:
+	_pending_refresh = false
 	if not is_inside_tree():
 		return
 	if not profile_id.is_empty():
@@ -24,7 +25,7 @@ func _refresh() -> void:
 		$Poster.hide()
 		feedback.hide()
 		_dossier.show()
-		_dossier.bind(state, profile_id, true)
+		_dossier.bind(state, profile_id, true, preserve_profile_view)
 		return
 	if pending:
 		return
@@ -39,8 +40,15 @@ func _open_profile(id: String) -> void:
 	profile_id = id
 	pending = false
 	_confirmation = Callable()
-	_refresh()
+	_refresh(false)
 	_dossier.focus_back()
+
+
+func close_profile() -> bool:
+	if profile_id.is_empty():
+		return false
+	_close_profile()
+	return true
 
 
 func _close_profile() -> void:

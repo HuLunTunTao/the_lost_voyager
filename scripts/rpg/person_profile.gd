@@ -16,7 +16,7 @@ static func relation_label(person: PersonState) -> String:
 	if person.id == "player":
 		return "本人"
 	if person.willing:
-		return "愿意合作"
+		return "有意合作"
 	return "尚未确认合作意向"
 
 static func roles(s: UniverseState, id: String) -> Array[Dictionary]:
@@ -44,14 +44,6 @@ static func roles(s: UniverseState, id: String) -> Array[Dictionary]:
 			var well := s.get_well(region.well)
 			rows.append({"title": "区域负责人", "detail": well.display_name if well != null else String(region.well)})
 	return rows
-
-static func decision_log(s: UniverseState, id: String) -> Array[String]:
-	var person: PersonState = s.people.get(id)
-	if person == null:
-		return []
-	var result: Array[String] = []
-	result.assign(person.decisions)
-	return result
 
 static func transaction_log(s: UniverseState, id: String) -> Array:
 	return s.ledger.journal.actor_history(id)

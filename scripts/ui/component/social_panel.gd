@@ -17,6 +17,10 @@ var _first_news: Dictionary = {}
 var _mode: StringName = &"news"
 var _person_id := ""
 var _person_origin: StringName = &"news"
+var _return_query := ""
+var _return_page := 0
+var _return_scroll := 0
+var _dossier_refresh_queued := false
 var _people_rows: Array[Dictionary] = []
 @onready var _search_box: LineEdit = %Query
 @onready var _previous: Button = %Previous
@@ -40,6 +44,8 @@ func _ready() -> void:
 	_dossier.back_requested.connect(_close_person)
 	_update.grab_focus()
 	state.news_changed.connect(_on_news, CONNECT_DEFERRED)
+	state.market_changed.connect(_queue_dossier_refresh)
+	state.well_changed.connect(_on_well_changed)
 	_latest()
 
 func _on_news() -> void:
@@ -50,6 +56,20 @@ func _on_news() -> void:
 		_update.text = "有新动态 · 查看"
 	else:
 		_latest()
+
+func _on_well_changed(_well_id: StringName, _flags: int) -> void:
+	_queue_dossier_refresh()
+
+func _queue_dossier_refresh() -> void:
+	if _mode != &"person" or not is_visible_in_tree() or _dossier_refresh_queued:
+		return
+	_dossier_refresh_queued = true
+	_refresh_open_dossier.call_deferred()
+
+func _refresh_open_dossier() -> void:
+	_dossier_refresh_queued = false
+	if _mode == &"person" and is_visible_in_tree() and not _person_id.is_empty():
+		_dossier.bind(state, _person_id, true, true)
 
 func _latest() -> void:
 	_update.text = "回到最新"
@@ -64,10 +84,14 @@ func _cancel_search(_text: String) -> void:
 	_previous.disabled = true
 	_next.disabled = true
 
-func restore_search(index: int) -> void:
+func restore_search(index: int, scroll: int = -1) -> void:
+	var mode := _mode
 	await _filter()
-	if is_visible_in_tree():
-		_turn(index)
+	if not is_visible_in_tree() or _mode != mode:
+		return
+	_turn(index)
+	if scroll >= 0:
+		scroller.set_deferred("scroll_vertical", scroll)
 
 func _filter() -> void:
 	if _mode == &"people":
@@ -107,6 +131,8 @@ func _filter() -> void:
 	_turn(0)
 
 func _turn(step: int) -> void:
+	if _mode == &"person":
+		return
 	if _mode == &"people":
 		_turn_people(step)
 		return
@@ -167,7 +193,7 @@ func _toggle_people() -> void:
 		_show_people()
 
 
-func _show_news() -> void:
+func _show_news(preserve: bool = false) -> void:
 	_mode = &"news"
 	_person_id = ""
 	_dossier.hide()
@@ -179,12 +205,17 @@ func _show_news() -> void:
 	_people.text = "人物"
 	_update.show()
 	_search_box.placeholder_text = "搜标题、评论、公司或代码"
-	_set_query("")
 	%Debounce.stop()
-	_latest()
+	if preserve:
+		_set_query(_return_query)
+		restore_search(_return_page, _return_scroll)
+	else:
+		_set_query("")
+		_latest()
+	_people.grab_focus()
 
 
-func _show_people() -> void:
+func _show_people(preserve: bool = false) -> void:
 	_mode = &"people"
 	_person_id = ""
 	_dossier.hide()
@@ -195,9 +226,13 @@ func _show_people() -> void:
 	_people.text = "返回动态"
 	_update.hide()
 	_search_box.placeholder_text = "搜人物、职务或单位"
-	_set_query("")
 	%Debounce.stop()
+	_set_query(_return_query if preserve else "")
 	_filter_people()
+	if preserve:
+		_turn_people(_return_page)
+		scroller.set_deferred("scroll_vertical", _return_scroll)
+	_people.grab_focus()
 
 
 func open_person(id: String) -> void:
@@ -205,6 +240,9 @@ func open_person(id: String) -> void:
 		return
 	if _mode != &"person":
 		_person_origin = &"people" if _mode == &"people" else &"news"
+		_return_query = _search_box.text
+		_return_page = _page_index
+		_return_scroll = scroller.scroll_vertical
 	_mode = &"person"
 	_person_id = id
 	%Debounce.stop()
@@ -222,9 +260,9 @@ func _close_person() -> void:
 	_dossier.hide()
 	_person_id = ""
 	if _person_origin == &"people":
-		_show_people()
+		_show_people(true)
 	else:
-		_show_news()
+		_show_news(true)
 
 
 func _filter_people() -> void:

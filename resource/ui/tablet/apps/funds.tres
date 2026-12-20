@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="TabletAppDefinition" format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/tablet_app_definition.gd" id="1"]
-[ext_resource type="Texture2D" path="res://resource/ui/tablet/aviation_icons/trade.svg" id="2"]
+[ext_resource type="Texture2D" path="res://resource/ui/tablet/aviation_icons/flight_log.svg" id="2"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/funds/funds.tscn" id="3"]
 
 [resource]

@@ -2,6 +2,7 @@ class_name InfluencePie
 extends Control
 
 signal sample_changed(entry: Dictionary)
+signal selection_changed(id: StringName)
 
 const EMPTY_COLOR := Color("#52636d")
 const RADIUS_LIMIT := 110.0
@@ -32,12 +33,14 @@ func _ready() -> void:
 	mouse_exited.connect(_mouse_exited)
 	_layout_metrics()
 
-func bind(source: Array[Dictionary]) -> void:
+func bind(source: Array[Dictionary], preferred_id: StringName = &"") -> void:
 	entries.clear()
 	entries.append_array(source)
 	_total = 0
 	for entry in entries:
 		_total += float(entry.get("value",0))
+	if _selected_id.is_empty() and not preferred_id.is_empty():
+		_selected_id = preferred_id
 	selected = -1
 	if not _selected_id.is_empty():
 		for i in entries.size():
@@ -91,6 +94,7 @@ func _gui_input(event: InputEvent) -> void:
 func _select(index: int) -> void:
 	selected = clampi(index,-1,entries.size()-1) if not entries.is_empty() else -1
 	_selected_id = StringName(entries[selected].get("id",&"")) if selected >= 0 else &""
+	selection_changed.emit(_selected_id)
 	_set_active(selected)
 
 func _set_hover(index: int) -> void:

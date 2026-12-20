@@ -29,6 +29,7 @@ var _orgs: Array[Dictionary] = []
 var _org: Dictionary = {}
 var _source_map := {}
 var _income_total := 0
+var _income_selected: StringName = &""
 var _pie_detail: Label
 var _pending := false
 
@@ -58,6 +59,8 @@ func open_organization(id: String) -> void:
 	org_id = id
 	tab = 1
 	org_tx_page = 0
+	if is_node_ready():
+		%Scroll.scroll_vertical = 0
 	_refresh()
 
 func _set_tab(index: int) -> void:
@@ -71,6 +74,8 @@ func _refresh() -> void:
 	_pending = false
 	if state == null:
 		return
+	var keep_scroll := %Scroll.scroll_vertical
+	var focus_key := _focus_key()
 	for child in %Rows.get_children():
 		%Rows.remove_child(child)
 		child.queue_free()
@@ -85,6 +90,34 @@ func _refresh() -> void:
 		_personal()
 	else:
 		_organizations()
+	%Scroll.set_deferred("scroll_vertical", keep_scroll)
+	_restore_focus(focus_key)
+
+
+func _focus_key() -> String:
+	if not is_inside_tree():
+		return ""
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is Button and %Rows.is_ancestor_of(focus):
+		return String(focus.name)
+	return ""
+
+
+func _restore_focus(key: String) -> void:
+	if key.is_empty() or not is_visible_in_tree():
+		return
+	var fallback: Button = null
+	for raw in %Rows.find_children("*", "Button", true, false):
+		var button := raw as Button
+		if button == null or not button.is_visible_in_tree() or button.disabled:
+			continue
+		if String(button.name) == key:
+			button.grab_focus()
+			return
+		if fallback == null:
+			fallback = button
+	if fallback != null:
+		fallback.grab_focus()
 
 func _personal() -> void:
 	var rows: VBoxContainer = %Rows
@@ -113,11 +146,13 @@ func _personal() -> void:
 	pie.funds_mode = true
 	pie.name = "IncomePie"
 	chart.add_child(pie)
-	pie.sample_changed.connect(_on_income_sample)
-	pie.bind(_pie_entries(sources))
 	_pie_detail = _label(chart, "点击或悬停色块可查看单项收入的金额与占比。", MUTED, 18)
+	pie.sample_changed.connect(_on_income_sample)
+	pie.selection_changed.connect(_on_income_selected)
+	pie.bind(_pie_entries(sources), _income_selected)
 
 	if sources.is_empty():
+		_income_selected = &""
 		_label(_card(rows), "暂无收入记录。", MUTED, 20)
 	else:
 		var list := _card(rows)
@@ -126,8 +161,9 @@ func _personal() -> void:
 
 	_section(rows, "个人交易记录")
 	var history := journal.history("player")
+	var pages := maxi(1, ceili(history.size() / float(PAGE_SIZE)))
+	tx_page = clampi(tx_page, 0, pages - 1)
 	_pager(rows, history.size(), tx_page, "个人流水", _step_tx)
-	var page_count := maxi(1, ceili(history.size() / float(PAGE_SIZE)))
 	var shown := 0
 	for raw in history.slice(tx_page * PAGE_SIZE, (tx_page + 1) * PAGE_SIZE):
 		_personal_trade(rows, raw)
@@ -194,8 +230,9 @@ func _organizations() -> void:
 
 	_section(rows, "组织交易记录")
 	var history := FundsService.organization_history(state, _org)
+	var pages := maxi(1, ceili(history.size() / float(PAGE_SIZE)))
+	org_tx_page = clampi(org_tx_page, 0, pages - 1)
 	_pager(rows, history.size(), org_tx_page, "组织流水", _step_org_tx)
-	var page_count := maxi(1, ceili(history.size() / float(PAGE_SIZE)))
 	var shown := 0
 	for raw in history.slice(org_tx_page * PAGE_SIZE, (org_tx_page + 1) * PAGE_SIZE):
 		_org_trade(rows, raw)
@@ -253,10 +290,15 @@ func _pie_entries(sources: Array) -> Array[Dictionary]:
 		})
 	return entries
 
+func _on_income_selected(id: StringName) -> void:
+	_income_selected = id
+
+
 func _on_income_sample(entry: Dictionary) -> void:
 	if not is_instance_valid(_pie_detail):
 		return
 	if entry.is_empty():
+		_income_selected = &""
 		_pie_detail.text = "点击或悬停色块可查看单项收入的金额与占比。"
 		return
 	var id := str(entry.get("id", ""))

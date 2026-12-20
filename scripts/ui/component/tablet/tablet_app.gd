@@ -128,6 +128,15 @@ static func suspend(view: Control) -> void:
 
 
 static func back(view: Control) -> bool:
+	if view is SocialPanel:
+		if view._mode == &"person":
+			view._close_person()
+			return true
+		if view._mode == &"people":
+			view._show_news()
+			return true
+	if view.has_method("close_profile") and view.close_profile():
+		return true
 	if view.has_method("cancel_pending"):
 		if view.pending:
 			view.cancel_pending()

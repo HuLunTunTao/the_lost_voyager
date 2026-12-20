@@ -199,6 +199,15 @@ func _ui() -> void:
 	check(personal_text.contains("收入来源与构成") and personal_text.contains("个人交易记录"), "个人页结构")
 	var pie := funds.find_child("IncomePie", true, false) as InfluencePie
 	check(pie != null and pie.funds_mode and not pie.entries.is_empty(), "收入构成图绑定数据")
+	pie._select(0)
+	var selected_income := str(pie.entries[0].get("id", ""))
+	funds.refresh()
+	var refreshed_pie := funds.find_child("IncomePie", true, false) as InfluencePie
+	check(
+		refreshed_pie != null and refreshed_pie.selected == 0
+		and refreshed_pie._selected_id == StringName(selected_income),
+		"收入构成选中项刷新后保留"
+	)
 	check(personal_text.contains("商业收入") or personal_text.contains("新局初始资金"), "收入来源列表")
 	check(personal_text.contains("经营") or personal_text.contains("股息") or personal_text.contains("登记"),
 		"个人流水行")
@@ -241,6 +250,9 @@ func _ui() -> void:
 		if back != null:
 			back.pressed.emit()
 		check(social._mode == &"news", "人物页返回动态")
+		check(social._people.has_focus(), "人物页返回后焦点回到顶部按钮")
+		social.open_person("player")
+		check(TabletApp.back(social) and social._mode == &"news", "系统返回键关闭社交人物档案")
 		social._toggle_people()
 		check(social._mode == &"people" and social.page.get_child_count() > 0, "人物目录")
 		var card := social.page.get_child(0) as Control
@@ -264,6 +276,17 @@ func _ui() -> void:
 		if close != null:
 			close.pressed.emit()
 		check(contacts.profile_id.is_empty() and not contacts._dossier.visible, "关闭联系人档案回到列表")
+		contacts._open_profile("xiaohu")
+		s.market_changed.emit()
+		await process_frame
+		check(
+			not contacts._pending_refresh and contacts.profile_id == "xiaohu" and contacts._dossier.visible,
+			"通讯档案打开时自动刷新不被卡住"
+		)
+		check(
+			TabletApp.back(contacts) and contacts.profile_id.is_empty() and not contacts._dossier.visible,
+			"系统返回键关闭联系人档案"
+		)
 	shell.select_app(&"funds")
 	await process_frame
 	check(shell.get_active_app_node() == funds and funds.tab == 1 and funds.org_id == str(co_id),

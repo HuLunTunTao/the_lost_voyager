@@ -21,7 +21,7 @@ static func account_title(s: UniverseState, account: String) -> String:
 		var well := s.get_well(well_id)
 		return (well.display_name if well != null else String(well_id)) + " · 区域金库"
 	if s.governance.governments.has(StringName(account)):
-		return s.governance.governments[StringName(account)].profile.display_name
+		return s.governance.governments[StringName(account)].profile.display_name + " · 政府持股账户"
 	if s.people.has(account):
 		return s.people[account].title
 	return s.equity.title(StringName(account))
