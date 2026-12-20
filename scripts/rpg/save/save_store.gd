@@ -4,7 +4,9 @@ extends RefCounted
 const SLOT := "user://voyager_rpg_v1.sav"
 const MAGIC := 0x56524731
 # v11 uses the existing voyage graph, but v10 cannot honor waiting-to-unload.
-const VERSION := 11
+## 12 / 13 are archived, incompatible side experiments and never official save formats.
+const VERSION := 14
+const ORE_LIFT_VERSION := 11
 const SUPPLY_TRAIL_VERSION := 10
 const FACILITY_REVIEW_VERSION := 9
 const ENCOUNTER_VERSION := 8
@@ -70,6 +72,7 @@ static func snapshot(s: UniverseState) -> Dictionary:
 		"messages":_refs(s.tablet.messages),"favorites":Array(book.favorites),"recent":Array(book.recent)}}
 
 static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
+	if version!=VERSION and (version<LEGACY_VERSION or version>ORE_LIFT_VERSION): return _fail("未支持的存档版本")
 	var legacy := version==LEGACY_VERSION
 	if not data is Dictionary or data.size()!=10 or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
 		return _fail("存档主结构无效")
@@ -198,10 +201,15 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 		orders["trace_seq"] = 0
 		orders["commissioned_for"] = trail_codec.encode(&"")
 		orders["extraction"] = trail_codec.encode({})
+	if version<VERSION:
+		var old: Variant = data.state.get("fields")
+		if not old is Dictionary or old.has("forge_commerce"): return _fail("旧版夹带私有制造账户")
+		old["forge_commerce"] = RpgSaveGraph.new().encode(candidate.forge_commerce)
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
-	if version<VERSION:
+	if version<VERSION and not candidate.forge_commerce.setup(candidate): return _fail("旧版资金图夹带私有制造账户")
+	if version<ORE_LIFT_VERSION:
 		for loaded_ship in candidate.economy.fleet.ships.values():
 			var vessel := loaded_ship as ConvoyState
 			if vessel and vessel.forecast.get("civil_lift",&"")==CivilianOreLift.ID:
@@ -242,7 +250,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,FACILITY_REVIEW_VERSION,SUPPLY_TRAIL_VERSION,VERSION]:
+	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,FACILITY_REVIEW_VERSION,SUPPLY_TRAIL_VERSION,ORE_LIFT_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)

@@ -145,6 +145,7 @@ signal news_changed
 var clock := GameClock.new()
 var economy := EconomySimulation.new()
 var supply := CivilianSupply.new()
+var forge_commerce := ForgeCommerce.new()
 var refinery := CivilianRefinery.new()
 var fabrication := CivilianFabrication.new()
 var provisioning := CivilianProvisioning.new()
@@ -258,6 +259,7 @@ static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> Univer
 	state.provisioning.configure(state)
 	state.civic_affairs.setup(state)
 	state.facilities.setup(state)
+	state.forge_commerce.setup(state)
 	state.disputes.setup(state)
 	for issue in PersonDirectory.validate(state):
 		push_error("具名人物引用无效：" + issue)

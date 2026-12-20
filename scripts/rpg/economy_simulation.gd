@@ -90,6 +90,7 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 			elif change < 0 and (not processing or can_run):
 				market.entries[cid].stock = maxi(0,stock+change)
 	s.supply.advance(s,now_cycle)
+	s.forge_commerce.advance(s,now_cycle)
 	s.refinery.advance(s,now_cycle)
 	s.fabrication.advance(s,now_cycle)
 	s.provisioning.advance(s,now_cycle)

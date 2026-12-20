@@ -33,6 +33,7 @@ var _rows_box: VBoxContainer
 var _ticket: TradeTicketPanel
 var _supply: SupplyStrip
 var _title_desk: FacilityTitleDesk
+var _forge_desk: ForgeCommerceDesk
 var _production_desk: ProvisioningDesk
 var _header_buttons: Dictionary = {}
 var _row_cards: Dictionary = {}
@@ -67,6 +68,10 @@ func _ready() -> void:
 		_title_desk = preload("res://scene/ui/component/tablet/app/trade/facility_title_desk.tscn").instantiate() as FacilityTitleDesk
 		$Layout/Content/Market.add_child(_title_desk)
 		$Layout/Content/Market.move_child(_title_desk,1)
+	if _station_id==ForgeCommerce.STATION:
+		_forge_desk = preload("res://scene/ui/component/tablet/app/trade/forge_commerce_desk.tscn").instantiate() as ForgeCommerceDesk
+		$Layout/Content/Market.add_child(_forge_desk)
+		$Layout/Content/Market.move_child(_forge_desk,1)
 	if _state.provisioning.active_at(_station_id) or _station_id==&"red_iron_station":
 		_production_desk = preload("res://scene/ui/component/tablet/app/trade/provisioning.tscn").instantiate() as ProvisioningDesk
 		$Layout/Content/Market.add_child(_production_desk)
@@ -84,6 +89,7 @@ func refresh() -> void:
 		return
 	_supply.bind(_state,_station_id)
 	if _title_desk: _title_desk.bind(_state,_station_id)
+	if _forge_desk: _forge_desk.bind(_state)
 	if _production_desk: _production_desk.bind(_state,_station_id)
 	var market := _state.market_for(_station_id)
 	if market == null:

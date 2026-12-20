@@ -237,8 +237,8 @@ func _save_held() -> void:
 	check(saved.ok,"从真实 RPG 会话写入停靠前待卸档："+saved.get("reason",""))
 	if saved.ok:
 		var header := FileAccess.open(HELD,FileAccess.READ)
-		check(header and header.get_32()==RpgSaveStore.MAGIC and header.get_32()==11,
-			"新版待卸存档标记 v11，不能被不会处理待卸的 v10 当成兼容文件")
+		check(header and header.get_32()==RpgSaveStore.MAGIC and header.get_32()==RpgSaveStore.VERSION,
+			"新版待卸存档标记现有版本，不能被不会处理待卸的 v10 当成兼容文件")
 		var graph := RpgSaveStore.snapshot(s)
 		check(graph.ok and not RpgSaveStore.from_snapshot(graph.data,10).ok,
 			"伪称 v10 的新型待卸流程会被拒绝，不覆盖旧会话")

@@ -360,6 +360,18 @@ func record_sale(s: UniverseState, quote: RegionalSaleQuote, quantity: int, conv
 	r.activity.units += quantity
 	r.activity.arrivals += int(convoy)
 	r.activity.gross += quote.gross
+	_record_tax(s,quote)
+
+## Private factory orders owe the same local tax without recording spot-market units or arrivals.
+func record_private_tax(s: UniverseState, quote: RegionalSaleQuote) -> void:
+	var r := region(quote.well)
+	if not r: return
+	r.activity["private_gross"] = int(r.activity.get("private_gross",0)) + quote.gross
+	_record_tax(s,quote)
+
+func _record_tax(s: UniverseState, quote: RegionalSaleQuote) -> void:
+	var r := region(quote.well)
+	if not r: return
 	r.activity.tax += quote.tax
 	r.activity.share += quote.share
 	r.activity.retained += quote.retained
