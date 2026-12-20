@@ -143,7 +143,8 @@ func _resume() -> void:
 	(board.get_node("%Term") as SpinBox).value = 48
 	(board.get_node("%Send") as Button).pressed.emit()
 	advance(s,2)
-	check(aid.posture(s)==CivicAffairs.Posture.MUTUAL_AID_ALLIANCE and s.ledger.cash(CivicAffairs.ESCROW)==72
+	check(aid.posture(s)==CivicAffairs.Posture.MUTUAL_AID_ALLIANCE and s.public_security.relation(s)==PublicSecurityOrder.Relation.ALLIANCE
+		and s.ledger.cash(CivicAffairs.ESCROW)==72
 		and s.governance.region(FIELD)==null,"一次成功协作后可签民用联盟，法定治权仍未变化")
 	for iteration in 40:
 		if aid.current.first_left<36: break

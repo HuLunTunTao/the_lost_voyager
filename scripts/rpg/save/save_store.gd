@@ -3,7 +3,8 @@ extends RefCounted
 
 const SLOT := "user://voyager_rpg_v1.sav"
 const MAGIC := 0x56524731
-const VERSION := 6
+const VERSION := 7
+const CIVIC_VERSION := 6
 const PROVISION_VERSION := 5
 const FACILITY_VERSION := 4
 const PEER_VERSION := 3
@@ -71,6 +72,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	var known := RpgSaveWorld.catalog(candidate)
 	if legacy: known[1].erase(String(CivilianRefinery.FEED))
 	if version<FACILITY_VERSION: known[1].erase(String(CivilianFabrication.FEED))
+	if version<VERSION: known[0].erase(String(PublicSecurityOrder.ENCLAVE))
 	if version<PROVISION_VERSION:
 		known[0].erase(String(CivilianOperations.FIELD))
 		known[1].erase(String(CivilianProvisioning.FOOD))
@@ -134,7 +136,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 			return _fail("旧版星图无法接入新登记的民用监测井")
 		data.world[CivilianOperations.FIELD] = local[CivilianOperations.FIELD]
 		launch.connected_wells.append(CivilianOperations.FIELD)
-	if version<VERSION:
+	if version<CIVIC_VERSION:
 		var fields: Variant = data.state.get("fields")
 		if not fields is Dictionary or fields.has("civic_affairs"):
 			return _fail("旧版公域援助字段无效")
@@ -149,6 +151,21 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 				if not row is Dictionary: return _fail("旧版公域收支无效")
 				row["aid_paid"] = 0
 				row["aid_refunded"] = 0
+	if version<VERSION:
+		var fields: Variant = data.state.get("fields")
+		if not fields is Dictionary or fields.has("public_security"):
+			return _fail("旧版公共安保状态无效")
+		fields["public_security"] = RpgSaveGraph.new().encode(candidate.public_security)
+		var authored := RpgSaveWorld.capture(candidate)
+		var old_side: Variant = data.world.get(CivilianOperations.FIELD)
+		if not authored.has(PublicSecurityOrder.ENCLAVE) or data.world.has(PublicSecurityOrder.ENCLAVE) \
+				or not old_side is Dictionary or not old_side.get("connected_wells") is Array:
+			return _fail("无法把正式的无站支线并入旧星图")
+		if not old_side.connected_wells.has(PublicSecurityOrder.ENCLAVE):
+			old_side.connected_wells.append(PublicSecurityOrder.ENCLAVE)
+		elif version>=PROVISION_VERSION:
+			return _fail("旧版星图包含未知的安保区域邻接")
+		data.world[PublicSecurityOrder.ENCLAVE] = authored[PublicSecurityOrder.ENCLAVE]
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
@@ -157,7 +174,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	if legacy: candidate.refinery.configure(candidate)
 	if version<FACILITY_VERSION: candidate.fabrication.configure(candidate)
 	if version<PROVISION_VERSION: candidate.provisioning.configure(candidate)
-	if version<VERSION: candidate.civic_affairs.setup(candidate)
+	if version<CIVIC_VERSION: candidate.civic_affairs.setup(candidate)
 	if not _restore_refs(candidate.tablet.messages,data.messages):
 		return _fail("存档通知引用无效")
 	var offer := candidate.enterprise.offer
@@ -188,7 +205,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,VERSION]:
+	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)

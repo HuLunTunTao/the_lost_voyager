@@ -682,6 +682,14 @@ func _government_overview() -> void:
 	articles.text = "查看公开援助条款 〉"
 	articles.pressed.connect(navigate.emit.bind(GovernanceMoney.request(CivicAffairs.REGION)))
 	aid.add_child(articles)
+	var security := HBoxContainer.new()
+	%Rows.add_child(security)
+	_label(security,"沉沙湾 · 灰帆活动公开档案",PALE,18)
+	var duties := Button.new()
+	duties.text = "公共安全与区域政治 〉"
+	duties.flat = true
+	duties.pressed.connect(navigate.emit.bind(GovernanceMoney.request(PublicSecurityOrder.ENCLAVE)))
+	security.add_child(duties)
 	var footer := HBoxContainer.new()
 	%Rows.add_child(footer)
 	var minority := _portfolio.size()-controlled.size()

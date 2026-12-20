@@ -37,6 +37,7 @@ func posture(s: UniverseState) -> int:
 	return Posture.NEUTRAL
 
 func _has_dispute(s: UniverseState) -> bool:
+	if s.public_security.relation_state==PublicSecurityOrder.Relation.GLOBAL_WAR: return true
 	for site in GovernmentPeerService.SCOPES:
 		if s.peer_claims.relation(site)==GovernmentPeerService.Relation.LOCAL_DISPUTE: return true
 	return false

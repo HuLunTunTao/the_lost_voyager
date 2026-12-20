@@ -1,0 +1,41 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="PackedScene" path="res://scene/ground/gravity_well_ground.tscn" id="Ground"]
+[ext_resource type="Script" path="res://scripts/rpg/well_initial_config.gd" id="Well"]
+[ext_resource type="Script" path="res://scripts/rpg/well_visual_config.gd" id="Visual"]
+[ext_resource type="PackedScene" path="res://scene/vfx/celestial_presets/red_dwarf.tscn" id="Star"]
+[ext_resource type="PackedScene" path="res://scene/entity/world/gate_hexagon.tscn" id="Gate"]
+
+[sub_resource type="Resource" id="Preview"]
+script = ExtResource("Visual")
+icon_target_id = &"star"
+preview_focus_id = &"star"
+composition = {&"star": Vector3(0.67, 0.38, 0.72)}
+
+[sub_resource type="Resource" id="Settings"]
+script = ExtResource("Well")
+well_id = &"silt_haven"
+display_name = "沉沙湾"
+subtitle = "无常驻站 · 灰帆联合体活动区"
+map_position = Vector2(203, 535)
+connected_wells = Array[StringName]([&"glass_shoal"])
+ambient_tint = Color(0.105, 0.075, 0.115, 1)
+summary = "无站支线重力井。星图记录灰帆联合体的公众档案及通航压力；没有获认可的地方治权。"
+description = "活动与态势由公共安全登记和游戏周期维持。进入或离开不会生成或清除该记录。公开任务抽象处理，不生成实体交战。"
+visual = SubResource("Preview")
+
+[node name="SiltHaven" instance=ExtResource("Ground")]
+initial_config = SubResource("Settings")
+
+[node name="StarParallax" parent="CelestialLayer" index="1"]
+scroll_offset = Vector2(1100, 600)
+
+[node name="Star" parent="CelestialLayer/StarParallax" instance=ExtResource("Star")]
+entity_id = &"star"
+display_name = "沉沙暮光"
+position = Vector2(-605, -225)
+
+[node name="MainGate" parent="WorldObjects" instance=ExtResource("Gate")]
+entity_id = &"main_gate"
+display_name = "沉沙湾回航门"
+position = Vector2(1710, 0)

@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="GravityWellDef" format=3 uid="uid://fwf7pgk0ahe7"]
+
+[ext_resource type="Script" path="res://scripts/rpg/well_gate_def.gd" id="dep_01"]
+[ext_resource type="Script" path="res://scripts/vfx/nebula_settings.gd" id="dep_02"]
+[ext_resource type="Script" path="res://scripts/rpg/well_planet_def.gd" id="dep_03"]
+[ext_resource type="Script" path="res://scripts/rpg/gravity_well_def.gd" id="dep_04"]
+[ext_resource type="Script" path="res://scripts/rpg/well_star_def.gd" id="dep_05"]
+[ext_resource type="Script" path="res://scripts/rpg/well_station_def.gd" id="dep_06"]
+[ext_resource type="Script" path="res://scripts/rpg/well_visual_config.gd" id="dep_07"]
+
+[sub_resource type="Resource" id="world_003"]
+script = ExtResource("dep_01")
+id = &"main_gate"
+display_name = "沉沙湾回航门"
+position = Vector2(1710, 0)
+
+[sub_resource type="Resource" id="world_004"]
+script = ExtResource("dep_02")
+
+[sub_resource type="Resource" id="world_002"]
+script = ExtResource("dep_05")
+id = &"star"
+display_name = "沉沙暮光"
+position = Vector2(-605, -225)
+offset = Vector2(1100, 600)
+diameter = 165.0
+dark_color = Color(0.419608, 0.027451, 0.113725, 1)
+mid_color = Color(0.843137, 0.180392, 0.129412, 1)
+bright_color = Color(1, 0.666667, 0.313725, 1)
+glow_color = Color(0.921569, 0.192157, 0.0901961, 1)
+corona_color = Color(1, 0.188235, 0.12549, 1)
+pixel_cells = 85.0
+noise_scale = 1.55
+color_bands = 7.0
+animation_speed = 0.36
+
+[sub_resource type="Resource" id="world_005"]
+script = ExtResource("dep_07")
+icon_target_id = &"star"
+preview_focus_id = &"star"
+composition = {
+&"star": Vector3(0.67, 0.38, 0.72)
+}
+
+[resource]
+script = ExtResource("dep_04")
+stars = Array[ExtResource("dep_05")]([SubResource("world_002")])
+gates = Array[ExtResource("dep_01")]([SubResource("world_003")])
+well_id = &"silt_haven"
+display_name = "沉沙湾"
+subtitle = "无常驻站 · 灰帆联合体活动区"
+map_position = Vector2(203, 535)
+connected_wells = Array[StringName]([&"glass_shoal"])
+ambient_tint = Color(0.105, 0.075, 0.115, 1)
+nebula = SubResource("world_004")
+summary = "无站支线重力井。星图记录灰帆联合体的公众档案及通航压力；没有获认可的地方治权。"
+description = "活动与态势由公共安全登记和游戏周期维持。进入或离开不会生成或清除该记录。公开任务抽象处理，不生成实体交战。"
+visual = SubResource("world_005")

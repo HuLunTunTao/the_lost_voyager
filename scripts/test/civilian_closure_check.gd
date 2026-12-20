@@ -195,4 +195,4 @@ func _scale() -> void:
 		s.wells[well.well_id] = well
 		tail = well.well_id
 	var hops := s.civil_ops.reachable(s,&"qiming_hub")
-	check(hops.size()==219 and hops[tail]==210,"超过 200 个井只做邻接有界的单源遍历")
+	check(hops.size()==220 and hops[tail]==210,"超过 200 个井只做邻接有界的单源遍历")

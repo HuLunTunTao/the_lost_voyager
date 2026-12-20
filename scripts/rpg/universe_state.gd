@@ -149,6 +149,7 @@ var refinery := CivilianRefinery.new()
 var fabrication := CivilianFabrication.new()
 var provisioning := CivilianProvisioning.new()
 var civic_affairs := CivicAffairs.new()
+var public_security := PublicSecurityOrder.new()
 var equity := EquityGraph.new()
 var exchange := StockExchange.new()
 var venture := VentureSimulation.new()
@@ -347,7 +348,7 @@ func touch_appearance(wid: StringName, flags := Change.ICON | Change.PREVIEW) ->
 
 
 func add_station(wid: StringName, station: WellStationDef) -> bool:
-	if wid==CivilianOperations.FIELD: return false
+	if wid in [CivilianOperations.FIELD,PublicSecurityOrder.ENCLAVE]: return false
 	var well := get_well(wid)
 	if not well or not station or _retired_station_ids.has(station.station_id): return false
 	well.stations.append(station)

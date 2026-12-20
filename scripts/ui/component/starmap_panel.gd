@@ -452,9 +452,13 @@ func refresh() -> void:
 func _refresh_region_summary() -> void:
 	if is_visible_in_tree():
 		(%Governance as RegionSummary).bind(_state,_selected_well_id)
-		%FieldPresence.visible = _selected_well_id==CivilianOperations.FIELD
-		%FieldPresence.text = (("未设地方治理  ·  %s\n%s" % [CivicAffairs.posture_title(_state.civic_affairs.posture(_state)),
-			_state.civil_ops.field_message(_state)]) if %FieldPresence.visible else "")
+		%FieldPresence.visible = _selected_well_id in PublicSecurityOrder.SITES
+		if _selected_well_id==PublicSecurityOrder.ENCLAVE:
+			%FieldPresence.text = _state.public_security.airspace_brief(_state,_selected_well_id)
+		elif _selected_well_id==CivilianOperations.FIELD:
+			%FieldPresence.text = "未设地方治理  ·  %s\n%s" % [CivicAffairs.posture_title(_state.civic_affairs.posture(_state)),
+				_state.civil_ops.field_message(_state)]
+		else: %FieldPresence.text = ""
 
 func _refresh_selection() -> void:
 	var target := _state.wells.get(_selected_well_id) as GravityWellDef

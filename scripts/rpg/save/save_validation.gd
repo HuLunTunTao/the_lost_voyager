@@ -192,6 +192,47 @@ static func check(s: UniverseState) -> String:
 		if plan.job>0:
 			var tracked := s.civil_ops.jobs.get(plan.ship) as CivilianJob
 			if not tracked or tracked.id!=plan.job or tracked.incident!=CivilianOperations.FIELD_TASK: return "班表工作凭证"
+	var security := s.public_security
+	var enclave := s.get_well(PublicSecurityOrder.ENCLAVE)
+	if not enclave or not enclave.stations.is_empty() or not enclave.connected_wells.has(CivilianOperations.FIELD) \
+			or not s.get_well(CivilianOperations.FIELD).connected_wells.has(PublicSecurityOrder.ENCLAVE) \
+			or security.crews.size()!=PublicSecurityOrder.MEMBERS.size() or security.pressure<0 or security.pressure>100 \
+			or security.visits_resolved<0 or security.serial<1 or security.docket.size()>60 or security.relation_since<0 \
+			or security.relation_since>s.clock.cycle or security.relation_state not in [PublicSecurityOrder.Relation.NEUTRAL, \
+				PublicSecurityOrder.Relation.REGIONAL_WAR,PublicSecurityOrder.Relation.GLOBAL_WAR,PublicSecurityOrder.Relation.TRUCE]:
+		return "区域公共秩序"
+	if security.relation_state!=PublicSecurityOrder.Relation.NEUTRAL and (security.relation_scope not in PublicSecurityOrder.SCOPES \
+			or not PublicSecurityOrder.PARTIES.has(security.relation_party)):
+		return "政治状态作用域"
+	if security.relation_state==PublicSecurityOrder.Relation.TRUCE and security.truce_ends<security.relation_since:
+		return "停战期限"
+	var offer := security.truce_request
+	if not offer.is_empty() and (offer.size()!=6 or not PublicSecurityOrder.PARTIES.has(offer.get("from")) \
+			or not PublicSecurityOrder.PARTIES.has(offer.get("to")) or offer.from==offer.to \
+			or not _whole(offer,"date",0,s.clock.cycle) or not _whole(offer,"decision",offer.date+2,offer.date+2) \
+			or not _whole(offer,"deadline",offer.date+8,offer.date+8) or offer.get("state")!=security.relation_state):
+		return "公开停战提案"
+	for id in security.mandates:
+		if not PublicSecurityOrder.PARTIES.has(id) or security.mandates[id]!=true: return "公开安全授权"
+	var latest := security.serial
+	for row in security.docket:
+		if not _whole(row,"id",1,latest-1) or not _whole(row,"date",0,s.clock.cycle) \
+				or not PublicSecurityOrder.PARTIES.has(row.get("government")) or not s.get_well(row.get("well",&"")) \
+				or not row.get("action") is StringName or not row.get("reason") is String or row.reason.is_empty():
+			return "公共安保公示历史"
+		latest = row.id
+	var assignments := {}
+	for id in security.crews:
+		var crew := security.crews[id] as PublicSecurityCrew
+		var seed: Variant = PublicSecurityOrder.MEMBERS.get(id)
+		if not crew or not seed is Dictionary or crew.id!=id or crew.owner!=seed.owner or crew.title!=seed.title \
+				or not s.get_well(crew.location) or crew.phase<0 or crew.phase>PublicSecurityCrew.Phase.LOST \
+				or crew.condition<0 or crew.condition>100 or crew.due<0 or crew.progress<0 or crew.progress>16 or crew.completed<0:
+			return "公共安保队籍"
+		if (crew.phase==PublicSecurityCrew.Phase.LOST)!=(crew.condition==0): return "安保损失状态"
+		if crew.phase in [PublicSecurityCrew.Phase.TRANSIT,PublicSecurityCrew.Phase.ON_DUTY]:
+			if not PublicSecurityOrder.SITES.has(crew.target) or assignments.has(crew.target): return "安保值勤占用"
+			assignments[crew.target] = true
 	if s.reputation.events.size()>CivicReputation.LIMIT or s.reputation.evidence.size()>512:
 		return "民事信誉记录范围"
 	for observer in s.reputation.scores:
