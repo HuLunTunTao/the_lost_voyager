@@ -19,6 +19,7 @@ var _state: UniverseState
 var _station_id: StringName = &""
 var _selected: StringName = &""
 var _buy_mode: bool = true
+var _tender_only := false
 var _quantity: int = 1
 var _formula_open: bool = false
 
@@ -84,6 +85,7 @@ func _ready() -> void:
 	_max_btn.pressed.connect(_use_max_quantity)
 	_formula_toggle.pressed.connect(_on_formula_toggled)
 	_confirm_btn.pressed.connect(_do_trade)
+	%BackToMarket.pressed.connect(_back_to_market)
 	refresh()
 
 
@@ -95,6 +97,7 @@ func select_commodity(commodity_id: StringName) -> void:
 	if _selected == commodity_id:
 		return
 	_requote = false
+	_tender_only = false
 	_selected = commodity_id
 	%LastSale.visible = false
 	%LastSaleHeading.visible = false
@@ -106,8 +109,15 @@ func select_commodity(commodity_id: StringName) -> void:
 func refresh() -> void:
 	if _empty_label == null:
 		return
+	%TenderIntent.visible = _tender_only
 	if _state == null or _selected == &"":
 		_show_empty()
+		return
+	if _tender_only and _state.supply.procurement == CivilianSupply.Procurement.FULFILLED and _state.supply.procurement_seller == &"player":
+		var paid := _state.supply.procurement_receipt
+		_show_empty("公共采购已验收\n实收 %s（税 %s，货款 %s）" % [
+			GovernanceMoney.amount(paid.get("net",0)), GovernanceMoney.amount(paid.get("tax",0)),
+			GovernanceMoney.amount(paid.get("gross",0))])
 		return
 	var market := _state.market_for(_station_id)
 	var def := _state.commodities.get(_selected) as CommodityDef
@@ -116,8 +126,10 @@ func refresh() -> void:
 		return
 	var quote := _preview()
 	if not bool(quote.get("ok", false)):
-		_show_empty()
+		_show_empty(String(quote.get("reason","在左侧选择商品")))
 		return
+	$Layout/Scroll/Body/Direction.visible = not _tender_only
+	$Layout/Scroll/Body/Quantity.visible = not _tender_only
 
 	_last_quote = _signature(quote)
 	%RegionalReceipt.visible = not _buy_mode
@@ -190,7 +202,7 @@ func refresh() -> void:
 					int(quote["next_sell_price"]),
 				]
 		else:
-			_next_label.text = "下一件卖出价 %d" % int(quote["next_sell_price"])
+			_next_label.text = "整批验收后用于港务，不进入双潮现货" if _tender_only else "下一件卖出价 %d" % int(quote["next_sell_price"])
 
 	var action := "买入" if _buy_mode else ("完成公共采购" if not String(quote.get("contract","")).is_empty() else "卖出")
 	if actual_qty <= 0:
@@ -201,27 +213,41 @@ func refresh() -> void:
 		if _buy_mode:
 			_confirm_btn.text = "确认买入 %d 件  -%d" % [actual_qty, int(quote["total"])]
 		else:
-			_confirm_btn.text = "确认卖出 %d 件  +%s" % [actual_qty, GovernanceMoney.amount(quote.receipt.net)]
+			_confirm_btn.text = "确认%s %d 件  +%s" % [action,actual_qty,GovernanceMoney.amount(quote.receipt.net)]
 
-	_formula_label.text = _build_formula_text(quote, market)
+	_formula_label.text = "价格来自已托管的公共订单：每组 %d Cr，按双潮税率结算。" % CivilianSupply.CONTRACT_UNIT if _tender_only else _build_formula_text(quote, market)
 	_formula_label.visible = _formula_open
 	_formula_toggle.text = "收起价格说明" if _formula_open else "价格如何计算？"
 
 
 func _preview() -> Dictionary:
+	if _tender_only:
+		return _state.preview_sell(_station_id,_selected,CivilianSupply.CONTRACT_QTY,UniverseState.SaleIntent.TENDER)
 	if _buy_mode:
 		return _state.preview_buy(_station_id, _selected, _quantity)
-	return _state.preview_sell(_station_id, _selected, _quantity)
+	return _state.preview_sell(_station_id, _selected, _quantity, UniverseState.SaleIntent.MARKET)
 
 
 func preview_contract() -> void:
-	if _selected == CivilianSupply.COMPONENT and _current_max() >= 0 and _state.cargo_qty(_selected) >= CivilianSupply.CONTRACT_QTY:
-		_buy_mode = false
-		_quantity = CivilianSupply.CONTRACT_QTY
-		_requote = false
-		_clear_feedback()
-		refresh()
-		_confirm_btn.grab_focus()
+	if _selected != CivilianSupply.COMPONENT or _station_id != CivilianSupply.YARD: return
+	_tender_only = true
+	_buy_mode = false
+	_quantity = CivilianSupply.CONTRACT_QTY
+	_requote = false
+	_clear_feedback()
+	refresh()
+	if _confirm_btn.visible and not _confirm_btn.disabled: _confirm_btn.grab_focus()
+	else: %BackToMarket.grab_focus()
+
+
+func _back_to_market() -> void:
+	_tender_only = false
+	_buy_mode = false
+	_quantity = 1
+	_requote = false
+	_clear_feedback()
+	refresh()
+	if _sell_mode_btn.is_visible_in_tree(): _sell_mode_btn.grab_focus()
 
 
 func _current_max() -> int:
@@ -233,6 +259,8 @@ func _current_max() -> int:
 
 
 func _set_mode(is_buy: bool) -> void:
+	if _tender_only:
+		return
 	if _buy_mode == is_buy:
 		return
 	_buy_mode = is_buy
@@ -317,9 +345,15 @@ func check_requote() -> void:
 
 
 func _do_trade() -> void:
-	if _state.docked_station_id != _station_id:
+	if _state == null or _state.docked_station_id != _station_id or _state.current_well_id != _state.station_well(_station_id):
 		_set_feedback("站点连接已断开", DANGER)
 		return
+	if _tender_only:
+		var tender := _preview()
+		if not tender.ok:
+			refresh()
+			%BackToMarket.grab_focus()
+			return
 	check_requote()
 	if _requote:
 		_requote = false
@@ -350,7 +384,8 @@ func _execute_buy(qty: int, def: CommodityDef) -> void:
 
 
 func _execute_sell(qty: int, def: CommodityDef) -> void:
-	var res := _state.sell_commodity(_station_id, _selected, qty,_last_quote)
+	var intent := UniverseState.SaleIntent.TENDER if _tender_only else UniverseState.SaleIntent.MARKET
+	var res := _state.sell_commodity(_station_id, _selected, qty,_last_quote,intent)
 	if not bool(res.get("ok", false)):
 		_set_feedback(String(res.get("reason", "出售失败")), DANGER)
 		return
@@ -360,16 +395,20 @@ func _execute_sell(qty: int, def: CommodityDef) -> void:
 	%LastSale.visible = true
 	var msg := "%s %d 组「%s」，入账 %d 信用点" % [
 		"公共采购交付" if not String(res.get("contract","")).is_empty() else "售出",qty,def.display_name,int(res.get("gain",0))]
-	_set_feedback(msg, MINT)
-	_quantity = 1
+	# An accepted tender remains a read-only tender ticket, not a live spot-sale button.
+	if not _tender_only: _quantity = 1
 	refresh()
+	_set_feedback(msg, MINT)
+	if _tender_only: %BackToMarket.grab_focus()
 	trade_completed.emit(msg)
 
 
-func _show_empty() -> void:
+func _show_empty(hint := "在左侧选择商品") -> void:
 	if _empty_label == null:
 		return
+	_empty_label.text = hint
 	_empty_label.visible = true
+	_last_quote.clear()
 	_body_scroll.visible = false
 	_confirm_btn.visible = false
 	_confirm_btn.disabled = true

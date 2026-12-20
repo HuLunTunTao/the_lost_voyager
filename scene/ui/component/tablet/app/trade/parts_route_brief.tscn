@@ -1,0 +1,87 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/parts_route_brief.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="Brief"]
+content_margin_left = 14.0
+content_margin_top = 9.0
+content_margin_right = 14.0
+content_margin_bottom = 9.0
+bg_color = Color(0.063, 0.117, 0.126, 1)
+border_width_left = 2
+border_width_bottom = 1
+border_color = Color(0.66, 0.53, 0.29, 0.88)
+
+[node name="PartsRouteBrief" type="PanelContainer"]
+script = ExtResource("1")
+theme_override_styles/panel = SubResource("Brief")
+
+[node name="Content" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Expand" type="Button" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+alignment = 0
+
+[node name="Details" type="VBoxContainer" parent="Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="Route" type="Label" parent="Content/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Grid" type="GridContainer" parent="Content/Details"]
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 5
+
+[node name="StockLabel" type="Label" parent="Content/Details/Grid"]
+theme_override_colors/font_color = Color(0.59, 0.72, 0.70, 1)
+text = "三叉实货"
+[node name="LocalStock" type="Label" parent="Content/Details/Grid"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+autowrap_mode = 3
+[node name="CostLabel" type="Label" parent="Content/Details/Grid"]
+theme_override_colors/font_color = Color(0.59, 0.72, 0.70, 1)
+text = "本次补货"
+[node name="LoadCost" type="Label" parent="Content/Details/Grid"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+autowrap_mode = 3
+[node name="TenderLabel" type="Label" parent="Content/Details/Grid"]
+theme_override_colors/font_color = Color(0.84, 0.71, 0.46, 1)
+text = "公共采购"
+[node name="Tender" type="Label" parent="Content/Details/Grid"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+autowrap_mode = 3
+[node name="SpotLabel" type="Label" parent="Content/Details/Grid"]
+theme_override_colors/font_color = Color(0.59, 0.72, 0.70, 1)
+text = "双潮现货"
+[node name="Spot" type="Label" parent="Content/Details/Grid"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+autowrap_mode = 3
+[node name="YardLabel" type="Label" parent="Content/Details/Grid"]
+theme_override_colors/font_color = Color(0.59, 0.72, 0.70, 1)
+text = "民用船厂"
+[node name="Yard" type="Label" parent="Content/Details/Grid"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="Hint" type="Label" parent="Content/Details"]
+theme_override_colors/font_color = Color(0.59, 0.72, 0.70, 1)
+theme_override_font_sizes/font_size = 15
+text = "行情参考，不锁货、不占单，也未计入航行或已有货物成本。到港再验。"
+autowrap_mode = 3

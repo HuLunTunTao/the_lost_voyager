@@ -166,12 +166,14 @@ func _update_contract(s: UniverseState, chain: CivilianSupply) -> void:
 	var r := s.governance.region(CivilianSupply.YARD_WELL)
 	var balance := s.ledger.cash(r.treasury) if r else 0
 	var funded := s.ledger.cash(CivilianSupply.CONTRACT_ACCOUNT)
+	var current := chain.tender_state(s,&"player")
 	var texts := [
 		"待拨款 · 缺 %d Cr（含基础服务留存）" % maxi(0,CivilianSupply.CONTRACT_TOTAL+CivilianSupply.SERVICE_RESERVE-balance),
-		"已托管 %d Cr · 收 %d 组零件 · 第 %d 周期前交付" % [funded,CivilianSupply.CONTRACT_QTY,chain.deadline],
+		"已托管 %d Cr · 收 %d 组 · T%d 前 · %s" % [funded,CivilianSupply.CONTRACT_QTY,chain.deadline,CivilianSupply.TENDER_TEXT[current]],
 		"已验收 · 港务服务 +1 · 货款 %d Cr／税 %d Cr" % [chain.procurement_receipt.get("gross",0),chain.procurement_receipt.get("tax",0)],
 		"未履约 · 预算已退回金库 · 港务服务不变",
 	]
 	%Budget.text = texts[chain.procurement]
 	%Contract.visible = chain.procurement == CivilianSupply.Procurement.OPEN and not contract_selected.get_connections().is_empty()
-	%Contract.disabled = s.cargo_qty(CivilianSupply.COMPONENT) < CivilianSupply.CONTRACT_QTY
+	%Contract.disabled = current != CivilianSupply.TenderState.READY or s.docked_station_id != CivilianSupply.YARD \
+		or s.current_well_id != CivilianSupply.YARD_WELL or s.cargo_qty(CivilianSupply.COMPONENT) < CivilianSupply.CONTRACT_QTY

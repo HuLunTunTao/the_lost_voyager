@@ -27,6 +27,16 @@ const SERVICE_RESERVE := 30
 const PILOT_APPROPRIATION := CONTRACT_TOTAL + SERVICE_RESERVE
 
 enum Procurement { UNFUNDED, OPEN, FULFILLED, EXPIRED }
+enum TenderState { READY, UNFUNDED, FULFILLED, EXPIRED, RESERVED, UNAVAILABLE, RESTRICTED }
+const TENDER_TEXT := {
+	TenderState.READY: "已托管，当前可验收",
+	TenderState.UNFUNDED: "尚未拨款",
+	TenderState.FULFILLED: "本期已验收",
+	TenderState.EXPIRED: "已到期，不能验收",
+	TenderState.RESERVED: "另一运单已占用",
+	TenderState.UNAVAILABLE: "泊位、托管或授权无效",
+	TenderState.RESTRICTED: "当前交付方不符合条件",
+}
 
 var deposit := 480
 var mined := 0
@@ -176,18 +186,25 @@ func _update_procurement(s: UniverseState, cycle: int) -> void:
 		deadline = cycle + CONTRACT_DURATION
 		procurement_term = r.term
 
-func contract_quote(s: UniverseState, station: StringName, item: StringName, quantity: int, claimant := "", seller: StringName = &"") -> RegionalSaleQuote:
-	if (
-		(not shipment_ref.is_empty() and shipment_ref != claimant)
-		or station != YARD or item != COMPONENT or quantity != CONTRACT_QTY
-		or procurement != Procurement.OPEN or s.clock.cycle >= deadline
-		or not s.market_for(station) or s.ledger.cash(CONTRACT_ACCOUNT) < CONTRACT_TOTAL
-	):
-		return null
+## For briefing at another port as well as at the receiving dock. This does not reserve a manifest.
+func tender_state(s: UniverseState, seller: StringName = &"", claimant := "") -> TenderState:
+	match procurement:
+		Procurement.UNFUNDED: return TenderState.UNFUNDED
+		Procurement.FULFILLED: return TenderState.FULFILLED
+		Procurement.EXPIRED: return TenderState.EXPIRED
+	if s.clock.cycle >= deadline: return TenderState.EXPIRED
 	var r := s.governance.region(YARD_WELL)
-	if not r or r.kind!=RegionalState.Authority.GOVERNMENT or r.term!=procurement_term:
-		return null
-	if seller!=&"" and not s.reputation.permits(r.holder,seller):
+	if not s.market_for(YARD) or s.ledger.cash(CONTRACT_ACCOUNT) < CONTRACT_TOTAL \
+		or not r or r.kind != RegionalState.Authority.GOVERNMENT or r.term != procurement_term:
+		return TenderState.UNAVAILABLE
+	if not shipment_ref.is_empty() and shipment_ref != claimant:
+		return TenderState.RESERVED
+	if seller != &"" and not s.reputation.permits(r.holder,seller):
+		return TenderState.RESTRICTED
+	return TenderState.READY
+
+func contract_quote(s: UniverseState, station: StringName, item: StringName, quantity: int, claimant := "", seller: StringName = &"") -> RegionalSaleQuote:
+	if station != YARD or item != COMPONENT or quantity != CONTRACT_QTY or tender_state(s,seller,claimant) != TenderState.READY:
 		return null
 	return s.governance.quote_sale(s,YARD_WELL,CONTRACT_TOTAL)
 

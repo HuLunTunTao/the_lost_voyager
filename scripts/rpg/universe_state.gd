@@ -552,7 +552,24 @@ func sell_limit(station_id: StringName, commodity_id: StringName) -> int:
 	return mini(owned,FreightRoutes.material_room(self,market,commodity_id)) if FreightRoutes.bounded_material(commodity_id) and market else owned
 
 
-func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: int, expected: Array = []) -> Dictionary:
+## Legacy script callers keep auto-matching. The trade UI picks market or an explicit tender.
+enum SaleIntent { AUTO, MARKET, TENDER }
+
+func _player_tender(station_id: StringName, commodity_id: StringName, quantity: int, intent: SaleIntent) -> RegionalSaleQuote:
+	if intent == SaleIntent.MARKET or docked_station_id != station_id or current_well_id != station_well(station_id):
+		return null
+	return supply.contract_quote(self,station_id,commodity_id,quantity,"",&"player")
+
+func _tender_refusal(station_id: StringName, commodity_id: StringName, quantity: int) -> Dictionary:
+	var reason := "须在双潮转运站实际停靠，并整批交付 %d 组民用船舶零件。" % CivilianSupply.CONTRACT_QTY
+	if station_id==CivilianSupply.YARD and commodity_id==CivilianSupply.COMPONENT and quantity==CivilianSupply.CONTRACT_QTY \
+		and docked_station_id==station_id and current_well_id==CivilianSupply.YARD_WELL:
+		reason = "公共采购不可交付："+CivilianSupply.TENDER_TEXT[supply.tender_state(self,&"player")]+"。"
+	return {"ok":false,"reason":reason,"stale":true}
+
+
+func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: int, expected: Array = [],
+		intent: SaleIntent = SaleIntent.AUTO) -> Dictionary:
 	if quantity <= 0:
 		return {"ok": false, "reason": "卖出数量必须大于 0"}
 	var market := market_for(station_id)
@@ -564,7 +581,9 @@ func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: 
 	if quantity>sell_limit(station_id,commodity_id):
 		return {"ok":false,"reason":"燃料原料仓位不足（已预留在途货物）"}
 	var market_quote := market.preview_trade(commodity_id,quantity,false)
-	var contract := supply.contract_quote(self,station_id,commodity_id,quantity,"",&"player") if docked_station_id == station_id and current_well_id == station_well(station_id) else null
+	var contract := _player_tender(station_id,commodity_id,quantity,intent)
+	if intent == SaleIntent.TENDER and not contract:
+		return _tender_refusal(station_id,commodity_id,quantity)
 	var receipt := contract if contract else governance.quote_sale(self,station_well(station_id),market_quote.total)
 	var contract_id := CivilianSupply.CONTRACT_ID if contract else ""
 	if not receipt.ok:
@@ -625,7 +644,8 @@ func preview_buy(station_id: StringName, commodity_id: StringName, quantity: int
 
 
 ## 卖出预览（只读）：数量按持有量夹紧，返回逐件明细与玩家侧变化。
-func preview_sell(station_id: StringName, commodity_id: StringName, quantity: int) -> Dictionary:
+func preview_sell(station_id: StringName, commodity_id: StringName, quantity: int,
+		intent: SaleIntent = SaleIntent.AUTO) -> Dictionary:
 	var market := market_for(station_id)
 	var def := commodities.get(commodity_id) as CommodityDef
 	if market == null or def == null or not market.has_commodity(commodity_id):
@@ -641,7 +661,13 @@ func preview_sell(station_id: StringName, commodity_id: StringName, quantity: in
 	quote["max"] = allowed
 	quote["limits"] = {"owned":owned}
 	quote["cargo_volume"] = volume
-	var contract := supply.contract_quote(self,station_id,commodity_id,qty,"",&"player") if docked_station_id == station_id and current_well_id == station_well(station_id) else null
+	var contract := _player_tender(station_id,commodity_id,qty,intent)
+	if intent == SaleIntent.TENDER and (not contract or quantity != qty):
+		if owned < CivilianSupply.CONTRACT_QTY and station_id == CivilianSupply.YARD and commodity_id == CivilianSupply.COMPONENT \
+			and docked_station_id == station_id and current_well_id == CivilianSupply.YARD_WELL \
+			and supply.tender_state(self,&"player") == CivilianSupply.TenderState.READY:
+			return {"ok":false,"reason":"货舱不足 %d 组，不能拆分履约。" % CivilianSupply.CONTRACT_QTY}
+		return _tender_refusal(station_id,commodity_id,quantity)
 	var receipt := contract if contract else governance.quote_sale(self,station_well(station_id),quote.total)
 	var contract_id := CivilianSupply.CONTRACT_ID if contract else ""
 	if contract:
