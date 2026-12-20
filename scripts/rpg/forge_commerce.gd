@@ -53,16 +53,23 @@ func _signature(s: UniverseState, direction: StringName, q: RegionalSaleQuote, d
 	var title := s.facilities.titles[STATION] as FacilityTitle
 	return [direction,batch,phase,s.clock.cycle,title.serial] + q.signature() + detail
 
+## 续批预算只展示当前实物市场的参考买入合同额，不预订下一批报价。
+func replacement_input_bid(s: UniverseState) -> Dictionary:
+	var market := s.market_for(STATION)
+	if not market or not market.has_commodity(ORE) or not market.has_commodity(CELL): return {}
+	var ore := int(market.preview_trade(ORE,INPUTS[ORE],false).total)
+	var cell := int(market.preview_trade(CELL,INPUTS[CELL],false).total)
+	return {"ore":ore,"cell":cell,"gross":ore+cell}
+
 func input_quote(s: UniverseState) -> Dictionary:
 	if not _accessible(s): return _fail(&"berth","须实际停靠三叉，且原运营方与设施产权须仍然有效。")
 	if phase!=Phase.INPUTS: return _fail(&"busy","前批仍在制造或尚未交付，不重复领料。")
 	if batch>=MAX_BATCHES: return _fail(&"limit","批号已满，柜台暂停。")
-	var market := s.market_for(STATION)
-	if not market or not market.has_commodity(ORE) or not market.has_commodity(CELL):
-		return _fail(&"market","原料的现行参照报价无法取得。")
-	var ore := int(market.preview_trade(ORE,INPUTS[ORE],false).total)
-	var cell := int(market.preview_trade(CELL,INPUTS[CELL],false).total)
-	var receipt := s.governance.quote_sale(s,WELL,ore+cell)
+	var bid := replacement_input_bid(s)
+	if bid.is_empty(): return _fail(&"market","原料的现行参照报价无法取得。")
+	var ore: int = bid.ore
+	var cell: int = bid.cell
+	var receipt := s.governance.quote_sale(s,WELL,int(bid.gross))
 	if not valid_amounts(receipt) or receipt.gross>MAX_INPUT: return _fail(&"price","原料报价超出本批订单限额。")
 	var co := s.equity.companies[OWNER] as CompanyState
 	var retained := s.enterprise.reserve(s,co)

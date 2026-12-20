@@ -43,9 +43,10 @@ func bind(s: UniverseState) -> void:
 	elif pilot.phase==ForgeCommerce.Phase.INPUTS:
 		%Hint.text = "收购 3 组赤铁矿锭＋1 组聚变电池；首批用公司预算，后续只用实收。"
 	else:
-		%Hint.text = "整批 3 组民用零件。原料实付成本＋10% 定价，另计本地税；不占用公售库存。"
+		%Hint.text = "整批 3 组民用零件。原料实付成本＋10%，另计本地税；未计人工及间接开支，不占公售库存。"
 	%Action.visible = pilot.phase!=ForgeCommerce.Phase.PROCESSING and _signed.is_empty()
 	var q := _current_quote()
+	_show_replacement(s,pilot,q)
 	%Action.text = "查看成品购买单" if pilot.phase==ForgeCommerce.Phase.PRODUCT else "查看原料交货单"
 	# An unpayable quote still shows the live availability/amount on the receipt.
 	%Action.disabled = not q.has("receipt")
@@ -55,6 +56,20 @@ func bind(s: UniverseState) -> void:
 		%Confirm.disabled = true
 		%Block.visible = true
 		%Block.text = "报价或状态已刷新，请取消后查看新单。"
+
+func _show_replacement(s: UniverseState, pilot: ForgeCommerce, quote: Dictionary) -> void:
+	var bid := pilot.replacement_input_bid(s)
+	var active := pilot.authorized(s) and pilot.batch>0 and not bid.is_empty()
+	%Replacement.visible = active
+	if not active: return
+	var current := s.ledger.cash(ForgeCommerce.EARNED)
+	var next: int = bid.gross
+	var sale := quote.get("receipt") as RegionalSaleQuote if pilot.phase==ForgeCommerce.Phase.PRODUCT else null
+	var projected := current+(sale.net if sale else 0)
+	var funds := "若本单成交，预计专账 %d Cr" % projected if sale else "当前专账 %d Cr" % current
+	var missing := maxi(0,next-projected)
+	var difference := " · 差 %d Cr" % missing if missing>0 else ""
+	%Replacement.text = "下批原料参考 %d Cr · %s%s（不锁价）" % [next,funds,difference]
 
 func _current_quote() -> Dictionary:
 	var pilot := _state.forge_commerce
