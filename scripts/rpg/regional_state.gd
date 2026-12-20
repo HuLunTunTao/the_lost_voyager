@@ -47,5 +47,5 @@ func _init(id: StringName, control: StringName, bps: int) -> void:
 func open_period(cycle: int, balance: int) -> void:
 	activity = {"cycle":cycle,"opening":balance,"sales":0,"units":0,"arrivals":0,"gross":0,
 		"tax":0,"share":0,"retained":0,"cost":0,"procurement_reserved":0,"procurement_refund":0,
-		"handover_service_cost":0,"closing":balance,"actual":-1,"planned":service,
+		"handover_service_cost":0,"peer_paid":0,"peer_received":0,"closing":balance,"actual":-1,"planned":service,
 		"rate":tax_bps,"version":version,"term":term}

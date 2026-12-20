@@ -17,6 +17,7 @@ var enterprise := EnterpriseService.new()
 var corporate_governance := CorporateGovernanceService.new()
 var governance := GovernanceService.new()
 var disputes := JurisdictionDisputes.new()
+var peer_claims := GovernmentPeerService.new()
 var reputation := CivicReputation.new()
 var civil_ops := CivilianOperations.new()
 var military := {

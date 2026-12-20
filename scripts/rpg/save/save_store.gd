@@ -3,7 +3,8 @@ extends RefCounted
 
 const SLOT := "user://voyager_rpg_v1.sav"
 const MAGIC := 0x56524731
-const VERSION := 2
+const VERSION := 3
+const REPUTATION_VERSION := 2
 const LEGACY_VERSION := 1
 const MAX_BYTES := 48 * 1024 * 1024
 const HEADER := 44
@@ -59,7 +60,8 @@ static func snapshot(s: UniverseState) -> Dictionary:
 		"world":world,"fitting":fitting,"rng_seed":s.economy.rng.seed,"rng_state":s.economy.rng.state,
 		"messages":_refs(s.tablet.messages),"favorites":Array(book.favorites),"recent":Array(book.recent)}}
 
-static func from_snapshot(data: Variant, legacy := false) -> Dictionary:
+static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
+	var legacy := version==LEGACY_VERSION
 	if not data is Dictionary or data.size()!=10 or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
 		return _fail("存档主结构无效")
 	var candidate := UniverseState.create_new()
@@ -75,6 +77,21 @@ static func from_snapshot(data: Variant, legacy := false) -> Dictionary:
 		old["reputation"] = migration.encode(candidate.reputation)
 		old["civil_ops"] = migration.encode(candidate.civil_ops)
 		old["refinery"] = migration.encode(candidate.refinery)
+	if version<VERSION:
+		var fields: Variant = data.state.get("fields")
+		if not fields is Dictionary or fields.has("peer_claims"):
+			return _fail("旧版双边字段无效")
+		fields["peer_claims"] = RpgSaveGraph.new().encode(candidate.peer_claims)
+		var layers: Variant = fields.get("governance")
+		if not layers is Dictionary or not layers.get("fields") is Dictionary or not layers.fields.get("regions") is Dictionary:
+			return _fail("旧版地方财政字段无效")
+		for region in layers.fields.regions.values():
+			if not region is Dictionary or not region.get("fields") is Dictionary or not region.fields.get("activity") is Dictionary 					or not region.fields.get("periods") is Array:
+				return _fail("旧版财政周期无效")
+			for row in region.fields.periods + [region.fields.activity]:
+				if not row is Dictionary: return _fail("旧版财政行无效")
+				row["peer_paid"] = 0
+				row["peer_received"] = 0
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
@@ -103,7 +120,7 @@ static func from_snapshot(data: Variant, legacy := false) -> Dictionary:
 		if not key is String: return _fail("图鉴书签类型无效")
 	candidate.knowledge().favorites.assign(data.favorites)
 	candidate.knowledge().recent.assign(data.recent)
-	return {"ok":true,"state":candidate,"migrated_from":LEGACY_VERSION if legacy else 0}
+	return {"ok":true,"state":candidate,"migrated_from":version if version<VERSION else 0}
 
 static func _read(path: String) -> Dictionary:
 	var file := FileAccess.open(path,FileAccess.READ)
@@ -111,7 +128,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,VERSION]:
+	if version not in [LEGACY_VERSION,REPUTATION_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)
@@ -120,7 +137,7 @@ static func _read(path: String) -> Dictionary:
 	var data := file.get_buffer(size)
 	if _sha(data) != checksum: return _fail("存档校验失败")
 	# 禁止对象反序列化；只有硬编码的 schema 才能在新会话中创建受信任的数据对象。
-	return from_snapshot(bytes_to_var(data),version==LEGACY_VERSION)
+	return from_snapshot(bytes_to_var(data),version)
 
 static func read(path := SLOT) -> Dictionary:
 	var main := _read(path)

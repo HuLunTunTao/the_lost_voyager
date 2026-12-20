@@ -48,6 +48,7 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 	s.ledger.cycle = now_cycle
 	s.governance.begin_period(s)
 	s.disputes.advance(s)
+	s.peer_claims.advance(s)
 	s.civil_ops.advance(s)
 	s.corporate_governance.advance(s)
 	s.venture.start(s)

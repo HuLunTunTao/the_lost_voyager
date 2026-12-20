@@ -87,6 +87,24 @@ static func check(s: UniverseState) -> String:
 		last = item.id
 	if unresolved>1 or s.disputes.next_id<1 or s.disputes.cases.size()>JurisdictionDisputes.LIMIT:
 		return "民事争议序号"
+	var peer := s.peer_claims
+	if peer.cases.size()>GovernmentPeerService.LIMIT or peer.next_id<1:
+		return "双边案记录数"
+	var peer_id := peer.next_id
+	var active_scopes := {}
+	for event: PeerClaim in peer.cases:
+		if event.id<=0 or event.id>=peer_id or event.kind<0 or event.kind>PeerClaim.Kind.PACT 				or event.status<0 or event.status>PeerClaim.Status.SUPERSEDED or event.well not in GovernmentPeerService.SCOPES 				or event.claimant==event.counterpart or not s.governance.governments.has(event.claimant) 				or not s.governance.governments.has(event.counterpart) or event.awaiting not in [event.claimant,event.counterpart] 				or event.incumbent not in [event.claimant,event.counterpart] or event.amount<0 or event.amount>2500:
+			return "双边案件或主体"
+		if event.active():
+			if active_scopes.has(event.well): return "同辖区存在两个待决案"
+			active_scopes[event.well] = true
+		peer_id = event.id
+	for key in peer.relations:
+		if key not in GovernmentPeerService.SCOPES or not peer.relations[key] is Dictionary 				or not _whole(peer.relations[key],"status",0,GovernmentPeerService.Relation.COOPERATION):
+			return "双边关系范围"
+	for key in peer.mandates:
+		if not s.governance.governments.has(key) or not peer.mandates[key] is bool:
+			return "双边代表权"
 	var refinery := s.refinery
 	if refinery.reserve<0 or refinery.harvested<0 or refinery.reserve+refinery.harvested!=CivilianRefinery.CAPACITY 			or not _order(refinery.batch,CivilianRefinery.DEST,CivilianRefinery.FUEL,{CivilianRefinery.FEED:2,CivilianRefinery.ORE:1},3,1):
 		return "民用燃料生产"
