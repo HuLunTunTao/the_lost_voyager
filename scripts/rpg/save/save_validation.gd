@@ -152,7 +152,7 @@ static func check(s: UniverseState) -> String:
 			return "民用生产批次"
 	var field := s.civil_ops.field
 	var scope := s.get_well(CivilianOperations.FIELD)
-	if not scope or not scope.stations.is_empty() or not _whole(field,"status",0,3) or not _whole(field,"departures",0,1000000) \
+	if not scope or not scope.stations.is_empty() or not _whole(field,"status",0,4) or not _whole(field,"departures",0,1000000) \
 			or not _whole(field,"last_report",-1,s.clock.cycle) or not field.get("on_site") is StringName:
 		return "无站民用监测"
 	if field.status==0 and (field.departures!=0 or field.last_report!=-1) \
@@ -164,6 +164,34 @@ static func check(s: UniverseState) -> String:
 			return "民用在场船组"
 	elif not (field.on_site as StringName).is_empty():
 		return "缺少在场工作记录"
+	var civic := s.civic_affairs
+	if not s.ledger.balances.has(CivicAffairs.ESCROW) or civic.next_id<1 or civic.previous.size()>24 or civic.plans.size()>CivicAffairs.PLAN_LIMIT:
+		return "公域援助登记"
+	var treaty := civic.current
+	if not _accord_valid(treaty,civic.next_id) or s.ledger.cash(CivicAffairs.ESCROW)!=treaty.first_left+treaty.other_left:
+		return "共同援助承诺或预算"
+	var order_of_records := treaty.id
+	for past: CivicAccord in civic.previous:
+		if past.id<1 or not _accord_valid(past,order_of_records) or past.pending() or past.phase==CivicAccord.Phase.ACTIVE:
+			return "过往援助协议"
+		order_of_records = past.id
+	for key in civic.mandate:
+		if not CivicAffairs.PARTIES.has(key) or civic.mandate[key]!=true: return "援助授权"
+	for key in civic.restrictions:
+		var row: Variant = civic.restrictions[key]
+		if not CivicAffairs.PARTIES.has(key) or not row is Dictionary or not _whole(row,"cycle",0,s.clock.cycle) \
+				or not row.get("reason") is String or row.reason.is_empty(): return "公开援助限制"
+	for key in civic.plans:
+		var plan := civic.plans[key] as CivicDutyPlan
+		var ship := s.economy.fleet.ships.get(plan.ship) as ConvoyState if plan else null
+		if not plan or plan.company!=key or plan.actor!=&"player" or not s.equity.companies.has(key) \
+				or not ship or ship.company!=key or plan.cap<1 or plan.cap>500 or plan.held<0 or plan.held>1 \
+				or plan.price_paid<0 or plan.price_paid>500 or plan.job<0 or plan.job>=s.civil_ops.next_id \
+				or plan.rounds<0 or plan.due<0 or plan.paid_job<0 or plan.paid_job>=s.civil_ops.next_id:
+			return "工作班表"
+		if plan.job>0:
+			var tracked := s.civil_ops.jobs.get(plan.ship) as CivilianJob
+			if not tracked or tracked.id!=plan.job or tracked.incident!=CivilianOperations.FIELD_TASK: return "班表工作凭证"
 	if s.reputation.events.size()>CivicReputation.LIMIT or s.reputation.evidence.size()>512:
 		return "民事信誉记录范围"
 	for observer in s.reputation.scores:
@@ -191,6 +219,18 @@ static func check(s: UniverseState) -> String:
 
 static func _organization(s: UniverseState, id: StringName) -> bool:
 	return s.equity.companies.has(id) or s.governance.governments.has(id)
+
+static func _accord_valid(entry: CivicAccord, next: int) -> bool:
+	if not entry or entry.id<0 or entry.id>=next or entry.phase<0 or entry.phase>CivicAccord.Phase.WITHDRAWN \
+			or entry.revision<1 or entry.revision>8 or entry.first_left<0 or entry.other_left<0 or entry.first_left>36 or entry.other_left>36:
+		return false
+	if entry.id==0: return entry.phase==CivicAccord.Phase.ENDED and entry.first_left==0 and entry.other_left==0
+	if not CivicAffairs.PARTIES.has(entry.first) or not CivicAffairs.PARTIES.has(entry.other) or entry.first==entry.other \
+			or entry.awaiting not in [entry.first,entry.other] or entry.representative not in [entry.first,entry.other] \
+			or entry.grade<0 or entry.grade>CivicAccord.Grade.MUTUAL_AID_ALLIANCE or entry.term<12 or entry.term>CivicAffairs.MAX_TERM:
+		return false
+	if entry.phase==CivicAccord.Phase.ACTIVE: return entry.starts>=0 and entry.ends==entry.starts+entry.term
+	return entry.first_left==0 and entry.other_left==0
 
 static func _order(order: IndustryOrder, site: StringName, item: StringName, input: Dictionary, qty: int, length: int) -> bool:
 	return order.station==site and order.output==item and order.inputs==input and order.quantity==qty 		and order.duration==length and order.stage>=0 and order.stage<=IndustryOrder.Stage.COMPLETE 		and order.next_cycle>=0 and order.batches>=0

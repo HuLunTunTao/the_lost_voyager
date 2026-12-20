@@ -50,6 +50,7 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 	s.disputes.advance(s)
 	s.peer_claims.advance(s)
 	s.civil_ops.advance(s)
+	s.civic_affairs.advance(s)
 	s.facilities.advance(s)
 	s.corporate_governance.advance(s)
 	s.venture.start(s)

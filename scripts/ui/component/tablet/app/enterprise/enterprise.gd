@@ -548,6 +548,9 @@ func _assets(co: CompanyState, activity: Activity) -> void:
 		_note(main,"目标货船已不属于当前企业，或当前已不存在。")
 	if co.manager != "player" or not asset.is_empty(): return
 	CivilianOpsDesk.mount(main,state,co.id)
+	var duty := preload("res://scene/ui/component/tablet/app/enterprise/civic_duty_desk.tscn").instantiate() as CivicDutyDesk
+	main.add_child(duty)
+	duty.bind(state,co.id)
 	var purchase := _card(main,"ShipPurchase")
 	_title(purchase,"采购与交付")
 	_note(purchase,"公司账户 %d Cr · 标准货船价格 %d Cr · 已持有 %d / 3" % [

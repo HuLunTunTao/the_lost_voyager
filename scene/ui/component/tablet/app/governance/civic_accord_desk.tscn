@@ -1,0 +1,185 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/civic_accord_desk.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 9.0
+bg_color = Color(0.065, 0.114, 0.13, 1)
+border_width_left = 2
+border_width_bottom = 1
+border_color = Color(0.52, 0.73, 0.65, 1)
+
+[node name="CivicAccordDesk" type="PanelContainer"]
+theme_override_styles/panel = SubResource("Panel")
+script = ExtResource("1")
+
+[node name="Surface" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Expand" type="Button" parent="Surface"]
+unique_name_in_owner = true
+layout_mode = 2
+flat = true
+toggle_mode = true
+alignment = 0
+text = "公域公开关系  /  双边援助"
+
+[node name="Detail" type="VBoxContainer" parent="Surface"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Caption" type="Label" parent="Surface/Detail"]
+layout_mode = 2
+text = "该井没有地方政府与站点；协议只影响公开值守补贴资格，不改变管辖与普通航线。"
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Status" type="GridContainer" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 14
+
+[node name="PostureTitle" type="Label" parent="Surface/Detail/Status"]
+layout_mode = 2
+text = "公开关系"
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Posture" type="Label" parent="Surface/Detail/Status"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+
+[node name="FundsTitle" type="Label" parent="Surface/Detail/Status"]
+layout_mode = 2
+text = "托管还有"
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Funds" type="Label" parent="Surface/Detail/Status"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+
+[node name="TermStatusTitle" type="Label" parent="Surface/Detail/Status"]
+layout_mode = 2
+text = "期限"
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="TermStatus" type="Label" parent="Surface/Detail/Status"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+
+[node name="Case" type="Label" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+
+[node name="Side" type="OptionButton" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Grade" type="OptionButton" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TermRow" type="HBoxContainer" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TermLabel" type="Label" parent="Surface/Detail/TermRow"]
+layout_mode = 2
+text = "协商期限（周期）"
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+
+[node name="Term" type="SpinBox" parent="Surface/Detail/TermRow"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 12.0
+max_value = 72.0
+value = 24.0
+
+[node name="Cost" type="Label" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+
+[node name="OfferTerms" type="HFlowContainer" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 9
+
+[node name="Send" type="Button" parent="Surface/Detail/OfferTerms"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "递交援助条件"
+
+[node name="Answer" type="HFlowContainer" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 9
+
+[node name="Accept" type="Button" parent="Surface/Detail/Answer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "确认签署"
+
+[node name="Counter" type="Button" parent="Surface/Detail/Answer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "还价"
+
+[node name="Decline" type="Button" parent="Surface/Detail/Answer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "拒绝"
+
+[node name="Authority" type="HFlowContainer" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 9
+
+[node name="Authorize" type="Button" parent="Surface/Detail/Authority"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "申请本方公开联络权"
+
+[node name="Withdraw" type="Button" parent="Surface/Detail/Authority"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "撤回／退出"
+
+[node name="Restrict" type="Button" parent="Surface/Detail/Authority"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "暂停本方公开援助"
+
+[node name="Feedback" type="Label" parent="Surface/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17

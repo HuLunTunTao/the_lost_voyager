@@ -1,0 +1,55 @@
+class_name CivicDutyDesk
+extends PanelContainer
+
+var _state: UniverseState
+var _company: StringName
+
+func _ready() -> void:
+	%Detail.hide()
+	%Expand.toggled.connect(func(value: bool) -> void: %Detail.visible = value)
+	%Vessel.item_selected.connect(func(_index: int) -> void: _preview())
+	%Schedule.pressed.connect(_schedule)
+	%Stop.pressed.connect(_stop)
+
+func bind(state: UniverseState,company: StringName) -> void:
+	_state = state
+	_company = company
+	var plan := state.civic_affairs.plans.get(company) as CivicDutyPlan
+	for ship in state.enterprise.assets(state,company):
+		%Vessel.add_item(ship.title)
+		%Vessel.set_item_metadata(%Vessel.item_count-1,ship.id)
+		if plan and plan.ship==ship.id: %Vessel.select(%Vessel.item_count-1)
+	if plan:
+		%Expand.button_pressed = plan.enabled
+		%Cap.value = plan.cap
+		%Repeat.button_pressed = plan.repeat
+	_preview()
+
+func _ship() -> StringName:
+	var picker := %Vessel as OptionButton
+	return StringName(picker.get_item_metadata(picker.selected)) if picker.selected>=0 else &""
+
+func _preview() -> void:
+	if not _state: return
+	var affairs := _state.civic_affairs
+	var preview := affairs.hint(_state,_company,_ship())
+	var home := _state.get_station(preview.site)
+	var plan := affairs.plans.get(_company) as CivicDutyPlan
+	var active := plan!=null and plan.enabled
+	%From.text = home.display_name if home else "暂无可用起航站"
+	%Elapsed.text = "%d 周期" % preview.cycles if preview.reachable else "断开"
+	%Price.text = "%d Cr / 1 组电池" % preview.cost if preview.cost>0 else "暂无电池报价"
+	%Public.text = CivicAffairs.posture_title(affairs.posture(_state))
+	var actual := _state.civil_ops.jobs.get(plan.ship) as CivilianJob if plan and plan.job>0 else null
+	%Readout.text = ("当值经理可安排已有货船；实际开航才购料。" if not plan else (
+		plan.note if not actual else "%s · %s · 下次复核第 %d 周期" % [actual.label(),plan.note,actual.due]))
+	%Schedule.disabled = active or _ship().is_empty()
+	%Stop.disabled = not active
+
+func _schedule() -> void:
+	%Feedback.text = _state.civic_affairs.schedule(_state,&"player",_company,_ship(),%Repeat.button_pressed,int(%Cap.value)).reason
+	_preview()
+
+func _stop() -> void:
+	%Feedback.text = _state.civic_affairs.stop(_state,&"player",_company).reason
+	_preview()

@@ -69,7 +69,7 @@ func field_presence(s: UniverseState) -> Dictionary:
 func field_message(s: UniverseState) -> String:
 	var here := field_presence(s)
 	if not String(here.name).is_empty(): return "监测船在场  /  "+here.name
-	return ["尘雾浮标在线 · 尚无值守船","民用支援船在途","民用现场监测","完成一轮监测 · 浮标持续在线"][here.status]
+	return ["尘雾浮标在线 · 尚无值守船","民用支援船在途","民用现场监测","完成一轮监测 · 浮标持续在线","已提前撤回 · 浮标持续在线"][here.status]
 
 func _worksite_open(s: UniverseState, company: StringName, task: Dictionary) -> bool:
 	if task.station==&"":
@@ -117,7 +117,7 @@ func available(s: UniverseState, id: StringName) -> bool:
 	if not incidents.has(id): return true
 	return id==FIELD_TASK and field.status==3 and s.clock.cycle>=int(field.last_report)+24
 
-func start(s: UniverseState, actor: String, company: StringName, ship_id: StringName, incident: StringName) -> Dictionary:
+func can_start(s: UniverseState, actor: String, company: StringName, ship_id: StringName, incident: StringName) -> Dictionary:
 	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
 	if not _managed(s,actor,company) or not ship or ship.company!=company:
 		return _reply(false,"不是当值经理或船只不在本组织")
@@ -125,10 +125,17 @@ func start(s: UniverseState, actor: String, company: StringName, ship_id: String
 		return _reply(false,"该船或该公共任务当前不可用")
 	var task: Dictionary = TASKS[incident]
 	if not _worksite_open(s,company,task) or not permits_berth(s,company,ship.station):
-		return _reply(false,"目的泊位或当前母港不接受民用任务")
+		return _reply(false,"目的区域或当前母港不接受民用任务")
 	var travel := _route_time(s,ship.well,task.well)
-	if travel<0:
-		return _reply(false,"没有可达的民用航线")
+	if travel<0: return _reply(false,"没有可达的民用航线")
+	return {"ok":true,"reason":"","travel":travel}
+
+func start(s: UniverseState, actor: String, company: StringName, ship_id: StringName, incident: StringName, notify := true) -> Dictionary:
+	var allowed := can_start(s,actor,company,ship_id,incident)
+	if not allowed.ok: return allowed
+	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
+	var task: Dictionary = TASKS[incident]
+	var travel: int = allowed.travel
 	var job := CivilianJob.new()
 	job.id = next_id
 	next_id += 1
@@ -148,8 +155,19 @@ func start(s: UniverseState, actor: String, company: StringName, ship_id: String
 	if incident==FIELD_TASK:
 		field.status = 1
 		field.departures += 1
-	s.market_changed.emit()
-	return _reply(true,"已派往指定泊位，暂不接普通货单")
+	if notify: s.market_changed.emit()
+	return _reply(true,"已派往指定区域，暂不接普通货单")
+
+func recall_field(s: UniverseState, ship: StringName, reason: String) -> void:
+	var job := jobs.get(ship) as CivilianJob
+	if not job or job.incident!=FIELD_TASK or job.phase not in [CivilianJob.Phase.OUTBOUND,CivilianJob.Phase.WORKING]:
+		return
+	job.outcome = reason
+	if incidents.get(FIELD_TASK,{}).get("assigned",0)==job.id:
+		incidents.erase(FIELD_TASK)
+		field.status = 4
+		field.on_site = &""
+	_depart_home(s,job)
 
 func expedite(s: UniverseState, actor: String, company: StringName, ship_id: StringName) -> Dictionary:
 	var job := jobs.get(ship_id) as CivilianJob

@@ -674,6 +674,14 @@ func _government_overview() -> void:
 		mark.add_theme_stylebox_override("normal",frame)
 		mark.add_theme_color_override("font_color",color)
 		mark.show()
+	var aid := HBoxContainer.new()
+	%Rows.add_child(aid)
+	_label(aid,"玻璃浅滩 · 未设地方治理 · "+CivicAffairs.posture_title(state.civic_affairs.posture(state)),PALE,18)
+	var articles := Button.new()
+	articles.flat = true
+	articles.text = "查看公开援助条款 〉"
+	articles.pressed.connect(navigate.emit.bind(GovernanceMoney.request(CivicAffairs.REGION)))
+	aid.add_child(articles)
 	var footer := HBoxContainer.new()
 	%Rows.add_child(footer)
 	var minority := _portfolio.size()-controlled.size()
