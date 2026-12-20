@@ -94,6 +94,11 @@ func _ready() -> void:
 	_spawn_celestials()
 	_spawn_station_and_gate()
 	_spawn_player_ship()
+	if _well.well_id==CivilianOperations.FIELD:
+		var beacon := preload("res://scene/world/civilian_field_marker.tscn").instantiate() as CivilianFieldMarker
+		beacon.position = Vector2(220,-160)
+		beacon.setup(_state)
+		_world_objects.add_child(beacon)
 	if not _state.docked_station_id.is_empty():
 		_resume_saved_terminal.call_deferred(_state.docked_station_id)
 	if OS.is_debug_build():

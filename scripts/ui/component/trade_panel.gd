@@ -12,7 +12,7 @@ const MUTED := Color("#a2b9b8")
 const MINT := Color("#92cbb0")
 const AMBER := Color("#efbb69")
 const DANGER := Color("#ff8867")
-const TRADE_COMMODITIES := [&"red_iron_ore", &"fusion_cell", &"compute_chip", &"synth_milk_tea", CivilianSupply.COMPONENT, CivilianRefinery.FEED, CivilianFabrication.FEED]
+const TRADE_COMMODITIES := [&"red_iron_ore", &"fusion_cell", &"compute_chip", &"synth_milk_tea", CivilianSupply.COMPONENT, CivilianRefinery.FEED, CivilianFabrication.FEED, CivilianProvisioning.FOOD]
 const COLUMNS := [
 	{"key": &"name", "label": "商品", "width": 176.0, "stretch": 3.4, "left": true},
 	{"key": &"buy", "label": "买入价", "width": 90.0, "stretch": 0.9, "left": false},
@@ -33,6 +33,7 @@ var _rows_box: VBoxContainer
 var _ticket: TradeTicketPanel
 var _supply: SupplyStrip
 var _title_desk: FacilityTitleDesk
+var _production_desk: ProvisioningDesk
 var _header_buttons: Dictionary = {}
 var _row_cards: Dictionary = {}
 var _selected: StringName = &""
@@ -66,6 +67,10 @@ func _ready() -> void:
 		_title_desk = preload("res://scene/ui/component/tablet/app/trade/facility_title_desk.tscn").instantiate() as FacilityTitleDesk
 		$Layout/Content/Market.add_child(_title_desk)
 		$Layout/Content/Market.move_child(_title_desk,1)
+	if _state.provisioning.active_at(_station_id) or _station_id==&"red_iron_station":
+		_production_desk = preload("res://scene/ui/component/tablet/app/trade/provisioning.tscn").instantiate() as ProvisioningDesk
+		$Layout/Content/Market.add_child(_production_desk)
+		$Layout/Content/Market.move_child(_production_desk,1)
 	_supply.contract_selected.connect(func() -> void:
 		_selected = CivilianSupply.COMPONENT
 		refresh()
@@ -79,6 +84,7 @@ func refresh() -> void:
 		return
 	_supply.bind(_state,_station_id)
 	if _title_desk: _title_desk.bind(_state,_station_id)
+	if _production_desk: _production_desk.bind(_state,_station_id)
 	var market := _state.market_for(_station_id)
 	if market == null:
 		_summary_label.text = ""

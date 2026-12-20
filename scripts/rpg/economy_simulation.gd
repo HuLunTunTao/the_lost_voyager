@@ -5,23 +5,23 @@ const INDUSTRY := {
 	"mirror_center": {"synth_milk_tea": -1},
 	"silver_ring": {},
 	"silent_eye": {"fusion_cell": -1, "compute_chip": -2, "synth_milk_tea": -1},
-	"summer_port": {"fusion_cell": -1, "compute_chip": -1, "synth_milk_tea": 2},
-	"green_ear": {"fusion_cell": -3, "compute_chip": -1, "synth_milk_tea": 3},
+	"summer_port": {"compute_chip": -1},
+	"green_ear": {"compute_chip": -1},
 	"sunny_river": {"red_iron_ore": -1, "fusion_cell": -1, "compute_chip": -1, "synth_milk_tea": -3},
-	"shepherd": {"red_iron_ore": -2, "fusion_cell": 3, "compute_chip": -1},
+	"shepherd": {"compute_chip": -1},
 	"ember_fort": {"red_iron_ore": -2, "fusion_cell": -2, "compute_chip": -2, "synth_milk_tea": -1},
 	"ash_yard": {"fusion_cell": -1},
-	"pier_seven": {"fusion_cell": 1, "compute_chip": 1, "synth_milk_tea": -2},
-	"tide_port":{"fusion_cell":-2,"synth_milk_tea":2},
+	"pier_seven": {"synth_milk_tea": -2},
+	"tide_port":{},
 	"forge_station":{"synth_milk_tea":-1},
-	"qiming_station":{"compute_chip":3,"synth_milk_tea":3,"red_iron_ore":-2,"fusion_cell":-2},
+	"qiming_station":{"red_iron_ore":-2},
 	"red_iron_station":{"red_iron_ore":4,"fusion_cell":3,"compute_chip":-2,"synth_milk_tea":-1},
 	"shattered_outpost":{"red_iron_ore":1,"synth_milk_tea":-2,"compute_chip":-1,"fusion_cell":-1}
 }
 var fleet := ConvoySimulation.new()
 var rng := RandomNumberGenerator.new()
 var shortages: Dictionary = {}
-## 旧市场显式有限的开采储量。其余产出按整批负项投料；零输入不会凭空造货。
+## 旧市场的有限矿藏和既有封装电池仓库。负项为当地非工厂需求；加工均单独用工业订单。
 var raw_reserves := {"red_iron_station": {&"red_iron_ore":12000,&"fusion_cell":9000},
 	"shattered_outpost": {&"red_iron_ore":1800}}
 
@@ -88,6 +88,7 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 	s.supply.advance(s,now_cycle)
 	s.refinery.advance(s,now_cycle)
 	s.fabrication.advance(s,now_cycle)
+	s.provisioning.advance(s,now_cycle)
 	# 轮换调度优先级，避免同一艘船抢走所有高收益航线。
 	var all := fleet.ships.values()
 	for i in all.size():

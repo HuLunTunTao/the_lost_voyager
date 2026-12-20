@@ -137,6 +137,33 @@ static func check(s: UniverseState) -> String:
 			or not _order(fabrication.batch,CivilianFabrication.DEST,CivilianFabrication.CHIPS, \
 				{CivilianFabrication.FEED:2,CivilianFabrication.POWER:1},3,1):
 		return "民用芯片生产"
+	var production := s.provisioning
+	if production.stored.size()!=CivilianProvisioning.SOURCES.size() or production.orders.size()!=CivilianProvisioning.RECIPES.size() \
+			or production.last_cycle<0 or production.last_cycle>s.clock.cycle:
+		return "民用工场登记"
+	for key in CivilianProvisioning.SOURCES:
+		var remaining: Variant = production.stored.get(key)
+		if not remaining is int or remaining<0 or remaining>CivilianProvisioning.SOURCES[key].limit:
+			return "仓源余额"
+	for key in CivilianProvisioning.RECIPES:
+		var definition: Dictionary = CivilianProvisioning.RECIPES[key]
+		var order := production.orders.get(key) as IndustryOrder
+		if not order or not _order(order,definition.site,definition.item,definition.inputs,definition.qty,1):
+			return "民用生产批次"
+	var field := s.civil_ops.field
+	var scope := s.get_well(CivilianOperations.FIELD)
+	if not scope or not scope.stations.is_empty() or not _whole(field,"status",0,3) or not _whole(field,"departures",0,1000000) \
+			or not _whole(field,"last_report",-1,s.clock.cycle) or not field.get("on_site") is StringName:
+		return "无站民用监测"
+	if field.status==0 and (field.departures!=0 or field.last_report!=-1) \
+			or field.status>0 and field.departures<1 or field.status==3 and field.last_report<0:
+		return "监测工作阶段"
+	if field.status==2:
+		var field_job := s.civil_ops.jobs.get(field.on_site) as CivilianJob
+		if not field_job or field_job.incident!=CivilianOperations.FIELD_TASK or field_job.phase!=CivilianJob.Phase.WORKING:
+			return "民用在场船组"
+	elif not (field.on_site as StringName).is_empty():
+		return "缺少在场工作记录"
 	if s.reputation.events.size()>CivicReputation.LIMIT or s.reputation.evidence.size()>512:
 		return "民事信誉记录范围"
 	for observer in s.reputation.scores:

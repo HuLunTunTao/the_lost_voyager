@@ -39,8 +39,10 @@ func refresh() -> void:
 			var market := state.market_for(well.station_id)
 			var cell := grid.get_child(index) as Label
 			index += 1
-			if not market:
-				cell.text = "无市场"
+			if not market or not market.has_commodity(cid):
+				cell.text = "未挂牌" if market else "无市场"
+				cell.tooltip_text = "此站没有该商品的市场报价" if market else "该井没有主站市场"
+				cell.add_theme_color_override("font_color",INK)
 				continue
 			var stock := market.stock_of(cid)
 			var target := market.target_stock_of(cid)
@@ -54,7 +56,7 @@ func refresh() -> void:
 			for dest in well.connected_wells:
 				var end: GravityWellDef = state.wells[dest]
 				var dest_market := state.market_for(end.station_id)
-				if not dest_market:
+				if not dest_market or not dest_market.has_commodity(cid):
 					continue
 				var sell := dest_market.sell_price(cid)
 				var diff := sell - GovernanceService.portion(sell,state.governance.basis_points(end.well_id),true) - market.buy_price(cid)

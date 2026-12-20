@@ -147,6 +147,7 @@ var economy := EconomySimulation.new()
 var supply := CivilianSupply.new()
 var refinery := CivilianRefinery.new()
 var fabrication := CivilianFabrication.new()
+var provisioning := CivilianProvisioning.new()
 var equity := EquityGraph.new()
 var exchange := StockExchange.new()
 var venture := VentureSimulation.new()
@@ -250,6 +251,7 @@ static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> Univer
 	state.supply.configure(state)
 	state.refinery.configure(state)
 	state.fabrication.configure(state)
+	state.provisioning.configure(state)
 	state.facilities.setup(state)
 	state.disputes.setup(state)
 	for issue in PersonDirectory.validate(state):
@@ -343,6 +345,7 @@ func touch_appearance(wid: StringName, flags := Change.ICON | Change.PREVIEW) ->
 
 
 func add_station(wid: StringName, station: WellStationDef) -> bool:
+	if wid==CivilianOperations.FIELD: return false
 	var well := get_well(wid)
 	if not well or not station or _retired_station_ids.has(station.station_id): return false
 	well.stations.append(station)

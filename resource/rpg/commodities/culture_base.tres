@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CommodityDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rpg/commodity_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"culture_base"
+display_name = "培养原浆"
+description = "青穗培养批次及长夏港冷库的备案食品原料，包装前须配合电池供能。在场仓储按量出库，不会无限补满。"
+base_price = 33
+cargo_volume = 1
+category = &"food"

@@ -138,7 +138,7 @@ static func lane_key(origin: StringName, dest: StringName) -> String:
 
 ## 实物货源的仓位扣除已经装运的数量；预订仓容约束同样适用于玩家。
 static func bounded_material(item: StringName) -> bool:
-	return item in [CivilianRefinery.FEED,CivilianFabrication.FEED]
+	return item in [CivilianRefinery.FEED,CivilianFabrication.FEED,CivilianProvisioning.FOOD]
 
 static func material_room(s: UniverseState, station: StationMarketState, item: StringName) -> int:
 	var room := 2*station.target_stock_of(item)-station.stock_of(item)

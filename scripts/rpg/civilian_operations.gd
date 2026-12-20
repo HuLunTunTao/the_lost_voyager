@@ -2,10 +2,13 @@ class_name CivilianOperations
 extends RefCounted
 
 ## 路网调度、港务和返厂；不修改战斗角色、派遣战斗单位或消费武器配置。
+const FIELD := &"glass_shoal"
+const FIELD_TASK := &"weather_watch"
 const TASKS := {
 	&"ember_dock": { "well":&"ember_gate","station":&"ash_yard","label":"通航浮标巡检","severity":2 },
 	&"summer_relief": { "well":&"ever_summer","station":&"shepherd","label":"港务补给支援","severity":1 },
 	&"rim_weather": { "well":&"shattered_rim","station":&"shattered_outpost","label":"空间天气后的接驳巡检","severity":3 },
+	FIELD_TASK: { "well":FIELD,"station":&"","label":"尘雾浮标民用监测","severity":0 },
 }
 const FREE_CYCLES := 12
 const EXPEDITE_CYCLES := 3
@@ -13,6 +16,7 @@ const EXPEDITE_PARTS := 2
 
 var jobs: Dictionary = {}
 var incidents: Dictionary = {}
+var field := {"status":0,"departures":0,"last_report":-1,"on_site":&""}
 var next_id := 1
 
 func _reply(ok: bool, reason: String) -> Dictionary:
@@ -53,6 +57,25 @@ func reachable(s: UniverseState, origin: StringName) -> Dictionary:
 				distances[adjacent] = int(distances[key])+1
 	return distances
 
+## 公开在场状态来自同一派遣记录，不由场景载入/离开生成或重置。
+func field_presence(s: UniverseState) -> Dictionary:
+	var ship_id := StringName(field.on_site)
+	var vessel := s.economy.fleet.ships.get(ship_id) as ConvoyState
+	var job := jobs.get(ship_id) as CivilianJob
+	var duty := vessel!=null and job!=null and job.well==FIELD and job.phase==CivilianJob.Phase.WORKING
+	return {"ship":ship_id if duty else &"","name":vessel.title if duty else "",
+		"status":int(field.status),"departures":int(field.departures),"last_report":int(field.last_report)}
+
+func field_message(s: UniverseState) -> String:
+	var here := field_presence(s)
+	if not String(here.name).is_empty(): return "监测船在场  /  "+here.name
+	return ["尘雾浮标在线 · 尚无值守船","民用支援船在途","民用现场监测","完成一轮监测 · 浮标持续在线"][here.status]
+
+func _worksite_open(s: UniverseState, company: StringName, task: Dictionary) -> bool:
+	if task.station==&"":
+		return task.well==FIELD and s.get_well(FIELD)!=null
+	return permits_berth(s,company,task.station)
+
 func status_in(well: StringName) -> String:
 	for id in TASKS:
 		var task: Dictionary = TASKS[id]
@@ -89,14 +112,19 @@ func _managed(s: UniverseState, actor: String, company: StringName) -> bool:
 	var co := s.enterprise.company(s,company)
 	return actor=="player" and co!=null and co.manager==actor
 
+func available(s: UniverseState, id: StringName) -> bool:
+	if not TASKS.has(id): return false
+	if not incidents.has(id): return true
+	return id==FIELD_TASK and field.status==3 and s.clock.cycle>=int(field.last_report)+24
+
 func start(s: UniverseState, actor: String, company: StringName, ship_id: StringName, incident: StringName) -> Dictionary:
 	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
 	if not _managed(s,actor,company) or not ship or ship.company!=company:
 		return _reply(false,"不是当值经理或船只不在本组织")
-	if not TASKS.has(incident) or incidents.has(incident) or excluded(ship_id) or ship.phase!=ConvoyState.Phase.DOCKED or ship.waiting_repair:
+	if not available(s,incident) or excluded(ship_id) or ship.phase!=ConvoyState.Phase.DOCKED or ship.waiting_repair:
 		return _reply(false,"该船或该公共任务当前不可用")
 	var task: Dictionary = TASKS[incident]
-	if not permits_berth(s,company,task.station) or not permits_berth(s,company,ship.station):
+	if not _worksite_open(s,company,task) or not permits_berth(s,company,ship.station):
 		return _reply(false,"目的泊位或当前母港不接受民用任务")
 	var travel := _route_time(s,ship.well,task.well)
 	if travel<0:
@@ -117,6 +145,9 @@ func start(s: UniverseState, actor: String, company: StringName, ship_id: String
 	ship.planned_destination = &""
 	ship.planned_station = &""
 	ship.status = "民用派遣中"
+	if incident==FIELD_TASK:
+		field.status = 1
+		field.departures += 1
 	s.market_changed.emit()
 	return _reply(true,"已派往指定泊位，暂不接普通货单")
 
@@ -149,7 +180,10 @@ func advance(s: UniverseState) -> void:
 			CivilianJob.Phase.OUTBOUND:
 				job.arrived_well = job.well
 				job.phase = CivilianJob.Phase.WORKING
-				job.due = s.clock.cycle+2
+				job.due = s.clock.cycle+(6 if job.incident==FIELD_TASK else 2)
+				if job.incident==FIELD_TASK:
+					field.status = 2
+					field.on_site = job.ship
 			CivilianJob.Phase.WORKING:
 				_complete_work(s,job,ship)
 			CivilianJob.Phase.AWAITING_PORT:
@@ -175,11 +209,15 @@ func advance(s: UniverseState) -> void:
 
 func _complete_work(s: UniverseState, job: CivilianJob, ship: ConvoyState) -> void:
 	var task: Dictionary = TASKS[job.incident]
-	if not permits_berth(s,job.company,job.site):
+	if not _worksite_open(s,job.company,task):
 		job.outcome = "作业泊位已关闭；本次未完成，不记违约"
 		incidents.erase(job.incident)
 		_depart_home(s,job)
 		return
+	if job.incident==FIELD_TASK:
+		field.status = 3
+		field.on_site = &""
+		field.last_report = s.clock.cycle
 	var severity := int(task.severity)
 	if severity==2:
 		job.condition = 70

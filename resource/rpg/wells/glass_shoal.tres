@@ -1,0 +1,58 @@
+[gd_resource type="Resource" script_class="GravityWellDef" format=3 uid="uid://g07nswkxodnf"]
+
+[ext_resource type="Script" path="res://scripts/rpg/well_gate_def.gd" id="dep_01"]
+[ext_resource type="Script" path="res://scripts/vfx/nebula_settings.gd" id="dep_02"]
+[ext_resource type="Script" path="res://scripts/rpg/well_planet_def.gd" id="dep_03"]
+[ext_resource type="Script" path="res://scripts/rpg/gravity_well_def.gd" id="dep_04"]
+[ext_resource type="Script" path="res://scripts/rpg/well_star_def.gd" id="dep_05"]
+[ext_resource type="Script" path="res://scripts/rpg/well_station_def.gd" id="dep_06"]
+[ext_resource type="Script" path="res://scripts/rpg/well_visual_config.gd" id="dep_07"]
+
+[sub_resource type="Resource" id="world_003"]
+script = ExtResource("dep_01")
+id = &"main_gate"
+display_name = "玻璃浅滩航道门"
+position = Vector2(1710, 0)
+
+[sub_resource type="Resource" id="world_004"]
+script = ExtResource("dep_02")
+
+[sub_resource type="Resource" id="world_002"]
+script = ExtResource("dep_05")
+id = &"star"
+display_name = "偏绿暮星"
+position = Vector2(-610, -230)
+offset = Vector2(1100, 600)
+diameter = 165.0
+dark_color = Color(0.419608, 0.027451, 0.113725, 1)
+mid_color = Color(0.843137, 0.180392, 0.129412, 1)
+bright_color = Color(1, 0.666667, 0.313725, 1)
+glow_color = Color(0.921569, 0.192157, 0.0901961, 1)
+corona_color = Color(1, 0.188235, 0.12549, 1)
+pixel_cells = 85.0
+noise_scale = 1.55
+color_bands = 7.0
+animation_speed = 0.36
+
+[sub_resource type="Resource" id="world_005"]
+script = ExtResource("dep_07")
+icon_target_id = &"star"
+preview_focus_id = &"star"
+composition = {
+&"star": Vector3(0.66, 0.4, 0.72)
+}
+
+[resource]
+script = ExtResource("dep_04")
+stars = Array[ExtResource("dep_05")]([SubResource("world_002")])
+gates = Array[ExtResource("dep_01")]([SubResource("world_003")])
+well_id = &"glass_shoal"
+display_name = "玻璃浅滩"
+subtitle = "无常驻站 · 民用空间天气监测"
+map_position = Vector2(375, 448)
+connected_wells = Array[StringName]([&"shattered_rim"])
+ambient_tint = Color(0.04, 0.115, 0.12, 1)
+nebula = SubResource("world_004")
+summary = "切出工商业航线的无站重力井。民用测绘组在这里校验尘雾浮标，接班前可在星图查看是否有船值守。"
+description = "玻璃浅滩没有泊位、站点或市场。企业可从有泊位的现驻站派出民用支援船；当地浮标和在场名册独立于玩家是否进入。"
+visual = SubResource("world_005")

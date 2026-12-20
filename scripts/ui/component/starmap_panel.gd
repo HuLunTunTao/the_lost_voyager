@@ -452,6 +452,8 @@ func refresh() -> void:
 func _refresh_region_summary() -> void:
 	if is_visible_in_tree():
 		(%Governance as RegionSummary).bind(_state,_selected_well_id)
+		%FieldPresence.visible = _selected_well_id==CivilianOperations.FIELD
+		%FieldPresence.text = _state.civil_ops.field_message(_state) if %FieldPresence.visible else ""
 
 func _refresh_selection() -> void:
 	var target := _state.wells.get(_selected_well_id) as GravityWellDef

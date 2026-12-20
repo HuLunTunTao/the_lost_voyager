@@ -20,6 +20,7 @@ func done(label: String) -> void:
 func fixture(s: UniverseState) -> void:
 	for well in s.wells.values():
 		var market := s.market_for(well.station_id)
+		if not market: continue # 真实无站井不参与港口行情夹具。
 		for key in s.commodities:
 			var source: bool = (well.station_id == &"qiming_station") == (key in [&"compute_chip",&"synth_milk_tea"])
 			market.configure_entry(key, 100, 42 if source else 1, 18, 0.6 if source else 1.8)

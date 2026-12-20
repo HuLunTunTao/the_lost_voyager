@@ -31,10 +31,13 @@ func bind(s: UniverseState,company: StringName) -> void:
 	for id in CivilianOperations.TASKS:
 		var task: Dictionary = CivilianOperations.TASKS[id]
 		var station := s.get_station(task.station)
-		if not station: continue
+		var well := s.get_well(task.well)
+		if not station and not (id==CivilianOperations.FIELD_TASK and well): continue
+		var caption := station.display_name if station else well.display_name+"（无站）"
 		var state := s.civil_ops.incidents.get(id,{}) as Dictionary
-		%Task.add_item(String(task.label)+" · "+station.display_name+
-			(" · 已验收" if state.get("resolved",false) else (" · 已派遣" if not state.is_empty() else "")))
+		var status := " · 可重新值守" if state.get("resolved",false) and s.civil_ops.available(s,id) else (
+			" · 已验收" if state.get("resolved",false) else (" · 已派遣" if not state.is_empty() else ""))
+		%Task.add_item(String(task.label)+" · "+caption+status)
 		%Task.set_item_metadata(%Task.item_count-1,id)
 	%Log.text = ""
 	for job: CivilianJob in s.civil_ops.jobs.values():
@@ -51,7 +54,7 @@ func _chosen() -> void:
 	var ship := _state.economy.fleet.ships.get(ship_id) as ConvoyState
 	var info: Dictionary = CivilianOperations.TASKS.get(task,{})
 	%Manage.visible = ship!=null
-	%Assign.disabled = not ship or task==&"" or _state.civil_ops.excluded(ship_id) 		or _state.civil_ops.incidents.has(task) or ship.phase!=ConvoyState.Phase.DOCKED or ship.waiting_repair
+	%Assign.disabled = not ship or task==&"" or _state.civil_ops.excluded(ship_id) 		or not _state.civil_ops.available(_state,task) or ship.phase!=ConvoyState.Phase.DOCKED or ship.waiting_repair
 	%Details.text = "需一艘正在停靠且可用的本组织货船。"
 	%Progress.visible = job!=null and _state.civil_ops.excluded(ship_id)
 	%Accelerate.visible = job!=null and job.phase==CivilianJob.Phase.RECOVERING
@@ -62,7 +65,7 @@ func _chosen() -> void:
 		%Progress.value = job.condition
 		%Accelerate.disabled = _state.docked_station_id!=job.home or job.expedited 			or _state.cargo_qty(CivilianSupply.COMPONENT)<CivilianOperations.EXPEDITE_PARTS 			or job.due<=_state.clock.cycle+CivilianOperations.EXPEDITE_CYCLES
 	else:
-		var levels := ["","常规","有受损风险","空间天气会使船受损或永久报废"]
+		var levels := ["无站监测；完成后返航，不需要目的泊位","常规","有受损风险","空间天气会使船受损或永久报废"]
 		%Next.text = "任务风险：" + levels[int(info.get("severity",0))]
 	%Accelerate.tooltip_text = "本人在修复泊位时，消耗货舱 2 组民用船舶零件，把剩余修复缩短至最多 3 周期。"
 

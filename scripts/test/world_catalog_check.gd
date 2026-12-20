@@ -1,7 +1,7 @@
 extends "res://scripts/test/enterprise_checks.gd"
 
 const Builder = preload("res://addons/world_catalog/builder.gd")
-const IDS := ["qiming_hub", "red_iron_belt", "shattered_rim", "twin_tide", "amber_forge", "mirror_sea", "ever_summer", "ember_gate"]
+const IDS := ["qiming_hub", "red_iron_belt", "shattered_rim", "twin_tide", "amber_forge", "mirror_sea", "ever_summer", "ember_gate", "glass_shoal"]
 const SCENES := "res://scene/world/wells/"
 const INDEX := "res://resource/rpg/knowledge/world_catalog.json"
 
@@ -94,7 +94,10 @@ func _run() -> void:
 		var initial := _hashes(index)
 		check(initial.size()==IDS.size()+1,"空输出生成各井定义和目录")
 		var data := JSON.parse_string(FileAccess.get_file_as_string(index)) as Dictionary
-		check(data.get("keys",[]).size()==51,"八井、八门、八恒星、十二行星和十五站")
+		var keys: Array = data.get("keys",[])
+		check(keys.size()==54 and keys.has("gate/glass_shoal/main_gate") and keys.has("star/glass_shoal/star")
+			and keys.has("well/glass_shoal") and not keys.any(func(key: String) -> bool: return key.begins_with("station/glass_shoal/")),
+			"九井正式目录包含无站井的恒星和真实航门，不合成假站")
 		check(builder.run(false,source,output,index) and _hashes(index)==initial,"同源第二次逐字节一致")
 		check(builder.run(true,source,output,index) and _hashes(index)==initial,"检查无需改写")
 		var duplicated := FileAccess.open(source+"duplicate.tscn",FileAccess.WRITE)

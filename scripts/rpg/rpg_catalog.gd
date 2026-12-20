@@ -15,7 +15,7 @@ const STATION_GIRL_SHEET_PATH := "res://resource/sprite/rpg/station_girl_sheet.p
 
 static func build_commodities() -> Dictionary:
 	var items := {}
-	for path: String in ["res://resource/rpg/commodities/red_iron_ore.tres", "res://resource/rpg/commodities/fusion_cell.tres", "res://resource/rpg/commodities/compute_chip.tres", "res://resource/rpg/commodities/synth_milk_tea.tres", "res://resource/rpg/commodities/freight_component.tres","res://resource/rpg/commodities/fusion_feedstock.tres","res://resource/rpg/commodities/recovered_substrate.tres"]:
+	for path: String in ["res://resource/rpg/commodities/red_iron_ore.tres", "res://resource/rpg/commodities/fusion_cell.tres", "res://resource/rpg/commodities/compute_chip.tres", "res://resource/rpg/commodities/synth_milk_tea.tres", "res://resource/rpg/commodities/freight_component.tres","res://resource/rpg/commodities/fusion_feedstock.tres","res://resource/rpg/commodities/recovered_substrate.tres","res://resource/rpg/commodities/culture_base.tres"]:
 		var item := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as CommodityDef
 		items[item.id] = item
 	return items
