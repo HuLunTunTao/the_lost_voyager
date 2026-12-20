@@ -1,11 +1,13 @@
 extends "res://scripts/test/automated_check_tree.gd"
 
 var failures := 0
+var checks := 0
 
 func _initialize() -> void:
 	_run.call_deferred()
 
 func check(ok: bool, message: String) -> void:
+	checks += 1
 	if not ok:
 		failures += 1
 		push_error(message)
@@ -72,6 +74,7 @@ func _run() -> void:
 		check(is_equal_approx(total, EquityGraph.TOTAL), "股权不守恒")
 	check(exchange.history.stlg.size() == 120 and s.news_feed.size() == 100, "历史窗口")
 	print("rpg_economy_check failures=", failures, " trials=", s.venture.trials, " prices=", exchange.prices)
+	print("rpg_economy_check COMPLETE checks=", checks, " failures=", failures)
 	finish_check(1 if failures else 0)
 
 
