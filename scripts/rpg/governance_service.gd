@@ -28,9 +28,6 @@ const GOVERNMENT_BASE_INFLUENCE := 20
 const ENTERPRISE_BASE_INFLUENCE := 20
 const INFLUENCE_LIMIT := 100
 const INFLUENCE_PRICE := 5
-const CONQUEST_MIN_INFLUENCE := 35
-const CONQUEST_MARGIN := 15
-const CONQUEST_COST := 120
 const OFFICE_APPLICANTS := [
 	{"id":"office_applicant_0","name":"林岚","military":78,"economy":42,"administration":50},
 	{"id":"office_applicant_1","name":"梁澈","military":45,"economy":80,"administration":48},
@@ -378,8 +375,8 @@ func quote_sale(s: UniverseState, id: StringName, gross: int) -> RegionalSaleQuo
 	return result
 
 func append_payment(rows: Array, quote: RegionalSaleQuote, station: StringName, seller: StringName, ref: String, reason: String,
-		s: UniverseState = null, seller_context: Dictionary = {}, contexts: Array = []) -> void:
-	var source := "sys:" + String(station)
+		s: UniverseState = null, seller_context: Dictionary = {}, contexts: Array = [], payer: String = "") -> void:
+	var source := payer if not payer.is_empty() else "sys:" + String(station)
 	var authority := region_authority_context(s, quote.well) if s != null else {}
 	if quote.net > 0:
 		rows.append([source, seller, quote.net, reason, ref])
@@ -504,49 +501,12 @@ func force_transfer(s: UniverseState, id: StringName, to: StringName) -> bool:
 	s.market_changed.emit()
 	return true
 
-func conquest_quote(s: UniverseState, company: StringName, well_id: StringName) -> Dictionary:
-	var r := region(well_id)
-	if not r:
-		return _failure("该重力井没有可接管的治权")
-	if not s.equity.companies.has(company):
-		return _failure("企业不存在")
-	var defense := influence_of(s,well_id,r.holder)
-	var required := maxi(CONQUEST_MIN_INFLUENCE,defense+CONQUEST_MARGIN)
-	return {
-		"ok":true, "well":well_id, "holder":r.holder, "defense":defense,
-		"required":required, "current":influence_of(s,well_id,company), "cost":CONQUEST_COST,
-	}
+## 暂停即时接管：保留合法特许、剧情交接及既有存量记录。
+func conquest_quote(_s: UniverseState, _company: StringName, _well_id: StringName) -> Dictionary:
+	return _failure("即时接管未开放；当前仅支持依法授权和任期交接")
 
 func occupy(s: UniverseState, company: StringName, well_id: StringName) -> Dictionary:
-	var r := region(well_id)
-	if not r:
-		return _failure("该重力井没有可接管的治权")
-	var co := s.enterprise.company(s,company)
-	if not co:
-		return _failure("只有玩家在营企业可发动强制接管")
-	if not majority(s,company):
-		return _failure("需要控制该企业")
-	if r.holder == company:
-		return _failure("该企业已经在治理此区域")
-	var quote := conquest_quote(s,company,well_id)
-	if not quote.ok:
-		return quote
-	if int(quote.current) < int(quote.required):
-		return _failure("影响力不足：现有 %d，需要 %d" % [quote.current,quote.required])
-	var available := s.enterprise.assets(s,company).filter(
-		func(ship: ConvoyState) -> bool: return not ship.waiting_repair and ship.phase != ConvoyState.Phase.REBUILD).size()
-	if available <= 0:
-		return _failure("没有可出动的货船")
-	if s.ledger.cash(company) < CONQUEST_COST:
-		return _failure("强制接管预算不足")
-	if not _restore_fee(s,r):
-		return _failure("无法处理现有企业授权预约")
-	if not s.ledger.external(company,-CONQUEST_COST,"强制接管",_term_ref(r), s.actor_context("player", "股东决定", "控股股东")):
-		return _failure("强制接管预算不足")
-	_service_profit(s,company,-CONQUEST_COST)
-	_transition(s,r,company,true,&"conquest")
-	s.market_changed.emit()
-	return _success("%s 已强制接管 %s" % [s.equity.title(company),s.get_well(well_id).display_name])
+	return conquest_quote(s,company,well_id)
 
 func _transition(s: UniverseState, r: RegionalState, to: StringName, as_company: bool, origin: StringName = &"authorized") -> void:
 	var previous := r.holder

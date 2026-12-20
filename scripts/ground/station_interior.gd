@@ -120,9 +120,10 @@ func get_interactable(interact_id: StringName) -> StationInteractable:
 
 
 func trigger_interactable(interact_id: StringName) -> void:
-	var person := String(interact_id).trim_prefix("npc_")
-	if _state.people.has(person):
+	var person := PersonDirectory.for_interactable(interact_id)
+	if not person.is_empty() and _state.people.has(person) and not _state.people[person].known:
 		_state.people[person].known = true
+		_state.knowledge_changed.emit()
 	match interact_id:
 		&"ship_pad":
 			RpgSession.undock_to_well()
@@ -242,7 +243,7 @@ func _spawn_interactables() -> void:
 	)
 	_create_interactable(
 		&"npc_lingyin",
-		"改装娘 · 小红",
+		"改装娘 · " + PersonDirectory.title(_state,"lingyin"),
 		"对话 / 飞船改装",
 		StationInteractable.Kind.NPC,
 		Vector2(470.0, 290.0),
@@ -263,7 +264,7 @@ func _spawn_interactables() -> void:
 	)
 	_create_interactable(
 		&"npc_xingjian",
-		"创业少女 · 小明",
+		"创业少女 · " + PersonDirectory.title(_state,"xingjian"),
 		"聊 BP / 接供货单",
 		StationInteractable.Kind.NPC,
 		Vector2(1090.0, 320.0),
@@ -284,7 +285,7 @@ func _spawn_interactables() -> void:
 	)
 	_create_interactable(
 		&"npc_ajiu",
-		"酒馆情报贩 · 小方",
+		"酒馆情报贩 · " + PersonDirectory.title(_state,"ajiu"),
 		"接赏金清剿单",
 		StationInteractable.Kind.NPC,
 		Vector2(1470.0, 280.0),
@@ -294,7 +295,7 @@ func _spawn_interactables() -> void:
 	)
 	_create_interactable(
 		&"npc_bailu",
-		"王牌僚机 · 小蓝",
+		"王牌僚机 · " + PersonDirectory.title(_state,"bailu"),
 		"招募编队跟随",
 		StationInteractable.Kind.NPC,
 		Vector2(1700.0, 340.0),
@@ -512,7 +513,7 @@ func _open_news_board() -> void:
 func _open_lingyin_dialogue() -> void:
 	var dlg := DIALOGUE_SCENE.instantiate() as DialoguePanel
 	dlg.setup(
-		"小红",
+		PersonDirectory.title(_state,"lingyin"),
 		"港区机库 · 首席改装娘",
 		"得意 · 满手油污",
 		Color(1.0, 0.76, 0.35, 1.0),
@@ -556,7 +557,7 @@ func _open_xingjian_dialogue() -> void:
 	choices.append({"text": "回头再聊", "callback": Callable(self, "close_active_modal")})
 	var dlg := DIALOGUE_SCENE.instantiate() as DialoguePanel
 	dlg.setup(
-		"小明",
+		PersonDirectory.title(_state,"xingjian"),
 		"星见动力 · 种子轮创始人",
 		"熬夜赶 PPT 中",
 		Color(0.68, 0.84, 1.0, 1.0),
@@ -604,7 +605,7 @@ func _open_ajiu_dialogue() -> void:
 	choices.append({"text": "先去喝一杯", "callback": Callable(self, "close_active_modal")})
 	var dlg := DIALOGUE_SCENE.instantiate() as DialoguePanel
 	dlg.setup(
-		"小方",
+		PersonDirectory.title(_state,"ajiu"),
 		"霓虹酒馆 · 悬赏与情报贩子",
 		"微笑算账",
 		Color(1.0, 0.54, 0.62, 1.0),
@@ -650,7 +651,7 @@ func _open_bailu_dialogue() -> void:
 	choices.append({"text": "待会儿出港见", "callback": Callable(self, "close_active_modal")})
 	var dlg := DIALOGUE_SCENE.instantiate() as DialoguePanel
 	dlg.setup(
-		"小蓝",
+		PersonDirectory.title(_state,"bailu"),
 		"前大厂王牌试飞员 · 负债僚机",
 		"职业假笑",
 		Color(0.55, 0.92, 1.0, 1.0),

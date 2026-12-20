@@ -196,6 +196,7 @@ func _narrow(s: UniverseState) -> void:
 	check(dashboard.get_node("%Metrics").columns==2 and dashboard.get_node("%Columns").vertical,
 		"窄内容区变两列及纵向分区")
 	check(body.size.x <= host.size.x+1.0,"窄区无横向内容溢出")
+	var original_wells := s.wells.size()
 	for i in 200:
 		var well := GravityWellDef.new()
 		well.well_id = StringName("sim_%03d" % i)
@@ -211,7 +212,7 @@ func _narrow(s: UniverseState) -> void:
 	await process_frame
 	var rows := dashboard.get_node("%RegionRows") as VBoxContainer
 	check(rows.get_child_count()==8,"200 重力井只实例化当前页")
-	check((dashboard.get_node("%RegionCount") as Label).text.contains("205"),"区域选择器覆盖全部重力井")
+	check((dashboard.get_node("%RegionCount") as Label).text.contains(str(original_wells+200)),"区域选择器覆盖全部重力井")
 	await _capture("governance-regions")
 	var search := dashboard.get_node("%RegionSearch") as LineEdit
 	search.text = "sim_199"
@@ -298,8 +299,8 @@ func _influence_ui() -> void:
 	for i in 7:
 		(sheet.get_node("%Project") as Button).pressed.emit()
 		await process_frame
-	check(s.governance.influence_of(s,&"qiming_hub",company)==35,"界面投资达到占领门槛")
-	check(not (sheet.get_node("%Occupy") as Button).disabled,"界面强制接管按钮就绪")
+	check(s.governance.influence_of(s,&"qiming_hub",company)==35,"界面投资增加影响力")
+	check(sheet.get_node_or_null("%Occupy") == null,"界面不提供即时接管操作")
 	var pie := sheet.get_node("%Pie") as InfluencePie
 	check(pie.entries.size()==2 and pie._total==55,"影响力饼图按全部影响力计算份额")
 	var layout_before := sheet.get_combined_minimum_size().y
@@ -327,10 +328,8 @@ func _influence_ui() -> void:
 	check(pie.selected==1,"方向键切换饼图扇区")
 	check(is_equal_approx(sheet.get_combined_minimum_size().y,layout_before),"切换扇区不改变面板高度")
 	await _capture("governance-influence")
-	(sheet.get_node("%Occupy") as Button).pressed.emit()
-	await process_frame
-	check(s.governance.region(&"qiming_hub").holder==company,"界面强制接管企业治权")
-	check((sheet.get_node("%Message") as Label).text.contains("强制接管"),"界面显示接管结果")
+	check(s.governance.region(&"qiming_hub").holder==&"qiming_civil","投资影响力不应转移治权")
+	check((sheet.get_node("%Projection") as Label).text.contains("无即时接管"),"界面明确说明规则")
 	stage.queue_free()
 	await process_frame
 

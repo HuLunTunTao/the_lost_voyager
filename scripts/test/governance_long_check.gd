@@ -31,7 +31,7 @@ func _simulate(seed: int, case_id: String) -> void:
 		check(same_accounts(s), "账本守恒")
 		for each: RegionalState in s.governance.regions.values():
 			var row: Dictionary = each.periods.back()
-			check(row.opening+row.retained-row.cost==row.closing and row.tax==row.retained+row.share,
+			check(row.opening+row.retained-row.cost-row.procurement_reserved+row.procurement_refund==row.closing and row.tax==row.retained+row.share,
 				"财政、税款拆分守恒")
 		if case_id=="rotation" and s.clock.cycle==20:
 			var quote := s.governance.charter_quote(s,r.well,firm)

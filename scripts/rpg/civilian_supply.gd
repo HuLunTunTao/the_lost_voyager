@@ -1,0 +1,133 @@
+class_name CivilianSupply
+extends RefCounted
+
+const MINE := &"ash_yard"
+const PLANT := &"forge_station"
+const YARD := &"tide_port"
+const YARD_WELL := &"twin_tide"
+const COMPONENT := &"freight_component"
+const ORE := &"red_iron_ore"
+const POWER := &"fusion_cell"
+const HULL := &"civilian_freighter"
+const MINING_RATE := 4
+const CONTRACT_ID := "procurement/twin_tide/dock-reliability/1"
+const CONTRACT_ACCOUNT := "escrow:public:twin_tide:1"
+const CONTRACT_QTY := 6
+const CONTRACT_UNIT := 110
+const CONTRACT_TOTAL := CONTRACT_QTY * CONTRACT_UNIT
+const CONTRACT_DURATION := 75
+const SERVICE_RESERVE := 30
+const PILOT_APPROPRIATION := CONTRACT_TOTAL + SERVICE_RESERVE
+
+enum Procurement { UNFUNDED, OPEN, FULFILLED, EXPIRED }
+
+var deposit := 480
+var mined := 0
+var plant := IndustryOrder.new(PLANT,{ORE:3,POWER:1},COMPONENT,3,1)
+var yard := IndustryOrder.new(YARD,{COMPONENT:8},HULL,1,3)
+var commissioned := false
+var hull_serial := ""
+var delivered_hull := ""
+var procurement := Procurement.UNFUNDED
+var deadline := -1
+var procurement_seller := &""
+var procurement_term := 0
+var shipment_ref := ""
+var procurement_receipt: Dictionary = {}
+var last_cycle := 0
+
+func configure(s: UniverseState) -> void:
+	for id in [PLANT,YARD]:
+		var market := s.market_for(id)
+		if market:
+			market.configure_entry(COMPONENT, s.commodities[COMPONENT].base_price, 0,
+				8 if id == PLANT else 25, 0.72 if id == PLANT else 1.45)
+	s.ledger.open(CONTRACT_ACCOUNT)
+	var r := s.governance.region(YARD_WELL)
+	if r and s.market_for(YARD):
+		# 独立列账的开局项目拨款；采购本身仍只能支付已托管的地方金库现金。
+		s.ledger.external(r.treasury,PILOT_APPROPRIATION,"ISA 港务试点拨款",CONTRACT_ID)
+		r.open_period(s.clock.cycle,s.ledger.cash(r.treasury))
+
+func advance(s: UniverseState, cycle: int) -> void:
+	if cycle <= last_cycle:
+		return
+	last_cycle = cycle
+	var mine := s.market_for(MINE)
+	if mine and mine.has_commodity(ORE):
+		var output := mini(MINING_RATE, mini(deposit, maxi(0, 2 * mine.target_stock_of(ORE) - mine.stock_of(ORE))))
+		mine.entries[ORE].stock += output
+		deposit -= output
+		mined += output
+	var factory := s.market_for(PLANT)
+	if factory and plant.stage == IndustryOrder.Stage.COMPLETE:
+		plant.stage = IndustryOrder.Stage.MATERIALS
+	if factory and plant.advance(factory,cycle,factory.stock_of(COMPONENT) <= 2 * factory.target_stock_of(COMPONENT) - plant.quantity):
+		factory.entries[COMPONENT].stock += plant.quantity
+	if commissioned and yard.advance(s.market_for(YARD),cycle,true):
+		hull_serial = "TIDE-F001"
+		s.tablet.messages.economy_receipt(s,"shipyard/"+hull_serial,"民用货船通过验收","双潮转运站 · 工程 %s 可交付" % hull_serial)
+	_update_procurement(s,cycle)
+
+func commission(s: UniverseState, station: StringName) -> bool:
+	if station != YARD or s.docked_station_id != station or s.current_well_id != YARD_WELL or not s.market_for(station) or commissioned:
+		return false
+	commissioned = true
+	s.market_changed.emit()
+	return true
+
+func hull_ready() -> bool:
+	return not hull_serial.is_empty() and delivered_hull.is_empty()
+
+func _update_procurement(s: UniverseState, cycle: int) -> void:
+	var r := s.governance.region(YARD_WELL)
+	if not r:
+		return
+	if procurement == Procurement.OPEN:
+		if cycle >= deadline or not s.market_for(YARD) or r.kind != RegionalState.Authority.GOVERNMENT or r.term != procurement_term:
+			if s.ledger.transfer(CONTRACT_ACCOUNT,r.treasury,CONTRACT_TOTAL,"公共采购 · 未履约退款",CONTRACT_ID):
+				r.activity.procurement_refund += CONTRACT_TOTAL
+				procurement = Procurement.EXPIRED
+				shipment_ref = ""
+		return
+	if procurement != Procurement.UNFUNDED or r.kind != RegionalState.Authority.GOVERNMENT or not s.market_for(YARD):
+		return
+	# 不能为了采购耗光基本服务储备。
+	if s.ledger.cash(r.treasury) >= CONTRACT_TOTAL + SERVICE_RESERVE and s.ledger.transfer(r.treasury,CONTRACT_ACCOUNT,CONTRACT_TOTAL,
+			"公共采购 · 托管",CONTRACT_ID,s.governance.region_authority_context(s,YARD_WELL,"公共采购")):
+		r.activity.procurement_reserved += CONTRACT_TOTAL
+		procurement = Procurement.OPEN
+		deadline = cycle + CONTRACT_DURATION
+		procurement_term = r.term
+
+func contract_quote(s: UniverseState, station: StringName, item: StringName, quantity: int, claimant := "") -> RegionalSaleQuote:
+	if (
+		(not shipment_ref.is_empty() and shipment_ref != claimant)
+		or station != YARD or item != COMPONENT or quantity != CONTRACT_QTY
+		or procurement != Procurement.OPEN or s.clock.cycle >= deadline
+		or not s.market_for(station) or s.ledger.cash(CONTRACT_ACCOUNT) < CONTRACT_TOTAL
+	):
+		return null
+	var r := s.governance.region(YARD_WELL)
+	return s.governance.quote_sale(s,YARD_WELL,CONTRACT_TOTAL) if r and r.kind == RegionalState.Authority.GOVERNMENT and r.term == procurement_term else null
+
+func accept_manifest(ref: String) -> void:
+	if procurement == Procurement.OPEN and shipment_ref.is_empty():
+		shipment_ref = ref
+
+func release_manifest(ref: String) -> void:
+	if shipment_ref == ref:
+		shipment_ref = ""
+
+## 只在同一库存/账本事务已完成后登记验收，公共物资由服务消耗，不再次挂牌。
+func accept_delivery(s: UniverseState, seller: StringName, receipt: RegionalSaleQuote) -> void:
+	if procurement != Procurement.OPEN or s.ledger.cash(CONTRACT_ACCOUNT) != 0:
+		return
+	procurement = Procurement.FULFILLED
+	shipment_ref = ""
+	procurement_seller = seller
+	procurement_receipt = receipt.snapshot()
+	var r := s.governance.region(YARD_WELL)
+	r.procurement_deliveries += 1
+	s.well_changed.emit(YARD_WELL,UniverseState.Change.INFO)
+	s.tablet.messages.economy_receipt(s,CONTRACT_ID,"公共采购已验收","双潮转运站 · 港务补给服务 +1")

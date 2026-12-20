@@ -75,30 +75,17 @@ func _conquest() -> void:
 	var g := s.governance
 	var company := charter_company(s,"远征运输")
 	var target := &"qiming_hub"
-	var republic: GovernmentState = g.governments[&"qiming_civil"]
-	var quote := g.conquest_quote(s,company,target)
-	check(quote.ok and quote.required == 35 and quote.defense == 20,"基础防御决定接管门槛")
-	check(g.appoint_office(s,republic.leader,&"qiming_civil",&"military","office_applicant_0",&"public",&"treasury").ok,
-		"防守方任命军事负责人")
-	check(g.influence_of(s,target,&"qiming_civil") == 35,"防务负责人提高防守影响力")
-	quote = g.conquest_quote(s,company,target)
-	check(quote.required == 50,"防务提高增加占领所需影响力")
-	check(g.project_influence(s,company,target,35).ok,"企业投射足以试探的影响力")
-	var failed := g.occupy(s,company,target)
-	check(not failed.ok and g.region(target).holder == &"qiming_civil","影响力不足不能占领")
-	check(g.project_influence(s,company,target,15).ok,"补足占领影响力")
-	var port := s.get_station_operator(&"qiming_station")
-	var cash := s.ledger.cash(company)
-	var result := g.occupy(s,company,target)
-	check(result.ok and s.ledger.cash(company) == cash - g.CONQUEST_COST,"占领支付行动费用")
 	var r := g.region(target)
-	check(r.holder == company and r.kind == RegionalState.Authority.ENTERPRISE,"强制接管成为企业治权")
-	check(r.authority_source == &"conquest" and not r.recognized and r.deadline == -1,
-		"占领是未获承认的长期事实治权")
-	check(r.share_bps == GovernanceService.SHARE and g.can_manage(s,r),
-		"占领后企业可管理并取得治理分成")
-	check(s.get_station_operator(&"qiming_station") == port,"占领不改变站点运营公司")
-	check(g.quote_sale(s,target,1200).share == 14,"占领区沿用企业分成结算")
+	var before := [s.ledger.sequence,s.ledger.cash(company),r.term,r.version,r.holder,r.kind,
+		r.authority_source,s.get_station_operator(&"qiming_station")]
+	check(not g.conquest_quote(s,company,target).ok,"不可预览即时接管")
+	for i in 20:
+		check(g.project_influence(s,company,target,5).ok,"仍可合法投射影响力")
+	before[0] = s.ledger.sequence
+	before[1] = s.ledger.cash(company)
+	check(not g.occupy(s,company,target).ok and before == [s.ledger.sequence,s.ledger.cash(company),r.term,
+		r.version,r.holder,r.kind,r.authority_source,s.get_station_operator(&"qiming_station")],
+		"即使影响力达上限也不能瞬时接管，不扣款不变更治权或运营权")
 
 func _salaries() -> void:
 	var s := UniverseState.create_new()

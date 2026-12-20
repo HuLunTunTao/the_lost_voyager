@@ -19,7 +19,6 @@ func _ready() -> void:
 		refresh()
 	)
 	%Project.pressed.connect(_project)
-	%Occupy.pressed.connect(_occupy)
 	%Pie.sample_changed.connect(_on_pie_sample)
 	var detail: Label = %PieDetail
 	var detail_font: Font = detail.get_theme_font("font")
@@ -50,7 +49,6 @@ func refresh() -> void:
 		_influence_total = 0
 		%Pie.bind([])
 		%Project.disabled = true
-		%Occupy.disabled = true
 		%Message.text = _feedback
 		return
 	var parts := PackedStringArray()
@@ -71,23 +69,14 @@ func refresh() -> void:
 		%Breakdown.text = "企业治权基础影响力 %d" % GovernanceService.ENTERPRISE_BASE_INFLUENCE
 	var company := _selected_company()
 	if company.is_empty():
-		%Projection.text = "需要一家玩家控制的在营企业才能投射或接管。"
+		%Projection.text = "需要一家玩家控制的在营企业才能投射影响力。"
 		%Project.disabled = true
-		%Occupy.disabled = true
 		%Message.text = _feedback
 		return
-	var quote := governance.conquest_quote(state,company,well_id)
 	var current := governance.influence_of(state,well_id,company)
 	var project_cost := GovernanceService.INFLUENCE_PRICE * 5
-	%Projection.text = "企业影响力 %d  ·  投射 5 点需 %d Cr%s" % [
-		current,project_cost,
-		"  ·  接管门槛 %d" % int(quote.required) if quote.ok else "",
-	]
+	%Projection.text = "企业影响力 %d · 投射 5 点需 %d Cr。当前无即时接管。" % [current,project_cost]
 	%Project.disabled = current >= GovernanceService.INFLUENCE_LIMIT or state.ledger.cash(company) < project_cost
-	%Occupy.disabled = (
-		not quote.ok or current < int(quote.required) or state.ledger.cash(company) < int(quote.cost)
-		or r.holder == company
-	)
 	%Message.text = _feedback
 
 func focus_first() -> void:
@@ -189,13 +178,5 @@ func _project() -> void:
 	if company.is_empty():
 		return
 	var result := state.governance.project_influence(state,company,well_id,5)
-	_feedback = result.reason
-	refresh()
-
-func _occupy() -> void:
-	var company := _selected_company()
-	if company.is_empty():
-		return
-	var result := state.governance.occupy(state,company,well_id)
 	_feedback = result.reason
 	refresh()

@@ -130,6 +130,7 @@ signal news_changed
 
 var clock := GameClock.new()
 var economy := EconomySimulation.new()
+var supply := CivilianSupply.new()
 var equity := EquityGraph.new()
 var exchange := StockExchange.new()
 var venture := VentureSimulation.new()
@@ -229,6 +230,9 @@ static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> Univer
 	state.enterprise.setup(state)
 	state.governance.tax_enabled = tax_enabled
 	state.governance.setup(state)
+	state.supply.configure(state)
+	for issue in PersonDirectory.validate(state):
+		push_error("具名人物引用无效：" + issue)
 	return state
 
 
@@ -515,29 +519,35 @@ func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: 
 	if owned < quantity:
 		return {"ok": false, "reason": "货舱内数量不足"}
 	var market_quote := market.preview_trade(commodity_id,quantity,false)
-	var receipt := governance.quote_sale(self, station_well(station_id), market_quote.total)
+	var contract := supply.contract_quote(self,station_id,commodity_id,quantity) if docked_station_id == station_id and current_well_id == station_well(station_id) else null
+	var receipt := contract if contract else governance.quote_sale(self,station_well(station_id),market_quote.total)
+	var contract_id := CivilianSupply.CONTRACT_ID if contract else ""
 	if not receipt.ok:
 		return {"ok":false, "reason":"地区或成交金额无效"}
-	var signature := _sale_signature(station_id,commodity_id,quantity,owned,market_quote.stock_before,receipt)
+	var signature := _sale_signature(station_id,commodity_id,quantity,owned,market_quote.stock_before,receipt) + [contract_id]
 	if not expected.is_empty() and signature != expected:
 		return {"ok":false,"reason":"价格、库存或政策已改变，请重新确认","stale":true}
 	var rows: Array = []
 	var contexts: Array = []
-	var ref := "sale/%s/%d" % [station_id,ledger.sequence+1]
-	governance.append_payment(rows,receipt,station_id,&"player",ref,"商品出售",self,actor_context("player", "个人决定"),contexts)
+	var ref := contract_id if contract else "sale/%s/%d" % [station_id,ledger.sequence+1]
+	governance.append_payment(rows,receipt,station_id,&"player",ref,"公共采购 · 履约" if contract else "商品出售",
+		self,actor_context("player","个人决定"),contexts,CivilianSupply.CONTRACT_ACCOUNT if contract else "")
 	if not ledger.batch(rows, "", contexts):
 		return {"ok":false,"reason":"结算失败，货物和库存未变更"}
-	market.execute_sell(commodity_id, quantity)
+	if not contract:
+		market.execute_sell(commodity_id, quantity)
 	var left := owned - quantity
 	if left <= 0:
 		cargo.erase(commodity_id)
 	else:
 		cargo[commodity_id] = left
 	governance.record_sale(self,receipt,quantity,false)
+	if contract:
+		supply.accept_delivery(self,&"player",receipt)
 	_sync_cargo_quests()
 	market_changed.emit()
 	return {"ok":true,"gain":receipt.net,"quantity":quantity,"receipt":receipt.snapshot(),
-		"gross":receipt.gross,"tax":receipt.tax,"ref":ref}
+		"gross":receipt.gross,"tax":receipt.tax,"ref":ref,"contract":contract_id}
 
 
 func _sale_signature(station: StringName,item: StringName,quantity: int,owned: int,stock: int, receipt: RegionalSaleQuote) -> Array:
@@ -583,12 +593,20 @@ func preview_sell(station_id: StringName, commodity_id: StringName, quantity: in
 	quote["max"] = owned
 	quote["limits"] = {"owned": owned}
 	quote["cargo_volume"] = volume
-	var receipt := governance.quote_sale(self,station_well(station_id),quote.total)
+	var contract := supply.contract_quote(self,station_id,commodity_id,qty) if docked_station_id == station_id and current_well_id == station_well(station_id) else null
+	var receipt := contract if contract else governance.quote_sale(self,station_well(station_id),quote.total)
+	var contract_id := CivilianSupply.CONTRACT_ID if contract else ""
+	if contract:
+		quote["rows"] = [{"quantity":qty,"unit_price":CivilianSupply.CONTRACT_UNIT,"subtotal":receipt.gross}]
+		quote["total"] = receipt.gross
+		quote["average"] = float(CivilianSupply.CONTRACT_UNIT)
+		quote["stock_after"] = quote.stock_before
+	quote["contract"] = contract_id
 	if not receipt.ok:
 		return {"ok":false,"reason":"地区或成交金额无效"}
 	quote["credits_after"] = credits + receipt.net
 	quote["receipt"] = receipt.snapshot()
-	quote["signature"] = _sale_signature(station_id,commodity_id,qty,owned,quote.stock_before,receipt)
+	quote["signature"] = _sale_signature(station_id,commodity_id,qty,owned,quote.stock_before,receipt) + [contract_id]
 	quote["used_cargo_after"] = used_cargo() - qty * volume
 	quote["held_after"] = owned - qty
 	return quote

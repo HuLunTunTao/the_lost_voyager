@@ -40,6 +40,16 @@ func receipt(s: UniverseState, text: String, target: TabletOpenRequest) -> void:
 	_trim()
 
 
+func economy_receipt(s: UniverseState, ref: String, title: String, summary: String, target: TabletOpenRequest = null) -> void:
+	if entries.any(func(entry: Dictionary) -> bool: return entry.get("economic_ref","") == ref):
+		return
+	var actual := target if target else TabletOpenRequest.new(&"",&"message")
+	var row := _add(s.clock.cycle,title,actual,false,false,
+		target.app if target else &"system","自动结算",title,summary)
+	row.economic_ref = ref
+	_trim()
+
+
 func quest_update(cycle: int, quest: RpgQuestState, action: String) -> void:
 	var title := "%s · %s" % [action, quest.title]
 	var summary := quest.description

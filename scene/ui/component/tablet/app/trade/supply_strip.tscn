@@ -1,0 +1,89 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/supply_strip.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="Strip"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.055, 0.112, 0.127, 1)
+border_width_left = 2
+border_width_bottom = 1
+border_color = Color(0.41, 0.69, 0.63, 0.85)
+
+[node name="SupplyStrip" type="PanelContainer"]
+theme_override_styles/panel = SubResource("Strip")
+script = ExtResource("1")
+
+[node name="Content" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Feeder" type="Label" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.59, 0.74, 0.74, 1)
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Heading" type="HBoxContainer" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Content/Heading"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.97, 0.89, 0.70, 1)
+theme_override_font_sizes/font_size = 21
+autowrap_mode = 3
+
+[node name="Status" type="Label" parent="Content/Heading"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.81, 0.70, 1)
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Progress" type="ProgressBar" parent="Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
+show_percentage = false
+
+[node name="Inputs" type="Label" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Commission" type="Button" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+text = "启动单艘民用货船工程"
+
+[node name="Public" type="VBoxContainer" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PublicTitle" type="Label" parent="Content/Public"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.87, 0.72, 0.43, 1)
+theme_override_font_sizes/font_size = 16
+text = "地方财政  /  港务补给"
+
+[node name="Budget" type="Label" parent="Content/Public"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Contract" type="Button" parent="Content/Public"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+text = "预览履约交货"

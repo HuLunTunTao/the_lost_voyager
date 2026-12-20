@@ -13,7 +13,7 @@ enum Status {
 var quest_id: StringName = &""
 var title: String = ""
 var description: String = ""
-var giver_npc_id: StringName = &""
+var giver_person_id: StringName = &""
 var status: Status = Status.AVAILABLE
 var progress: int = 0
 var target: int = 1

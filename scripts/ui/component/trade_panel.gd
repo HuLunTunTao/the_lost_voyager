@@ -12,7 +12,7 @@ const MUTED := Color("#a2b9b8")
 const MINT := Color("#92cbb0")
 const AMBER := Color("#efbb69")
 const DANGER := Color("#ff8867")
-const TRADE_COMMODITIES := [&"red_iron_ore", &"fusion_cell", &"compute_chip", &"synth_milk_tea"]
+const TRADE_COMMODITIES := [&"red_iron_ore", &"fusion_cell", &"compute_chip", &"synth_milk_tea", CivilianSupply.COMPONENT]
 const COLUMNS := [
 	{"key": &"name", "label": "商品", "width": 176.0, "stretch": 3.4, "left": true},
 	{"key": &"buy", "label": "买入价", "width": 90.0, "stretch": 0.9, "left": false},
@@ -31,6 +31,7 @@ var _station_id: StringName = &""
 var _summary_label: Label
 var _rows_box: VBoxContainer
 var _ticket: TradeTicketPanel
+var _supply: SupplyStrip
 var _header_buttons: Dictionary = {}
 var _row_cards: Dictionary = {}
 var _selected: StringName = &""
@@ -57,12 +58,21 @@ func _ready() -> void:
 	_ticket.trade_completed.connect(_on_trade_completed)
 	_ticket.governance_requested.connect(governance_requested.emit)
 	$Layout/Content.add_child(_ticket)
+	_supply = preload("res://scene/ui/component/tablet/app/trade/supply_strip.tscn").instantiate()
+	$Layout/Content/Market.add_child(_supply)
+	$Layout/Content/Market.move_child(_supply,0)
+	_supply.contract_selected.connect(func() -> void:
+		_selected = CivilianSupply.COMPONENT
+		refresh()
+		_ticket.preview_contract()
+	)
 	refresh()
 
 
 func refresh() -> void:
 	if _state == null or _rows_box == null:
 		return
+	_supply.bind(_state,_station_id)
 	var market := _state.market_for(_station_id)
 	if market == null:
 		_summary_label.text = ""

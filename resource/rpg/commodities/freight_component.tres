@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CommodityDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rpg/commodity_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"freight_component"
+display_name = "民用船舶零件"
+description = "琥珀熔炉用赤铁矿和聚变电池加工。双潮港用于民用货船及港务补给。"
+base_price = 88
+cargo_volume = 1
+category = &"industrial"

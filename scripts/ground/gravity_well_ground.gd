@@ -107,10 +107,11 @@ func _ready() -> void:
 	_traffic.well = _well.well_id
 	_traffic.root = _ships_root
 	_traffic.station = _station
+	_traffic.station_nodes = _station_nodes
 	_traffic.gate = _well.jump_gate_position
 	_traffic.notice.connect(_show_toast)
 	add_child(_traffic)
-	_traffic.set_process(_station != null)
+	_traffic.set_process(not _station_nodes.is_empty())
 	_state.well_changed.connect(_on_well_changed)
 	_state.market_changed.connect(_refresh_overlay_text)
 	_build_overlay_ui()
@@ -462,10 +463,9 @@ func _on_well_changed(wid: StringName, flags: int) -> void:
 			var entity: SpaceStation = _station_nodes[id]
 			if entity == _station:
 				_station = null
-				_traffic.set_process(false)
-				for vessel: Ship in _traffic.live.values():
-					vessel.queue_free()
-				_traffic.release_ships()
+			for vessel: Ship in _traffic.live.values():
+				vessel.queue_free()
+			_traffic.release_ships()
 			_station_nodes.erase(id)
 			_portal_ids.erase(id)
 			if _terminal_id == id:
@@ -481,9 +481,8 @@ func _on_well_changed(wid: StringName, flags: int) -> void:
 			var label := node.get_node_or_null("StationNameLabel") as Label
 			if label: label.text = station.display_name
 	_station = _station_nodes.get(_well.primary_station_id)
-	if _station:
-		_traffic.station = _station
-		_traffic.set_process(true)
+	_traffic.station = _station
+	_traffic.set_process(not _station_nodes.is_empty())
 	queue_redraw()
 
 

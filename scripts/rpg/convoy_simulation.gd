@@ -3,13 +3,15 @@ extends RefCounted
 
 var ships: Dictionary = {}
 
-func add(s: UniverseState, id: StringName, title: String, company: StringName, home: StringName, capacity: int) -> void:
+func add(s: UniverseState, id: StringName, title: String, company: StringName, home: StringName, capacity: int, home_station: StringName = &"") -> void:
 	var c := ConvoyState.new()
 	c.id = id
 	c.company = company
 	c.title = title
 	c.capacity = capacity
 	c.well = home
+	var main := FreightRoutes.market_at(s,home)
+	c.station = home_station if home_station != &"" else (main.station_id if main else &"")
 	ships[id] = c
 	s.equity.operates[id] = company
 	s.equity.invalidate()
@@ -20,11 +22,14 @@ func _decision_context(s: UniverseState, co: CompanyState, decision: String = "�
 	return s.actor_context("", "系统自动结算")
 
 func dispatch(s: UniverseState, c: ConvoyState) -> void:
-	var market := FreightRoutes.market_at(s, c.well)
-	if not market:
-		return
 	if c.phase != ConvoyState.Phase.DOCKED or c.ready_cycle > s.clock.cycle:
 		return
+	var market := s.market_for(c.station)
+	if not market or not s.get_station(c.station).dockable or s.station_well(c.station) != c.well:
+		market = FreightRoutes.market_at(s,c.well)
+	if not market:
+		return
+	c.station = market.station_id
 	var co: CompanyState = s.equity.companies[c.company]
 	if co.managed and co.manager.is_empty():
 		c.status = "经理缺位"
@@ -33,19 +38,21 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	var risk := int(EnterpriseService.RISKS[co.policy])
 	var route := {}
 	if c.planned_destination != &"":
-		route = FreightRoutes.best(s, c.well, c.capacity, cash, risk, false, c.planned_destination)
+		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,c.planned_destination,c.station,c.planned_station)
 		c.planned_destination = &""
+		c.planned_station = &""
 	if route.is_empty():
-		route = FreightRoutes.best(s, c.well, c.capacity, cash, risk)
+		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,&"",c.station)
 	if route.is_empty():
 		var high := EnterpriseService.FARE
+		# 从真实装货站空载前往下一井的下一条盈利航线起点。
 		for dest in s.wells[c.well].connected_wells:
 			var onward := FreightRoutes.best(s, dest, c.capacity, cash - EnterpriseService.FARE, risk)
 			if not onward.is_empty() and onward.score > high:
 				high = onward.score
-				route = {"dest":dest, "qty":0, "cost":0, "cid":&""}
+				route = {"dest":dest,"from_station":c.station,"to_station":onward.from_station,"qty":0,"cost":0,"cid":&""}
 	if route.is_empty():
-		c.status = "缺周转金" if cash < EnterpriseService.FARE or not FreightRoutes.best(s, c.well, c.capacity, AccountLedger.LIMIT, risk).is_empty() else "无盈利航线"
+		c.status = "缺周转金" if cash < EnterpriseService.FARE or not FreightRoutes.best(s,c.well,c.capacity,AccountLedger.LIMIT,risk,false,&"",c.station).is_empty() else "无盈利航线"
 		return
 	var ref := "%s/%d" % [c.id, c.trip + 1]
 	var decision := _decision_context(s, co)
@@ -60,6 +67,11 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 		c.status = "扣款失败"
 		return
 	c.destination = route.dest
+	c.origin_station = route.from_station
+	c.destination_station = route.to_station
+	c.contract = route.get("contract","")
+	if not c.contract.is_empty():
+		s.supply.accept_manifest(ref)
 	c.commodity = route.cid
 	c.quantity = route.qty
 	c.forecast = {"gross":route.get("gross",0),"tax":route.get("tax",0)} if c.quantity > 0 else {}
@@ -127,12 +139,18 @@ func _repair(s: UniverseState, c: ConvoyState) -> bool:
 		c.history.front().net -= EnterpriseService.REPAIR
 	return true
 
-func _settle(s: UniverseState, c: ConvoyState, lost: bool) -> bool:
+func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false) -> bool:
 	var co: CompanyState = s.equity.companies[c.company]
-	var market := s.market_for(s.wells[c.well].station_id)
+	var market := s.market_for(c.destination_station)
+	if not lost and market and s.station_well(market.station_id) != c.well:
+		return false
+	# 兼容仅设置了井的旧调试夹具，正式派单始终绑定具体站。
+	if c.destination_station == &"":
+		market = FreightRoutes.market_at(s,c.well)
 	var ref := "%s/%d" % [c.id, c.trip]
 	var sale := 0
 	var receipt: RegionalSaleQuote
+	var procurement := false
 	var wage := 0
 	var rows := []
 	var contexts := []
@@ -141,13 +159,18 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool) -> bool:
 		c.status = "泊位不可用"
 		return false
 	if not lost and c.quantity > 0:
-		var gross: int = market.preview_trade(c.commodity,c.quantity,false).total
-		receipt = s.governance.quote_sale(s,c.well,gross)
+		if c.contract == CivilianSupply.CONTRACT_ID:
+			receipt = s.supply.contract_quote(s,market.station_id,c.commodity,c.quantity,ref)
+			procurement = receipt != null
+		if not procurement:
+			var gross: int = market.preview_trade(c.commodity,c.quantity,false).total
+			receipt = s.governance.quote_sale(s,s.station_well(market.station_id),gross)
 		if not receipt.ok or not market.has_commodity(c.commodity):
 			c.status = "结算失败"
 			return false
 		sale = receipt.net
-		s.governance.append_payment(rows,receipt,market.station_id,c.company,ref,"售货",s,decision,contexts)
+		s.governance.append_payment(rows,receipt,market.station_id,c.company,CivilianSupply.CONTRACT_ID if procurement else ref,
+			"公共采购 · 履约" if procurement else "售货",s,decision,contexts,CivilianSupply.CONTRACT_ACCOUNT if procurement else "")
 		if not c.trip_captain.is_empty() and c.fee > 0:
 			wage = EnterpriseService.WAGE
 			rows.append(["escrow", c.trip_captain, wage, "船长工资", ref])
@@ -159,11 +182,13 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool) -> bool:
 		c.status = "结算失败"
 		return false
 	_release(c)
+	if not procurement and not c.contract.is_empty():
+		s.supply.release_manifest(ref)
 	var result := sale - c.cost - c.fee
 	co.realized += result
 	co.stats.wages += wage
 	var repair := 0
-	if lost:
+	if lost and not denied:
 		c.phase = ConvoyState.Phase.REBUILD
 		c.hp = 0
 		co.stats.loss += 1
@@ -172,25 +197,34 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool) -> bool:
 	else:
 		c.phase = ConvoyState.Phase.DOCKED
 		c.hp = ConvoyState.HP
-		c.status = "待派单"
+		c.status = "目的泊位关闭 · 货物未交付" if denied else "待派单"
+		if denied:
+			co.stats.loss += 1
+		c.station = market.station_id if market else c.destination_station
 		if receipt:
-			market.execute_sell(c.commodity, c.quantity)
+			if procurement:
+				s.supply.accept_delivery(s,c.company,receipt)
+			else:
+				market.execute_sell(c.commodity,c.quantity)
 			s.governance.record_sale(s,receipt,c.quantity,true)
 			co.stats.sales += c.quantity
 			co.stats.deliveries += 1
 			co.stats.last_sale = s.clock.cycle
-		else:
+		elif not denied:
 			co.stats.empty += 1
 	if c.quantity > 0:
 		co.completed.push_front(result - repair)
 		co.completed.resize(mini(3, co.completed.size()))
 	c.history.push_front({"trip":c.trip,"from":c.origin,"to":c.destination,"item":c.commodity,
 		"qty":c.quantity,"cost":c.cost,"fee":c.fee,"sale":sale,"loss":lost,"net":result-repair,
-		"repair":repair,"wage":wage,"captain":c.trip_captain,
+		"repair":repair,"wage":wage,"captain":c.trip_captain,"denied":denied,
+		"from_station":c.origin_station,"to_station":c.destination_station,
+		"contract":CivilianSupply.CONTRACT_ID if procurement else "",
 		"forecast":c.forecast, "receipt":receipt.snapshot() if receipt else {}})
 	if c.history.size() > 20:
 		c.history.pop_back()
 	c.quantity = 0
+	c.contract = ""
 	c.forecast = {}
 	c.cost = 0
 	c.fee = 0
@@ -205,11 +239,21 @@ func arrive(s: UniverseState, c: ConvoyState, trip: int, phase: int = -1) -> voi
 		c.phase = ConvoyState.Phase.JUMPING
 		c.remaining = ConvoyState.JUMP_SECONDS
 		return
+	if c.destination_station != &"" and (not s.market_for(c.destination_station) or not s.get_station(c.destination_station).dockable):
+		if _settle(s,c,true,true):
+			c.station = &""
+			c.ready_cycle = s.clock.cycle+1
+			var failed: Dictionary = c.history.front()
+			if failed.qty > 0:
+				s.record_event(EconomyEvent.new(&"loss",c.company,failed.net,c.title+" · 目的泊位不可用，未交货",c.id))
+			else:
+				s.market_changed.emit()
+		return
 	if not _settle(s, c, false):
 		return
 	var row: Dictionary = c.history.front()
 	if row.qty > 0:
-		s.record_event(EconomyEvent.new(&"delivery", c.company, row.net, "%s 抵达%s · 损益 %+d Cr" % [c.title, s.wells[c.well].display_name, row.net], c.id))
+		s.record_event(EconomyEvent.new(&"delivery", c.company, row.net, "%s 抵达%s · 损益 %+d Cr" % [c.title, c.station_name(s,c.station,c.well), row.net], c.id))
 	if c.captain == "xiaohu":
 		s.enterprise.consider(s)
 	s.market_changed.emit()

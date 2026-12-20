@@ -15,7 +15,7 @@ const STATION_GIRL_SHEET_PATH := "res://resource/sprite/rpg/station_girl_sheet.p
 
 static func build_commodities() -> Dictionary:
 	var items := {}
-	for path: String in ["res://resource/rpg/commodities/red_iron_ore.tres", "res://resource/rpg/commodities/fusion_cell.tres", "res://resource/rpg/commodities/compute_chip.tres", "res://resource/rpg/commodities/synth_milk_tea.tres"]:
+	for path: String in ["res://resource/rpg/commodities/red_iron_ore.tres", "res://resource/rpg/commodities/fusion_cell.tres", "res://resource/rpg/commodities/compute_chip.tres", "res://resource/rpg/commodities/synth_milk_tea.tres", "res://resource/rpg/commodities/freight_component.tres"]:
 		var item := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as CommodityDef
 		items[item.id] = item
 	return items
@@ -314,7 +314,7 @@ static func build_quests() -> Dictionary:
 	q_cells.quest_id = &"quest_startup_cells"
 	q_cells.title = "小明的种子轮电池"
 	q_cells.description = "从赤铁矿带采购 4 组「廉价聚变电池」带回启明港交给创业少女小明。"
-	q_cells.giver_npc_id = &"npc_xingjian"
+	q_cells.giver_person_id = &"xingjian"
 	q_cells.target = 4
 	q_cells.reward_credits = 950
 	q_cells.reward_note = "获得 950 信用点 + 「星见动力」原始股凭证"
@@ -324,7 +324,7 @@ static func build_quests() -> Dictionary:
 	q_pirates.quest_id = &"quest_rim_pirates"
 	q_pirates.title = "清理碎星边缘劫掠者"
 	q_pirates.description = "前往碎星边缘击毁 3 艘海盗舰，回启明港酒馆向小方交付赏金。"
-	q_pirates.giver_npc_id = &"npc_ajiu"
+	q_pirates.giver_person_id = &"ajiu"
 	q_pirates.target = 3
 	q_pirates.reward_credits = 1400
 	q_pirates.reward_note = "获得 1,400 信用点"

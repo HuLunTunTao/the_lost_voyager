@@ -171,7 +171,7 @@ func _fill(quest: RpgQuestState) -> void:
 	status.text = _status_name(quest.status)
 	status.add_theme_color_override("font_color", tint)
 	content.get_node("Title").text = quest.title
-	content.get_node("Giver").text = "委托人    " + _giver(quest.giver_npc_id)
+	content.get_node("Giver").text = "委托人    " + _giver(quest.giver_person_id)
 	content.get_node("Body").text = quest.description
 	content.get_node("ProgressText").text = "%d / %d" % [quest.progress, quest.target]
 	var fill := content.get_node("Track/Fill") as Panel
@@ -294,4 +294,4 @@ func _next(quest: RpgQuestState) -> String:
 
 
 func _giver(id: StringName) -> String:
-	return _state.equity.title(StringName(String(id).trim_prefix("npc_")))
+	return PersonDirectory.title(_state,String(id))

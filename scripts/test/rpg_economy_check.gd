@@ -58,7 +58,7 @@ func _run() -> void:
 	for i in 1000:
 		s.advance_time(12.0)
 		for market: StationMarketState in s.markets.values():
-			for cid in s.commodities:
+			for cid in market.entries:
 				var stock := market.stock_of(cid)
 				check(stock >= 0 and stock <= market.target_stock_of(cid) * 2 + 12 and market.buy_price(cid) > 0, "库存与价格")
 	check(s.venture.series_a and graph.owners.startup.fund == 2000.0, "试航未完成")
@@ -80,7 +80,7 @@ func _delivery_check() -> void:
 	s.advance_time(12)
 	var fleet := s.economy.fleet
 	var c: ConvoyState = fleet.ships.express1
-	var dest := s.market_for(s.wells[c.destination].station_id)
+	var dest := s.market_for(c.destination_station)
 	var qty := c.quantity
 	var cid := c.commodity
 	var stock := dest.stock_of(cid)

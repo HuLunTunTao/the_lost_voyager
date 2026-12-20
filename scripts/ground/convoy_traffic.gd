@@ -8,6 +8,7 @@ var well: StringName
 var root: Node2D
 var live: Dictionary = {}
 var station: SpaceStation
+var station_nodes: Dictionary = {}
 var gate: Vector2
 var _routes: Dictionary = {}
 var _waiting: Dictionary = {}
@@ -16,7 +17,10 @@ func _process(_delta: float) -> void:
 	for c: ConvoyState in state.economy.fleet.ships.values():
 		if not c.airborne() or c.well != well:
 			continue
-		if not live.has(c.id) and not _spawn(c):
+		var port := endpoint(c)
+		if not is_instance_valid(port) or port.is_destroyed:
+			continue
+		if not live.has(c.id) and not _spawn(c,port):
 			continue
 		var ship: Ship = live[c.id]
 		var pilot := ship.get_node("Pilot") as ConvoyPilot
@@ -29,7 +33,7 @@ func _process(_delta: float) -> void:
 			var length := pilot.route.get_baked_length()
 			c.remaining = ConvoyState.LEG * (1.0 - pilot.route.get_closest_offset(ship.global_position) / length)
 			if c.phase == ConvoyState.Phase.INBOUND:
-				var inside: bool = station.get_node("Portal").overlaps_body(ship)
+				var inside: bool = port.get_node("Portal").overlaps_body(ship)
 				# 进入光圈后才淡出，抵达泊位后再交货。
 				ship.modulate.a = smoothstep(12.0, 65.0, distance) if inside else 1.0
 				arrived = inside and distance < 16.0
@@ -56,8 +60,12 @@ func release_ships() -> void:
 	live.clear()
 
 
-func _route(outbound: bool) -> Curve2D:
-	var path := station.get_node_or_null("Portal/Outbound" if outbound else "Portal/Inbound") as Path2D
+func endpoint(c: ConvoyState) -> SpaceStation:
+	var id := c.origin_station if c.phase == ConvoyState.Phase.OUTBOUND else c.destination_station
+	return station if id == &"" else station_nodes.get(id) as SpaceStation
+
+func _route(outbound: bool, port: SpaceStation) -> Curve2D:
+	var path := port.get_node_or_null("Portal/Outbound" if outbound else "Portal/Inbound") as Path2D
 	if not path:
 		return null
 	var endpoint := root.to_global(gate) + Vector2(0, 105 if outbound else -105)
@@ -81,9 +89,9 @@ func _route(outbound: bool) -> Curve2D:
 	return route
 
 
-func _spawn(c: ConvoyState) -> bool:
+func _spawn(c: ConvoyState, port: SpaceStation) -> bool:
 	var outbound := c.phase == ConvoyState.Phase.OUTBOUND
-	var route := _route(outbound)
+	var route := _route(outbound,port)
 	var progress := 1.0 - c.remaining / ConvoyState.LEG
 	var destination: Vector2
 	var spawn := c.location
@@ -104,7 +112,7 @@ func _spawn(c: ConvoyState) -> bool:
 		_waiting.erase(c.id)
 	else:
 		var lane := Vector2(0, (state.economy.fleet.ships.keys().find(c.id) % 7 - 2) * 105.0)
-		var start := root.to_local(station.global_position) + Vector2(520, 0) + lane
+		var start := root.to_local(port.global_position) + Vector2(520, 0) + lane
 		var end := gate + lane
 		destination = root.to_global(end if outbound else start)
 		if not spawn.is_finite():

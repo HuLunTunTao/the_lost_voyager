@@ -10,10 +10,10 @@ const INDUSTRY := {
 	"sunny_river": {"red_iron_ore": -1, "fusion_cell": -1, "compute_chip": -1, "synth_milk_tea": -3},
 	"shepherd": {"red_iron_ore": -2, "fusion_cell": 3, "compute_chip": -1},
 	"ember_fort": {"red_iron_ore": -2, "fusion_cell": -2, "compute_chip": -2, "synth_milk_tea": -1},
-	"ash_yard": {"red_iron_ore": 3, "fusion_cell": -1},
+	"ash_yard": {"fusion_cell": -1},
 	"pier_seven": {"fusion_cell": 1, "compute_chip": 1, "synth_milk_tea": -2},
 	"tide_port":{"fusion_cell":-2,"synth_milk_tea":2},
-	"forge_station":{"red_iron_ore":-2,"fusion_cell":2,"synth_milk_tea":-1},
+	"forge_station":{"synth_milk_tea":-1},
 	"qiming_station":{"compute_chip":3,"synth_milk_tea":3,"red_iron_ore":-2,"fusion_cell":-2},
 	"red_iron_station":{"red_iron_ore":4,"fusion_cell":3,"compute_chip":-2,"synth_milk_tea":-1},
 	"shattered_outpost":{"red_iron_ore":1,"synth_milk_tea":-2,"compute_chip":-1,"fusion_cell":-1}
@@ -21,6 +21,9 @@ const INDUSTRY := {
 var fleet := ConvoySimulation.new()
 var rng := RandomNumberGenerator.new()
 var shortages: Dictionary = {}
+## 旧市场显式有限的开采储量。其余产出按整批负项投料；零输入不会凭空造货。
+var raw_reserves := {"red_iron_station": {&"red_iron_ore":12000,&"fusion_cell":9000},
+	"shattered_outpost": {&"red_iron_ore":1800}}
 
 func setup(s: UniverseState, seed_value: int) -> void:
 	rng.seed = seed_value
@@ -50,11 +53,35 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 		var market := s.market_for(station)
 		if not market:
 			continue
-		for cid in INDUSTRY[station]:
-			var change: int = INDUSTRY[station][cid]
+		var recipe: Dictionary = INDUSTRY[station]
+		var raw: Dictionary = raw_reserves.get(station,{})
+		var can_run := true
+		var processing: bool = recipe.values().any(func(value: int) -> bool: return value > 0) and raw.is_empty()
+		for cid in recipe:
+			if not market.has_commodity(cid):
+				can_run = false
+				break
+			var change: int = recipe[cid]
 			var stock := market.stock_of(cid)
-			var cap := market.target_stock_of(cid) * 2
-			market.entries[cid].stock = clampi(stock + change, 0, maxi(stock, cap))
+			if change < 0 and stock < -change:
+				can_run = false
+			elif processing and change > 0 and 2*market.target_stock_of(cid)-stock < change:
+				can_run = false
+		for cid in recipe:
+			if not market.has_commodity(cid):
+				continue
+			var change: int = recipe[cid]
+			var stock := market.stock_of(cid)
+			var room := maxi(0,market.target_stock_of(cid)*2-stock)
+			if change > 0 and raw.has(StringName(cid)):
+				var n := mini(change,mini(room,int(raw[StringName(cid)])))
+				market.entries[cid].stock += n
+				raw[StringName(cid)] -= n
+			elif change > 0 and can_run:
+				market.entries[cid].stock += change
+			elif change < 0 and (not processing or can_run):
+				market.entries[cid].stock = maxi(0,stock+change)
+	s.supply.advance(s,now_cycle)
 	# 轮换调度优先级，避免同一艘船抢走所有高收益航线。
 	var all := fleet.ships.values()
 	for i in all.size():
@@ -63,7 +90,7 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 		var market := s.market_for(station)
 		if not market:
 			continue
-		for cid in s.commodities:
+		for cid in market.entries:
 			var key := "%s/%s" % [station, cid]
 			var stock := market.stock_of(cid)
 			var target := market.target_stock_of(cid)

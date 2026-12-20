@@ -1,7 +1,7 @@
 class_name FreightRoutes
 extends RefCounted
 
-## 船厂交付、调度与选井共用同一市场条件。二级站点不是企业货运主站。
+## 旧船坞采购依旧用主站；货运装卸用实际站点，两者不混用。
 static func market_at(s: UniverseState, id: StringName) -> StationMarketState:
 	var well := s.get_well(id)
 	if not well:
@@ -11,33 +11,60 @@ static func market_at(s: UniverseState, id: StringName) -> StationMarketState:
 		return null
 	return s.market_for(station.station_id)
 
-## 只读试算；风险只选路，不进账。按单件累积，避免创建整张阶梯价表。
+## 每井只读取已登记的可停靠站；一次调度过程中共享端点邻接，价格仍实时重读。
+static func station_markets(s: UniverseState, id: StringName) -> Array[StationMarketState]:
+	var markets: Array[StationMarketState] = []
+	var well := s.get_well(id)
+	if well:
+		var primary := market_at(s,id)
+		if primary: markets.append(primary)
+		for station in well.stations:
+			if not station.dockable or station.station_id == well.station_id:
+				continue
+			var market := s.market_for(station.station_id)
+			if market: markets.append(market)
+	return markets
+
 static func best(s: UniverseState, origin: StringName, cap: int, cash: int, risk: int, cheapest := false,
-		only_destination: StringName = &"") -> Dictionary:
-	var market := market_at(s, origin)
-	if not market or cash <= EnterpriseService.FARE:
-		return {}
+		only_destination: StringName = &"", from_station: StringName = &"", to_station: StringName = &"") -> Dictionary:
 	var from_well := s.get_well(origin)
+	if not from_well or cash <= EnterpriseService.FARE:
+		return {}
 	var route := {}
+	var origins := station_markets(s,origin)
 	for dest in from_well.connected_wells:
 		if only_destination != &"" and dest != only_destination:
 			continue
-		var target := market_at(s, dest)
-		if not target:
-			continue
-		var next := _edge(s, market, target, origin, dest, cap, cash, risk, cheapest)
-		if not next.is_empty() and (route.is_empty() or (next.cost < route.cost if cheapest else next.score > route.score)):
-			route = next
+		for target in station_markets(s,dest):
+			if to_station != &"" and target.station_id != to_station:
+				continue
+			for market in origins:
+				if from_station != &"" and market.station_id != from_station:
+					continue
+				var next := _edge(s, market, target, origin, dest, cap, cash, risk, cheapest)
+				if better(next,route,cheapest):
+					route = next
 	return route
+
+static func better(next: Dictionary, previous: Dictionary, cheapest: bool) -> bool:
+	if next.is_empty():
+		return false
+	if previous.is_empty():
+		return true
+	var has_contract := not String(next.get("contract","")).is_empty()
+	if not cheapest and has_contract != (not String(previous.get("contract","")).is_empty()):
+		return has_contract
+	return next.cost < previous.cost if cheapest else next.score > previous.score
 
 static func _edge(s: UniverseState, from_market: StationMarketState, to_market: StationMarketState,
 		origin: StringName, dest: StringName, cap: int, cash: int, risk: int, cheapest: bool) -> Dictionary:
 	var route := {}
 	var high := 0
 	var minimum := AccountLedger.LIMIT
+	var contract_route := {}
 	var fee := EnterpriseService.FARE + s.get_well_danger(dest) * risk
 	var rate := s.governance.basis_points(dest)
-	for cid in s.commodities:
+	for cid in from_market.entries:
 		if not to_market.has_commodity(cid):
 			continue
 		var reserve_qty := 4 if cid == &"fusion_cell" and origin == &"red_iron_belt" else 0
@@ -51,14 +78,25 @@ static func _edge(s: UniverseState, from_market: StationMarketState, to_market: 
 			if cost + EnterpriseService.FARE > cash:
 				break
 			sale += to_market.sell_price_at_stock(cid, target_stock + i)
-			var tax := GovernanceService.portion(sale, rate, true)
-			var score := sale - tax - cost - fee
-			if i < 5 or score <= 0 or (cost >= minimum if cheapest else score <= high):
+			var procurement := s.supply.contract_quote(s,to_market.station_id,cid,i+1) if cid == CivilianSupply.COMPONENT else null
+			var gross := procurement.gross if procurement else sale
+			var tax := GovernanceService.portion(gross, rate, true)
+			var score := gross - tax - cost - fee
+			if i < 5 or score <= 0:
 				continue
-			high = score
-			minimum = cost
-			route = {"dest":dest, "cid":cid, "qty":i+1, "cost":cost, "score":score, "origin":origin, "gross":sale, "tax":tax}
-	return route
+			var priority := procurement != null and not cheapest
+			if not priority and not (cost < minimum if cheapest else score > high):
+				continue
+			var batch := {"dest":dest,"cid":cid,"qty":i+1,"cost":cost,"score":score,"origin":origin,
+				"gross":gross,"tax":tax,"from_station":from_market.station_id,"to_station":to_market.station_id,
+				"contract":CivilianSupply.CONTRACT_ID if procurement else ""}
+			if priority:
+				contract_route = batch
+			else:
+				high = score
+				minimum = cost
+				route = batch
+	return route if contract_route.is_empty() else contract_route
 
 static func opportunity(s: UniverseState, risk: int) -> Dictionary:
 	var route := {}
@@ -73,16 +111,20 @@ static func opportunity(s: UniverseState, risk: int) -> Dictionary:
 static func lanes(s: UniverseState, risk: int) -> Array[Dictionary]:
 	var markets := {}
 	for id in s.wells:
-		var market := market_at(s, id)
-		if market:
-			markets[id] = market
+		var dockable := station_markets(s,id)
+		if not dockable.is_empty():
+			markets[id] = dockable
 	var results: Array[Dictionary] = []
 	for id in markets:
 		for dest in s.get_well(id).connected_wells:
 			if not markets.has(dest):
 				continue
-			var route := _edge(s, markets[id], markets[dest], id, dest,
-				EnterpriseService.CAP, AccountLedger.LIMIT, risk, true)
+			var route := {}
+			for source: StationMarketState in markets[id]:
+				for target: StationMarketState in markets[dest]:
+					var candidate := _edge(s,source,target,id,dest,EnterpriseService.CAP,AccountLedger.LIMIT,risk,true)
+					if better(candidate,route,true):
+						route = candidate
 			if not route.is_empty():
 				route.order = results.size()
 				results.append(route)

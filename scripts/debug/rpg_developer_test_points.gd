@@ -83,7 +83,7 @@ const POINTS: Array[Dictionary] = [
 	},
 	{
 		"id": &"force_takeover",
-		"title": "治理 · 强制接管就绪",
+		"title": "治理 · 即时接管关闭 · 高影响力",
 		"detail": "启明港恢复为启明星域政府；远星物流的启明港影响力刚好达到接管门槛，且有资金和货船。",
 		"where": "平板 → 区域治理 → 启明港 → 影响力",
 		"expect": "预期：区域治理 → 影响力中「强制接管」按钮可用。",
@@ -153,7 +153,7 @@ const POINTS: Array[Dictionary] = [
 	},
 	{
 		"id": &"governance_high_defense",
-		"title": "治理 · 内阁齐备的高门槛强制接管",
+		"title": "治理 · 齐备内阁的高影响力",
 		"detail": "玩家领导启明星域政府，三席负责人配齐（政府影响力 67）；远星物流影响力已到 82，刚好满足接管门槛。",
 		"where": "平板 → 区域治理 → 启明港 → 影响力 / 内阁",
 		"expect": "预期：内阁三席有人、政府影响力 67；强制接管门槛 82。",
@@ -167,7 +167,7 @@ const POINTS: Array[Dictionary] = [
 	},
 	{
 		"id": &"governance_takeover_done",
-		"title": "治理 · 强制接管完成（未获承认）",
+		"title": "治理 · 即时接管受阻（原治权不变）",
 		"detail": "先把远星物流设为可接管启明港，再实际执行强制接管，扣除 120 Cr。",
 		"where": "平板 → 区域治理 → 启明港",
 		"expect": "预期：区域显示「企业治权 / 强制接管 · 未获承认」，无固定任期。",
@@ -417,9 +417,7 @@ static func _prepare_force_takeover(s: UniverseState) -> void:
 	_set_cash(s,String(FREIGHT),1000)
 	_restore_government_region(s,&"qiming_hub",&"qiming_civil")
 	s.governance.influence_points[&"qiming_hub"] = {}
-	var quote := s.governance.conquest_quote(s,FREIGHT,&"qiming_hub")
-	var required := int(quote.get("required",GovernanceService.CONQUEST_MIN_INFLUENCE))
-	s.governance.influence_points[&"qiming_hub"][FREIGHT] = required
+	s.governance.influence_points[&"qiming_hub"][FREIGHT] = maxi(35,s.governance.government_influence(s,&"qiming_civil")+15)
 
 
 static func _prepare_influence_seven(s: UniverseState) -> void:

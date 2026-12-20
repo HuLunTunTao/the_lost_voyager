@@ -10,7 +10,7 @@ func _run() -> void:
 	s.advance_time(12)
 	var qty := c.quantity
 	var cost := c.cost
-	var target := s.market_for(s.wells[c.destination].station_id)
+	var target := s.market_for(c.destination_station)
 	check(qty>0 and s.ledger.cash(c.company)==before-cost-30,"出港资金")
 	c.physical = true
 	s.advance_time(13)

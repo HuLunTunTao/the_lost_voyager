@@ -219,16 +219,26 @@ func buy_ship(s: UniverseState, actor: String, id: String, well: String, q: Dict
 	return purchase
 
 ## 经理审议批量完成后再发信号，期间买船/派息都不修改现货市场。
-func _purchase_ship(s: UniverseState, co: CompanyState, well: StringName, count: int) -> Dictionary:
-	if not can_deliver_to(s, well):
-		return _fail("交付井无主站市场")
+func _purchase_ship(s: UniverseState, co: CompanyState, well: StringName, count: int, home_station: StringName = &"") -> Dictionary:
+	var berth := s.station_in(well,home_station)
+	if home_station == &"":
+		if not can_deliver_to(s,well):
+			return _fail("交付井无主站市场")
+	elif not berth or not berth.dockable or not s.market_for(home_station):
+		return _fail("交付站没有可接入的市场")
 	if count >= 3:
 		return _fail("已达三艘上限")
+	var building := well == CivilianSupply.YARD_WELL
+	if building and not s.supply.hull_ready():
+		return _fail("双潮港尚无通过验收的民用货船；请查看交易所的造船工程")
 	var key := "carrier_%06d" % (_vessel + 1)
 	if s.economy.fleet.ships.has(key) or not s.ledger.external(co.id, -PRICE, "标准商船", key, manager_context(s, co)):
 		return _fail("公司还缺 %d Cr" % (PRICE - s.ledger.cash(co.id)))
 	_vessel += 1
-	s.economy.fleet.add(s, key, "货运 %06d" % _vessel, co.id, well, CAP)
+	var label := "民用货船 · " + s.supply.hull_serial if building else "货运 %06d" % _vessel
+	s.economy.fleet.add(s,key,label,co.id,well,CAP,home_station)
+	if building:
+		s.supply.delivered_hull = key
 	s.economy.fleet.ships[key].ready_cycle = s.clock.cycle + 1
 	co.stats.ships += 1
 	co.status = "待派单"
@@ -335,6 +345,17 @@ func _reserve(mode: int, capital: int, ships: Array[ConvoyState]) -> int:
 			result += REPAIR
 	return result
 
+func auto_dividend_enabled(co: CompanyState) -> bool:
+	return co.auto_dividend if co.auto_dividend_configured else co.manager not in ["","player"]
+
+func set_auto_dividend(s: UniverseState, actor: String, id: String, value: bool) -> Dictionary:
+	var co := company(s,id)
+	if not co or co.manager != actor or actor != "player":
+		return _fail("只有现任经理可以设置自动派息")
+	co.auto_dividend = value
+	co.auto_dividend_configured = true
+	return _ok(s,id,"自动派息方针已更新")
+
 func _dividend_due(s: UniverseState, co: CompanyState) -> bool:
 	return s.clock.cycle - co.last_dividend >= 10 and co.realized > co.paid
 
@@ -357,7 +378,7 @@ func distribute(s: UniverseState, actor: String, id: String, amount: int, q: Dic
 		s.market_changed.emit()
 	return result
 
-func _pay_dividend(s: UniverseState, co: CompanyState, amount: int) -> Dictionary:
+func _pay_dividend(s: UniverseState, co: CompanyState, amount: int, automatic := false) -> Dictionary:
 	var id := co.id
 	var parts := {}
 	var fractions := {}
@@ -377,10 +398,11 @@ func _pay_dividend(s: UniverseState, co: CompanyState, amount: int) -> Dictionar
 		parts[ids[i]] += 1
 	var rows := []
 	var contexts := []
-	var decision := manager_context(s, co, "经理决定")
+	var decision := s.actor_context("","按企业自动派息方针结算") if automatic else manager_context(s,co,"经理决定")
+	var ref := "dividend/%s/%d" % [id,s.clock.cycle]
 	for holder in ids:
 		if parts[holder] > 0:
-			rows.append([id, holder, parts[holder], "股息", id])
+			rows.append([id, holder, parts[holder], "股息", ref])
 			contexts.append(decision)
 	if not s.ledger.batch(rows, "", contexts):
 		return _fail("分红未入账")
@@ -392,7 +414,10 @@ func _pay_dividend(s: UniverseState, co: CompanyState, amount: int) -> Dictionar
 		var holder_company: CompanyState = s.equity.companies.get(holder)
 		if holder_company and holder != id:
 			holder_company.realized += int(parts[holder])
-	return {"ok":true, "code":"ok", "id":id, "reason":"已按直接持股分红"}
+	if automatic and int(parts.get("player",0)) > 0:
+		s.tablet.messages.economy_receipt(s,ref,co.title+" · 股息到账","自动入账 %d Cr（本期共派 %d Cr）" % [parts.player,amount],
+			TabletOpenRequest.new(&"enterprise",&"message",co.id))
+	return {"ok":true,"code":"ok","id":id,"reason":"已按直接持股分红","ref":ref}
 
 func working_capital(s: UniverseState, mode: int) -> int:
 	var route := FreightRoutes.opportunity(s, RISKS[mode])
@@ -534,14 +559,12 @@ func review(s: UniverseState) -> void:
 		var co := company(s,id)
 		if not co:
 			continue
-		if co.manager in ["","player"]:
-			continue
 		var fleet: Array[ConvoyState] = []
 		if groups.has(String(id)):
 			fleet = groups[String(id)]
 		var cash := s.ledger.cash(id)
-		var resize := cash >= PRICE + 800 and _can_expand(co, fleet, s.clock.cycle)
-		var dividend := _dividend_due(s, co) and mini(co.realized - co.paid, cash - 800) >= 4
+		var resize := co.manager not in ["","player"] and cash >= PRICE + 800 and _can_expand(co,fleet,s.clock.cycle)
+		var dividend := auto_dividend_enabled(co) and _dividend_due(s,co) and mini(co.realized-co.paid,cash-800) >= 4
 		if not resize and not dividend:
 			continue
 		# 审议期间市场不变; 仅为有资格行动的方针求值，每档每次至多一次。
@@ -552,17 +575,21 @@ func review(s: UniverseState) -> void:
 		var held_cash := _reserve(co.policy, working, fleet)
 		if resize:
 			var index: int = cursors.get(co.policy, 0)
-			while index < candidates.size() and occupied.has(FreightRoutes.lane_key(candidates[index].origin, candidates[index].dest)):
+			while index < candidates.size():
+				var candidate := candidates[index]
+				if not occupied.has(FreightRoutes.lane_key(candidate.origin,candidate.dest)) and (candidate.origin != CivilianSupply.YARD_WELL or s.supply.hull_ready()):
+					break
 				index += 1
 			cursors[co.policy] = index
 			if index < candidates.size():
 				var route := candidates[index]
 				var new_capital := maxi(working, int(route.cost) + FARE)
 				if cash >= PRICE + new_capital + (0 if fleet.is_empty() else held_cash):
-					var purchase := _purchase_ship(s, co, route.origin, fleet.size())
+					var purchase := _purchase_ship(s,co,route.origin,fleet.size(),route.from_station)
 					if purchase.ok:
 						var vessel: ConvoyState = s.economy.fleet.ships[purchase.id]
 						vessel.planned_destination = route.dest
+						vessel.planned_station = route.to_station
 						fleet.append(vessel)
 						groups[String(id)] = fleet
 						occupied[FreightRoutes.lane_key(route.origin, route.dest)] = true
@@ -571,7 +598,7 @@ func review(s: UniverseState) -> void:
 						changed = true
 		if dividend:
 			var amount := floori(_dividend_room(s, co, held_cash) * 0.3)
-			if amount > 0 and _pay_dividend(s, co, amount).ok:
+			if amount > 0 and _pay_dividend(s,co,amount,true).ok:
 				changed = true
 	if changed:
 		s.market_changed.emit()

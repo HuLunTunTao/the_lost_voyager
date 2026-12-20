@@ -161,7 +161,9 @@ func refresh() -> void:
 			int(limits.get("credit", 0)),
 		]
 	else:
-		_limit_label.text = "最多可卖 %d 件（持有 %d 件）" % [max_qty, _state.cargo_qty(_selected)]
+		var contract := String(quote.get("contract",""))
+		_limit_label.text = "公共采购 · 港务补给验收，不进入现货库存" if not contract.is_empty() else (
+			"最多可卖 %d 件（持有 %d 件）" % [max_qty,_state.cargo_qty(_selected)])
 
 	_detail_box.visible = actual_qty > 0
 	if actual_qty > 0:
@@ -188,7 +190,7 @@ func refresh() -> void:
 		else:
 			_next_label.text = "下一件卖出价 %d" % int(quote["next_sell_price"])
 
-	var action := "买入" if _buy_mode else "卖出"
+	var action := "买入" if _buy_mode else ("完成公共采购" if not String(quote.get("contract","")).is_empty() else "卖出")
 	if actual_qty <= 0:
 		_confirm_btn.disabled = true
 		_confirm_btn.text = "暂无可%s数量" % action
@@ -208,6 +210,16 @@ func _preview() -> Dictionary:
 	if _buy_mode:
 		return _state.preview_buy(_station_id, _selected, _quantity)
 	return _state.preview_sell(_station_id, _selected, _quantity)
+
+
+func preview_contract() -> void:
+	if _selected == CivilianSupply.COMPONENT and _current_max() >= 0 and _state.cargo_qty(_selected) >= CivilianSupply.CONTRACT_QTY:
+		_buy_mode = false
+		_quantity = CivilianSupply.CONTRACT_QTY
+		_requote = false
+		_clear_feedback()
+		refresh()
+		_confirm_btn.grab_focus()
 
 
 func _current_max() -> int:
@@ -344,7 +356,8 @@ func _execute_sell(qty: int, def: CommodityDef) -> void:
 	(%LastSale as RegionalReceiptPanel).bind(receipt,_collector(receipt))
 	%LastSaleHeading.visible = true
 	%LastSale.visible = true
-	var msg := "售出 %d 组「%s」，入账 %d 信用点" % [qty, def.display_name, int(res.get("gain", 0))]
+	var msg := "%s %d 组「%s」，入账 %d 信用点" % [
+		"公共采购交付" if not String(res.get("contract","")).is_empty() else "售出",qty,def.display_name,int(res.get("gain",0))]
 	_set_feedback(msg, MINT)
 	_quantity = 1
 	refresh()

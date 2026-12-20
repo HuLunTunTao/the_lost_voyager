@@ -744,7 +744,7 @@ func _voyage_card(item: Dictionary, highlighted := false) -> void:
 		var trip: Dictionary = item.entry
 		var commodity: CommodityDef = state.commodities.get(trip.item)
 		_note(card,"%s → %s · %s · %s ×%d" % [
-			_well_name(trip.from),_well_name(trip.to),"全损" if trip.loss else "已结算",
+			_well_name(trip.from),_well_name(trip.to),"未交付" if trip.get("denied",false) else ("全损" if trip.loss else "已结算"),
 			commodity.display_name if commodity else "空载",trip.qty])
 		var data: Dictionary = trip.get("receipt",{})
 		if not data.is_empty():
@@ -1421,6 +1421,14 @@ func _policy(co: CompanyState) -> void:
 	var pane := _card(main,"OperatingPolicy")
 	_title(pane,"当前经营方针："+service.POLICIES[co.policy])
 	_note(pane,"受托自动扩张："+("允许" if co.expansion else "禁止"),18)
+	var dividends := CheckButton.new()
+	dividends.name = "AutoDividendPolicy"
+	dividends.text = "自动按股派息"
+	dividends.button_pressed = service.auto_dividend_enabled(co)
+	dividends.disabled = co.manager != "player"
+	dividends.tooltip_text = "每 10 周期审议，按留存资金和已实现利润派息，不需要确认。与扩张独立。"
+	pane.add_child(dividends)
+	dividends.toggled.connect(func(value: bool) -> void: service.set_auto_dividend(state,"player",co.id,value))
 	if co.manager != "player":
 		_note(pane,"当前由受托经理经营。经理任免须在股东会表决。",18)
 		return

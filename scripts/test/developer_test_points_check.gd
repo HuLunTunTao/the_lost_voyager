@@ -76,8 +76,8 @@ func _run() -> void:
 	check(s.governance.is_open(rim,s.clock.cycle)
 		and s.governance.qualification(s,freight).get("ok",false),"企业治权申请测试点")
 	RpgDeveloperTestPoints.apply_point(s,&"force_takeover")
-	var required := int(s.governance.conquest_quote(s,freight,&"qiming_hub").get("required",0))
-	check(required>0 and s.governance.influence_of(s,&"qiming_hub",freight)==required,"强制接管就绪测试点")
+	check(s.governance.influence_of(s,&"qiming_hub",freight)>=35
+		and not s.governance.conquest_quote(s,freight,&"qiming_hub").ok,"高影响力也不能发起即时接管")
 	RpgDeveloperTestPoints.apply_point(s,&"influence_seven")
 	check(s.governance.influence_table(s,&"qiming_hub").size()==7,"七组织影响力测试点")
 	check(s.governance.region(&"qiming_hub").holder==&"qiming_civil","影响力测试点恢复启明港政府")
@@ -120,9 +120,9 @@ func _run() -> void:
 	check(policy_region.tax_bps==400 and policy_region.service==1
 		and int(policy_region.pending.get("rate",0))==600,"待生效政策测试点")
 	RpgDeveloperTestPoints.apply_point(s,&"governance_takeover_done")
-	check(s.governance.region(&"qiming_hub").holder==freight
-		and s.governance.region(&"qiming_hub").authority_source==&"conquest"
-		and not s.governance.region(&"qiming_hub").recognized,"强制接管完成测试点")
+	check(s.governance.region(&"qiming_hub").holder==&"qiming_civil"
+		and s.governance.region(&"qiming_hub").authority_source==&"government"
+		and s.governance.region(&"qiming_hub").recognized,"历史调试入口不能绕开即时接管关闭")
 	RpgDeveloperTestPoints.apply_point(s,&"shareholder_five_way")
 	var five_result := s.corporate_governance.propose_manager(s,freight,&"player",&"player")
 	check(five_result.ok,"五人各 20% 可发起经理议案")

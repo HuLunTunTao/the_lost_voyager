@@ -10,6 +10,11 @@ var title: String
 var company: StringName
 var well: StringName
 var destination: StringName
+var station: StringName
+var origin_station: StringName
+var destination_station: StringName
+var planned_station: StringName
+var contract := ""
 var commodity: StringName
 var capacity: int
 var quantity := 0
@@ -31,9 +36,14 @@ func route(s: UniverseState) -> String:
 	if phase == Phase.REBUILD:
 		return "重建中"
 	if phase == Phase.DOCKED:
-		return "%s · 待装货" % s.wells[well].display_name
+		return "%s · 待装货" % station_name(s,station,well)
 	var freight := "空载调度" if quantity == 0 else "%s ×%d" % [s.commodities[commodity].display_name, quantity]
-	return "%s → %s · %s" % [s.wells[well].display_name if phase != Phase.INBOUND else "进港", s.wells[destination].display_name, freight]
+	return "%s → %s · %s" % [station_name(s,origin_station,origin),station_name(s,destination_station,destination),freight]
+
+func station_name(s: UniverseState, id: StringName, wid: StringName) -> String:
+	var site := s.get_station(id)
+	var region := s.get_well(wid)
+	return site.display_name if site else (region.display_name if region else "—")
 
 var captain := ""
 var trip_captain := ""

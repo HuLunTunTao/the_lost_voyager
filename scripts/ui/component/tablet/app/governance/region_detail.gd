@@ -105,6 +105,8 @@ func refresh() -> void:
 	%Title.text = well.display_name
 	%Title.tooltip_text = well.display_name
 	(%Portrait as FieldDiagram).configure(state,KnowledgeRef.key("well",well_id),visuals)
+	var public_project := %PublicProject as SupplyStrip
+	public_project.bind(state,CivilianSupply.YARD if well_id == CivilianSupply.YARD_WELL else &"",true)
 	var faction := state.get_controlling_faction(well_id)
 	%Holder.text = faction.display_name if faction else "暂无治理主体"
 	%Holder.tooltip_text = %Holder.text
@@ -171,6 +173,8 @@ func refresh() -> void:
 		var label_text := "计划 %s档  ·  %s / 期" % [GovernanceService.SERVICE[_region.service],GovernanceMoney.amount(GovernanceService.COST[_region.service])]
 		if actual >= 0:
 			label_text += "\n上期实付 %s · %s档" % [GovernanceMoney.amount(last.cost),GovernanceService.SERVICE[actual]]
+		if well_id == CivilianSupply.YARD_WELL:
+			label_text += "\n港务服务  +%d" % _region.procurement_deliveries
 		%ServiceStatus.text = label_text
 		%Context.text = ("后台风险已改善；实地单位变化在下次进井应用。" if _region.improvement else "风险随实付安保变化，连续五期充足可降一档。")
 		if _region.improvement and well.danger_level == 0:
