@@ -112,6 +112,7 @@ func refresh() -> void:
 	(%CivicAccord as CivicAccordDesk).bind(state,well_id)
 	(%PublicSecurity as PublicSecurityDesk).bind(state,well_id)
 	(%FacilityRelief as FacilityReliefDesk).bind(state,well_id)
+	(%ForgeRefit as PublicForgeRefitDesk).bind(state,well_id)
 	var public_project := %PublicProject as SupplyStrip
 	public_project.bind(state,CivilianSupply.YARD if well_id == CivilianSupply.YARD_WELL else &"",true)
 	var faction := state.get_controlling_faction(well_id)

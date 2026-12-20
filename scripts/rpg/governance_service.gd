@@ -369,6 +369,12 @@ func record_private_tax(s: UniverseState, quote: RegionalSaleQuote) -> void:
 	r.activity["private_gross"] = int(r.activity.get("private_gross",0)) + quote.gross
 	_record_tax(s,quote)
 
+func record_construction_tax(s: UniverseState, quote: RegionalSaleQuote) -> void:
+	var r := region(quote.well)
+	if not r: return
+	r.activity["rack_refit_gross"] = int(r.activity.get("rack_refit_gross",0)) + quote.gross
+	_record_tax(s,quote)
+
 func _record_tax(s: UniverseState, quote: RegionalSaleQuote) -> void:
 	var r := region(quote.well)
 	if not r: return

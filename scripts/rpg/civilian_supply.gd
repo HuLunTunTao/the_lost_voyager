@@ -81,7 +81,7 @@ func advance(s: UniverseState, cycle: int) -> void:
 	if factory and plant.stage == IndustryOrder.Stage.COMPLETE:
 		plant.stage = IndustryOrder.Stage.MATERIALS
 	var plant_before := plant.stage
-	if factory and plant.advance(factory,cycle,factory.stock_of(COMPONENT) <= 2 * factory.target_stock_of(COMPONENT) - plant.quantity):
+	if factory and plant.advance(factory,cycle,factory.stock_of(COMPONENT) <= s.forge_refit.capacity(s) - plant.quantity):
 		factory.entries[COMPONENT].stock += plant.quantity
 		note_processing(s,plant,true)
 	elif plant_before==IndustryOrder.Stage.MATERIALS and plant.stage==IndustryOrder.Stage.BUILDING:

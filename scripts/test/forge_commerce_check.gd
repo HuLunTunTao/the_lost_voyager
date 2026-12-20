@@ -141,7 +141,7 @@ func _first_lot() -> void:
 	check(saved.ok,"实际会话保存有付款和原料的封存批次："+saved.get("reason",""))
 	if not saved.ok: return
 	var file := FileAccess.open(FORGE_PRIVATE,FileAccess.READ)
-	check(file and file.get_32()==RpgSaveStore.MAGIC and file.get_32()==14,"持久化用与实验版不同的正式 v14")
+	check(file and file.get_32()==RpgSaveStore.MAGIC and file.get_32()==RpgSaveStore.VERSION,"持久化用与实验版不同的正式版本")
 	var snapshot := RpgSaveStore.snapshot(s)
 	check(snapshot.ok and not RpgSaveStore.from_snapshot(snapshot.data.duplicate(true),11).ok \
 		and not RpgSaveStore.from_snapshot(snapshot.data.duplicate(true),12).ok \

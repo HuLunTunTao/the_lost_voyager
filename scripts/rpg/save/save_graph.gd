@@ -6,7 +6,7 @@ const MARK := &"@voyager.object"
 const MAX_DEPTH := 48
 const MAX_VALUES := 2200000
 var SCHEMA := {
-	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply forge_commerce refinery fabrication provisioning civic_affairs public_security enclave_watch facility_relief equity exchange venture feed net_tab last_station_id saved_flight"],
+	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply forge_commerce forge_refit refinery fabrication provisioning civic_affairs public_security enclave_watch facility_relief equity exchange venture feed net_tab last_station_id saved_flight"],
 	"ledger": [AccountLedger,"balances history sources journal net sequence cycle"],
 	"journal": [FundsJournal,"entries totals actors recorded"],
 	"clock": [GameClock,"cycle seconds remainder"],
@@ -27,6 +27,7 @@ var SCHEMA := {
 	"region": [RegionalState,"well treasury holder kind authority_source recognized issuer start deadline term tax_bps share_bps service version pending reservation administrator assigning_manager mandate strategy strong weak improvement procurement_deliveries handover_service_remaining handover_service_periods handover_service_reference note periods terms activity"],
 	"supply": [CivilianSupply,"deposit mined plant yard commissioned commissioned_for trace trace_seq extraction hull_serial delivered_hull procurement deadline procurement_seller procurement_term shipment_ref procurement_receipt last_cycle"],
 	"forge_commerce": [ForgeCommerce,"phase batch due input_cost owned_inputs owned_output earned_total reinvested_total last_input last_sale"],
+	"forge_refit": [PublicForgeRefit,"phase serial term title_revision filed review_at expires finish_at material_bill reserve_at_signing held custody receipt completed_at last_reason"],
 	"industry": [IndustryOrder,"station inputs output quantity duration stage next_cycle batches"],
 	"market": [StationMarketState,"station_id station_name company_id entries"],
 	"quest": [RpgQuestState,"quest_id title description giver_person_id status progress target reward_credits reward_note"],

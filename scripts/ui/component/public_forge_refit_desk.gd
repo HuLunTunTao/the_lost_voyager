@@ -1,0 +1,121 @@
+class_name PublicForgeRefitDesk
+extends PanelContainer
+
+const MINT := Color("#9bd2ad")
+const INK := Color("#a2b9b8")
+const AMBER := Color("#efbb69")
+const PHASE := ["接受申请","地方审批","已托管 · 等待交料","公用堆架施工","已验收","未批准","已届期","已撤回","转政府保管"]
+const LABEL := {
+	&"authority":"须由赤铁自治政府现任授权，并维持产权与运营方原同意条件。",
+	&"already":"已有一份进行中或已完工的工程。",
+	&"not_bound":"当前普通零件未因仓满而限制有料生产。",
+	&"price":"原料报价超出项目上限。",
+	&"stale":"项目、税率或货舱变化，重新核对。",
+	&"ledger":"资金没有结算；材料与容量始终不变。",
+	&"lost_consent":"权限或产权已变更，案卷未批准或原资金已退款。",
+	&"no_funds":"现有预算扣除必要服务准备金后不足：未拨款。",
+	&"expired":"期限已过，未用资金退还原金库。",
+	&"materials":"须交付 2 组赤铁矿锭和 1 组民用船舶零件。",
+	&"filed":"已送交政府审核，尚未拨款。",
+	&"funded":"现有地区资金已托管；可在三叉终端验收实际材料。",
+	&"building":"材料已经验收和纳税，按原工期施工。",
+	&"withdrawn":"撤回申请；未用资金原路退款。",
+	&"complete":"已安装的普通堆架不会因任期或产权变化消失；不增加原料或保证产量。",
+	&"custody":"原同意失效：退还未付工费，已支付的实物由原公共项目保管，不重付或追回。",
+}
+
+var _state: UniverseState
+var _well: StringName
+var _pending: Array = []
+var _feedback: StringName
+
+func _ready() -> void:
+	%File.pressed.connect(_apply)
+	%Deliver.pressed.connect(_review_delivery)
+	%Withdraw.pressed.connect(_withdraw)
+	%Cancel.pressed.connect(_cancel)
+	%Confirm.pressed.connect(_confirm)
+
+func bind(s: UniverseState,well: StringName) -> void:
+	_state = s
+	var changed := _well!=well
+	_well = well
+	visible = well==PublicForgeRefit.WELL
+	if changed:
+		_pending.clear()
+		_feedback = &""
+	if not visible: return
+	var p := s.forge_refit
+	var r := s.governance.region(well)
+	var market := s.market_for(PublicForgeRefit.STATION)
+	var local := s.docked_station_id==PublicForgeRefit.STATION and s.current_well_id==well
+	var active := p.phase in [PublicForgeRefit.Phase.FILED,PublicForgeRefit.Phase.FUNDED,PublicForgeRefit.Phase.BUILDING]
+	var quoted := p.material_bill if active or p.phase in [PublicForgeRefit.Phase.COMPLETE,PublicForgeRefit.Phase.CUSTODY] else p.material_price(s)
+	%Stage.text = PHASE[p.phase]
+	%Capacity.text = "%d / %d 组" % [market.stock_of(CivilianSupply.COMPONENT) if market else 0,p.capacity(s)]
+	%Capacity.tooltip_text = "普通堆架上限 %d；本工程最多加 %d，不包括私有柜台。" % [p.base_capacity(s),PublicForgeRefit.CAPACITY_BONUS]
+	%Treasury.text = "%d Cr" % (s.ledger.cash(r.treasury) if r else 0)
+	%Escrow.text = "%d Cr" % s.ledger.cash(PublicForgeRefit.ESCROW)
+	%Inputs.text = "%d Cr 料款 ＋ %d Cr 工费"%[quoted,PublicForgeRefit.WORK_FEE]
+	%MinFund.text = "留存 %d Cr"%p.fiscal_reserve(s)
+	var title := s.facilities.titles.get(PublicForgeRefit.STATION) as FacilityTitle
+	%Rights.text = "登记产权：%s　｜　站点经营：%s"%[
+		s.equity.title(title.owner) if title else "未登记",s.equity.title(s.get_station_operator(PublicForgeRefit.STATION))]
+	var detail: StringName = _feedback if not _feedback.is_empty() else p.last_reason
+	%Status.text = LABEL.get(detail,"公用成品堆架；普通产线有料且因仓满时，最多多容纳两批。")
+	if not local and p.phase not in [PublicForgeRefit.Phase.COMPLETE,PublicForgeRefit.Phase.CUSTODY]: %Status.text += " 须在三叉泊位办理。"
+	if active and p.phase==PublicForgeRefit.Phase.BUILDING and not p.has_completion_consent(s):
+		%Status.text = "原批准或产权条件失效；下一次处理退未付工费并登记原政府保管的实物。"
+	%Next.visible = active
+	if active:
+		match p.phase:
+			PublicForgeRefit.Phase.FILED: %Next.text = "预计 T%d 审核；这不是拨款授权。"%p.review_at
+			PublicForgeRefit.Phase.FUNDED: %Next.text = "T%d 截止；未交料可撤回并全额退还托管。"%p.expires
+			_: %Next.text = "最早 T%d 验收，人员与地区权限需仍有效。"%p.finish_at
+	var reviewing := not _pending.is_empty()
+	var delivery := p.delivery_quote(s)
+	%File.visible = not active and p.phase not in [PublicForgeRefit.Phase.COMPLETE,PublicForgeRefit.Phase.CUSTODY]
+	%File.disabled = not p.may_file(s)
+	%Deliver.visible = p.phase==PublicForgeRefit.Phase.FUNDED and not reviewing
+	%Deliver.disabled = not delivery.has("receipt")
+	%Withdraw.visible = local and p.phase in [PublicForgeRefit.Phase.FILED,PublicForgeRefit.Phase.FUNDED] and not reviewing
+	%Review.visible = reviewing
+	if reviewing:
+		var tax := delivery.get("receipt") as RegionalSaleQuote
+		var agrees: bool = delivery.get("signature",[])==_pending and delivery.ok
+		%Confirm.disabled = not agrees
+		%Receipt.text = "实付玩家 %d Cr  /  本地税 %d Cr" % [tax.net,tax.tax] if tax else "报价不可用。"
+		if not agrees: %Status.text = LABEL.get(delivery.code,LABEL[&"stale"])
+	%Stage.modulate = MINT if p.phase==PublicForgeRefit.Phase.COMPLETE else AMBER
+
+func _apply() -> void:
+	var result := _state.forge_refit.file(_state,&"player")
+	_feedback = &"" if result.ok else result.code
+	bind(_state,_well)
+
+func _withdraw() -> void:
+	var p := _state.forge_refit
+	var result := p.withdraw(_state,&"player",p.serial)
+	_feedback = &"" if result.ok else result.code
+	bind(_state,_well)
+
+func _review_delivery() -> void:
+	var q := _state.forge_refit.delivery_quote(_state)
+	_pending = q.get("signature",[]).duplicate()
+	_feedback = &"" if q.ok else q.code
+	bind(_state,_well)
+	if %Confirm.disabled: %Cancel.grab_focus()
+	else: %Confirm.grab_focus()
+
+func _cancel() -> void:
+	_pending.clear()
+	_feedback = &""
+	bind(_state,_well)
+
+func _confirm() -> void:
+	if _pending.is_empty() or %Confirm.disabled: return
+	var signed := _pending.duplicate()
+	_pending.clear()
+	var result := _state.forge_refit.deliver(_state,&"player",signed)
+	_feedback = &"" if result.ok else result.code
+	bind(_state,_well)

@@ -19,6 +19,7 @@ static func check(s: UniverseState) -> String:
 	var result := _ledger(s.ledger)
 	if not result.is_empty(): return result
 	if not s.forge_commerce.valid_state(s): return "三叉私有制造与实收专账"
+	if not s.forge_refit.valid_state(s): return "三叉公共堆架、施工领料或预算托管"
 	if not s.ledger.balances.has("player") or not s.ledger.balances.has("escrow") or not PersonDirectory.validate(s).is_empty():
 		return "玩家、托管账户或人物"
 	if s.active_ship_hp<0 or s.active_ship_hp>s.active_loadout().hp_max or s.active_ship_weapon_ammo.size()!=4:
