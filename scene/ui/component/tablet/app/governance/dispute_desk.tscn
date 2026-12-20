@@ -1,0 +1,129 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/dispute_desk.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="desk_style"]
+content_margin_left = 15.0
+content_margin_top = 12.0
+content_margin_right = 15.0
+content_margin_bottom = 12.0
+bg_color = Color(0.08, 0.13, 0.15, 1)
+border_width_left = 2
+border_width_top = 1
+border_color = Color(0.63, 0.61, 0.39, 1)
+
+[node name="DisputeDesk" type="PanelContainer"]
+theme_override_styles/panel = SubResource("desk_style")
+script = ExtResource("1")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Eyebrow" type="Label" parent="Body"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.72, 0.46, 1)
+theme_override_font_sizes/font_size = 15
+text = "ISA  /  民事交接试点"
+
+[node name="Round" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.88, 0.75, 1)
+theme_override_font_sizes/font_size = 23
+autowrap_mode = 3
+
+[node name="Parties" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+
+[node name="Offer" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.67, 0.83, 0.75, 1)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="Next" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Delivery" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Negotiation" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Actor" type="OptionButton" parent="Body/Negotiation"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "签署机构"
+
+[node name="Terms" type="VBoxContainer" parent="Body/Negotiation"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="FeeLabel" type="Label" parent="Body/Negotiation/Terms"]
+layout_mode = 2
+text = "交接补偿  /  Cr"
+
+[node name="Fee" type="SpinBox" parent="Body/Negotiation/Terms"]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 3000.0
+step = 1.0
+value = 100.0
+
+[node name="ServiceLabel" type="Label" parent="Body/Negotiation/Terms"]
+layout_mode = 2
+text = "民用港务保障  /  周期"
+
+[node name="Service" type="SpinBox" parent="Body/Negotiation/Terms"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 3.0
+max_value = 20.0
+step = 1.0
+value = 5.0
+
+[node name="Funds" type="Label" parent="Body/Negotiation/Terms"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Start" type="Button" parent="Body/Negotiation"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "递交交接主张"
+
+[node name="Reply" type="HFlowContainer" parent="Body/Negotiation"]
+layout_mode = 2
+
+[node name="Approve" type="Button" parent="Body/Negotiation/Reply"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "接受现有条款"
+
+[node name="Counter" type="Button" parent="Body/Negotiation/Reply"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "提交还价"
+
+[node name="Reject" type="Button" parent="Body/Negotiation/Reply"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "拒绝"
+
+[node name="Feedback" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.87, 0.73, 0.53, 1)
+autowrap_mode = 3

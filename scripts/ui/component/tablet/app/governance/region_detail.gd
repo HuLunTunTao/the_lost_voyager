@@ -105,6 +105,7 @@ func refresh() -> void:
 	%Title.text = well.display_name
 	%Title.tooltip_text = well.display_name
 	(%Portrait as FieldDiagram).configure(state,KnowledgeRef.key("well",well_id),visuals)
+	(%DisputeDesk as DisputeDesk).bind(state,well_id)
 	var public_project := %PublicProject as SupplyStrip
 	public_project.bind(state,CivilianSupply.YARD if well_id == CivilianSupply.YARD_WELL else &"",true)
 	var faction := state.get_controlling_faction(well_id)

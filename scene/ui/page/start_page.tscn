@@ -227,6 +227,20 @@ theme_override_font_sizes/font_size = 24
 text = "从启明港出发"
 horizontal_alignment = 1
 
+[node name="ContinueButton" type="Button" parent="Content"]
+layout_mode = 2
+text = "继续 RPG · 读取存档"
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("arcade_normal")
+theme_override_styles/hover = SubResource("arcade_hover")
+theme_override_styles/focus = SubResource("button_focus")
+
+[node name="SaveFeedback" type="Label" parent="Content"]
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 16
+
 [node name="ModeGap" type="Control" parent="Content" unique_id=1303257231]
 custom_minimum_size = Vector2(0, 12)
 layout_mode = 2
@@ -266,3 +280,5 @@ horizontal_alignment = 1
 
 [connection signal="pressed" from="Content/RpgButton" to="." method="_on_rpg_pressed"]
 [connection signal="pressed" from="Content/ChallengeButton" to="." method="_on_challenge_pressed"]
+
+[connection signal="pressed" from="Content/ContinueButton" to="." method="_on_continue_pressed"]

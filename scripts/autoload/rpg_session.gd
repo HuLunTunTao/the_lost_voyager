@@ -30,6 +30,9 @@ func notice_request(original: TabletOpenRequest) -> TabletOpenRequest:
 	request.page = original.page
 	request.filter_id = original.filter_id
 	request.station_id = original.station_id
+	request.well_id = original.well_id
+	request.company_id = original.company_id
+	request.term_id = original.term_id
 	return request
 
 
@@ -61,6 +64,9 @@ func valid_notification_target(target: TabletOpenRequest) -> bool:
 				return String(target.page) == str(offer.id) and offer.status in ["待答复","等待靠港"])
 		&"finance":
 			return target.subject.is_empty() or state.equity.visible(target.subject)
+		&"governance":
+			var well := target.well_id if not target.well_id.is_empty() else StringName(target.subject)
+			return state.get_well(well) != null
 		&"quest":
 			if target.subject.is_empty(): return true
 			var quest := state.quest_for(StringName(target.subject))
@@ -99,6 +105,42 @@ func ensure_state() -> UniverseState:
 
 func reset() -> void:
 	state = null
+
+
+func save_game(path := RpgSaveStore.SLOT) -> Dictionary:
+	if not state: return {"ok":false,"reason":"没有正在游玩的会话"}
+	var scene := get_tree().current_scene
+	if not (scene is GravityWellGround or scene is StationInterior):
+		return {"ok":false,"reason":"请在 RPG 航行或停靠时保存"}
+	var previous := state.saved_flight
+	if scene is GravityWellGround:
+		var flight := (scene as GravityWellGround).capture_save_position()
+		if flight.is_empty(): return {"ok":false,"reason":"等待本次航行或救援完成后保存"}
+		state.saved_flight = flight
+	else:
+		state.saved_flight = {}
+	var result := RpgSaveStore.write(state,path)
+	state.saved_flight = previous
+	return result
+
+
+func continue_saved_game(path := RpgSaveStore.SLOT) -> Dictionary:
+	var result := RpgSaveStore.read(path)
+	if not result.ok: return result
+	var next: UniverseState = result.state
+	var dock := next.get_station(next.docked_station_id)
+	SceneManager.begin_presented_change()
+	var changed := SceneManager.change_scene("station_interior") if dock and dock.walkable else 		SceneManager.change_world_scene(next.current_well_id,next)
+	if changed != OK:
+		SceneManager.cancel_presented_change()
+		return {"ok":false,"reason":"无法载入保存地点；当前游戏未更改"}
+	state = next
+	if dock:
+		_finish_station_card(next,dock,"恢复备份" if result.get("recovered",false) else "读取存档")
+	else:
+		_finish_well_card(next,&"continue")
+	get_tree().paused = false
+	return {"ok":true,"recovered":result.get("recovered",false)}
 
 
 func start_new_session(start_docked: bool = true) -> void:
@@ -202,6 +244,8 @@ func _entry_kicker(entry_mode: StringName) -> String:
 			return "星门跃迁"
 		&"undock":
 			return "离港"
+		&"continue":
+			return "读取存档"
 		_:
 			return "进入"
 

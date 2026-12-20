@@ -16,6 +16,7 @@ var people := {}
 var enterprise := EnterpriseService.new()
 var corporate_governance := CorporateGovernanceService.new()
 var governance := GovernanceService.new()
+var disputes := JurisdictionDisputes.new()
 var military := {
 	&"qiming_guard": MilitaryOrganization.new(&"qiming_guard", "启明星域卫队", &"qiming_civil", "卫队总长"),
 	&"shield_escort": MilitaryOrganization.new(&"shield_escort", "盾卫护航队", &"qiming_shield", "护航队长"),
@@ -34,9 +35,16 @@ var credits: int:
 func _init() -> void:
 	ledger.open("player")
 	ledger.external("player", INITIAL_CREDITS, "新局初始资金")
-	clock.second_elapsed.connect(_on_clock_second_elapsed)
-	clock.cycle_ending.connect(_on_clock_cycle_ending)
-	clock.cycle_started.connect(_on_clock_cycle_started)
+	bind_clock()
+
+## 磁盘还原会重建时钟数据对象；新对象仍需安装本会话的正式周期入口。
+func bind_clock() -> void:
+	if not clock.second_elapsed.is_connected(_on_clock_second_elapsed):
+		clock.second_elapsed.connect(_on_clock_second_elapsed)
+	if not clock.cycle_ending.is_connected(_on_clock_cycle_ending):
+		clock.cycle_ending.connect(_on_clock_cycle_ending)
+	if not clock.cycle_started.is_connected(_on_clock_cycle_started):
+		clock.cycle_started.connect(_on_clock_cycle_started)
 
 ## commodity_id -> int
 var cargo: Dictionary = {}
@@ -110,6 +118,8 @@ signal well_changed(well_id: StringName, flags: int)
 signal topology_changed
 enum Change { INFO = 1, ICON = 2, PREVIEW = 4, OBJECTS = 8 }
 var universe_key := "voyager/formal/1"
+## 仅在磁盘载入后的首次进井应用；离井导航不会回到旧坐标。
+var saved_flight: Dictionary = {}
 var last_station_id: StringName
 var factions: Dictionary = {}
 var _stations: Dictionary = {}
@@ -231,6 +241,7 @@ static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> Univer
 	state.governance.tax_enabled = tax_enabled
 	state.governance.setup(state)
 	state.supply.configure(state)
+	state.disputes.setup(state)
 	for issue in PersonDirectory.validate(state):
 		push_error("具名人物引用无效：" + issue)
 	return state

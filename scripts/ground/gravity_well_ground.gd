@@ -94,6 +94,8 @@ func _ready() -> void:
 	_spawn_celestials()
 	_spawn_station_and_gate()
 	_spawn_player_ship()
+	if not _state.docked_station_id.is_empty():
+		_resume_saved_terminal.call_deferred(_state.docked_station_id)
 	if OS.is_debug_build():
 		_developer_tools = DeveloperTools.new()
 		_developer_tools.setup(self, _player, _camera, _state)
@@ -513,6 +515,12 @@ func _spawn_player_ship() -> void:
 	if _state.active_ship_hp > 0:
 		_player.hp = clampi(_state.active_ship_hp, 1, _player.hp_max)
 	_player.apply_weapon_ammo(_state.active_ship_weapon_ammo)
+	var pose := _state.saved_flight
+	_state.saved_flight = {}
+	if pose.get("well",&"")==_well.well_id:
+		_player.position = pose.position
+		_player.velocity = pose.velocity
+		_player.rotation = pose.rotation
 	bind_player_hud_to(_player)
 
 
@@ -780,6 +788,23 @@ func _open_modal(panel: Control, modal_id: StringName) -> void:
 	_modal_root.add_child(_active_modal)
 	_active_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_tree().paused = not (panel is TabletShell)
+
+
+func capture_save_position() -> Dictionary:
+	if not is_instance_valid(_player) or _player.is_dead:
+		return {}
+	_sync_ship_state_to_universe()
+	return {"well":_well.well_id,"position":_player.position,
+		"velocity":_player.velocity,"rotation":_player.rotation}
+
+
+func _resume_saved_terminal(id: StringName) -> void:
+	if not is_inside_tree() or _state.docked_station_id != id or not _state.station_in(_well.well_id,id):
+		return
+	_terminal_id = id
+	var trade := _state.market_for(id) != null
+	open_tablet(&"trade" if trade else &"home",false,
+		{"station_id":id,"allow_trade":trade,"allow_refit":false,"allow_repair":true})
 
 
 func _sync_ship_state_to_universe() -> void:

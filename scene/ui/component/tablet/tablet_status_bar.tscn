@@ -118,5 +118,10 @@ mouse_filter = 2
 [node name="Credits" type="Label" parent="Bar"]
 text = "0 Cr"
 
+[node name="SaveGame" type="Button" parent="Bar"]
+text = "保存"
+tooltip_text = "保存 RPG 进度到本机；保留上一个可用版本"
+theme_override_font_sizes/font_size = 17
+
 [node name="Close" type="Button" parent="Bar"]
 text = "收起"

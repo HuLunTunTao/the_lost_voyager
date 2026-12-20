@@ -1,0 +1,150 @@
+class_name RpgSaveStore
+extends RefCounted
+
+const SLOT := "user://voyager_rpg_v1.sav"
+const MAGIC := 0x56524731
+const VERSION := 1
+const MAX_BYTES := 48 * 1024 * 1024
+const HEADER := 44
+
+static func _fail(text: String) -> Dictionary:
+	return {"ok":false,"reason":text}
+
+static func available(path := SLOT) -> bool:
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
+
+static func _sha(bytes: PackedByteArray) -> PackedByteArray:
+	var hasher := HashingContext.new()
+	hasher.start(HashingContext.HASH_SHA256)
+	hasher.update(bytes)
+	return hasher.finish()
+
+static func _refs(messages: TabletNotificationStore) -> Dictionary:
+	var out := {}
+	for name in ["_active","_offers","_meetings"]:
+		var map := {}
+		for key in messages.get(name):
+			var row: Dictionary = messages.get(name)[key]
+			if messages.entries.has(row):
+				map[key] = row.id
+		out[name] = map
+	return out
+
+static func _restore_refs(messages: TabletNotificationStore, refs: Dictionary) -> bool:
+	var ids := {}
+	for row in messages.entries:
+		if not row.get("id") is int or row.id<=0 or row.id>messages._serial or ids.has(row.id) or not row.get("target") is TabletOpenRequest:
+			return false
+		if not row.get("pending") is bool or not row.get("read") is bool: return false
+		ids[row.id] = row
+	for name in ["_active","_offers","_meetings"]:
+		if not refs.get(name) is Dictionary: return false
+		var map := {}
+		for key in refs[name]:
+			if not ids.has(refs[name][key]): return false
+			map[key] = ids[refs[name][key]]
+		messages.set(name,map)
+	return true
+
+static func snapshot(s: UniverseState) -> Dictionary:
+	var codec := RpgSaveGraph.new()
+	var value: Variant = codec.encode(s)
+	var world := RpgSaveWorld.capture(s)
+	var fitting := RpgSaveWorld.capture_assets(s)
+	if not codec.error.is_empty(): return _fail(codec.error)
+	if world.is_empty() or fitting.is_empty(): return _fail("此会话含有不受支持的本地地图或装配")
+	var book := s.knowledge()
+	return {"ok":true,"data":{"state":value,"universe":s.universe_key,"catalog":RpgSaveWorld.catalog(s),
+		"world":world,"fitting":fitting,"rng_seed":s.economy.rng.seed,"rng_state":s.economy.rng.state,
+		"messages":_refs(s.tablet.messages),"favorites":Array(book.favorites),"recent":Array(book.recent)}}
+
+static func from_snapshot(data: Variant) -> Dictionary:
+	if not data is Dictionary or data.size()!=10 or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
+		return _fail("存档主结构无效")
+	var candidate := UniverseState.create_new()
+	if data.get("universe") != candidate.universe_key or data.get("catalog") != RpgSaveWorld.catalog(candidate):
+		return _fail("存档地图或配置版本不兼容")
+	var codec := RpgSaveGraph.new()
+	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
+		return _fail("存档数据无法读取：" + codec.error)
+	if not RpgSaveWorld.restore(candidate,data.world) or not RpgSaveWorld.restore_assets(candidate,data.fitting):
+		return _fail("存档不含有效的地图或舰船配置")
+	if not _restore_refs(candidate.tablet.messages,data.messages):
+		return _fail("存档通知引用无效")
+	var offer := candidate.enterprise.offer
+	if not offer.is_empty():
+		var matched := false
+		for record: Dictionary in candidate.enterprise.inbox:
+			if record.get("id") == offer.get("id") and record == offer:
+				candidate.enterprise.offer = record
+				matched = true
+				break
+		if not matched and String(offer.get("status","")) in ["待答复","等待靠港"]:
+			return _fail("有效企业邀约和收件箱不一致")
+	var issue := RpgSaveValidation.check(candidate)
+	if not issue.is_empty():
+		return _fail("存档一致性校验失败：" + issue)
+	candidate.bind_clock()
+	candidate.economy.rng.seed = data.rng_seed
+	candidate.economy.rng.state = data.rng_state
+	for key in data.favorites + data.recent:
+		if not key is String: return _fail("图鉴书签类型无效")
+	candidate.knowledge().favorites.assign(data.favorites)
+	candidate.knowledge().recent.assign(data.recent)
+	return {"ok":true,"state":candidate}
+
+static func _read(path: String) -> Dictionary:
+	var file := FileAccess.open(path,FileAccess.READ)
+	if not file: return _fail("没有可读取的存档")
+	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
+		return _fail("存档文件头无效")
+	if file.get_32() != VERSION:
+		return _fail("未支持的存档版本")
+	var size := file.get_32()
+	var checksum := file.get_buffer(32)
+	if size <= 0 or size > MAX_BYTES or file.get_length() != HEADER + size:
+		return _fail("存档残缺或超过大小限制")
+	var data := file.get_buffer(size)
+	if _sha(data) != checksum: return _fail("存档校验失败")
+	# 禁止对象反序列化；只有硬编码的 schema 才能在新会话中创建受信任的数据对象。
+	return from_snapshot(bytes_to_var(data))
+
+static func read(path := SLOT) -> Dictionary:
+	var main := _read(path)
+	if main.ok: return main
+	var backup := _read(path+".bak")
+	if backup.ok:
+		backup["recovered"] = true
+		return backup
+	return main if FileAccess.file_exists(path) else backup
+
+static func write(s: UniverseState, path := SLOT) -> Dictionary:
+	var captured := snapshot(s)
+	if not captured.ok: return captured
+	var bytes := var_to_bytes(captured.data)
+	if bytes.is_empty() or bytes.size()>MAX_BYTES: return _fail("存档超过大小限制")
+	var temp := path + ".temp"
+	var file := FileAccess.open(temp,FileAccess.WRITE)
+	if not file: return _fail("无法写入临时存档")
+	file.store_32(MAGIC)
+	file.store_32(VERSION)
+	file.store_32(bytes.size())
+	file.store_buffer(_sha(bytes))
+	file.store_buffer(bytes)
+	file.flush()
+	file.close()
+	var verified := _read(temp)
+	if not verified.ok:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
+		return _fail("写入后的回读未通过；原存档未改动：" + String(verified.reason))
+	var dst := ProjectSettings.globalize_path(path)
+	var old := ProjectSettings.globalize_path(path+".bak")
+	if FileAccess.file_exists(path):
+		if _read(path).ok:
+			if DirAccess.rename_absolute(dst,old) != OK:
+				return _fail("无法保留上个有效存档；停止写入")
+		elif DirAccess.remove_absolute(dst) != OK:
+			return _fail("无法替换损坏的主存档")
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),dst) != OK:
+		return _fail("无法发布存档，旧备份仍可读取")
+	return {"ok":true,"reason":"已保存"}

@@ -89,6 +89,9 @@ func _ready() -> void:
 	_state.market_changed.connect(_refresh, CONNECT_DEFERRED)
 	PlayerInputService.input_device_changed.connect(_prompts)
 	status.get_node("Close").pressed.connect(closed.emit)
+	var save := status.get_node("SaveGame") as Button
+	save.visible = _state==RpgSession.state
+	save.pressed.connect(_save_game)
 	status.get_node("Nav/Back").pressed.connect(go_back)
 	status.get_node("Nav/Forward").pressed.connect(go_forward)
 	inbox_button.pressed.connect(_open_inbox)
@@ -150,6 +153,14 @@ func _sync_overlay_clip() -> void:
 
 func _enable_input() -> void:
 	_ready_for_input = true
+
+
+func _save_game() -> void:
+	manager.snapshot()
+	var result := RpgSession.save_game()
+	var button := status.get_node("SaveGame") as Button
+	button.tooltip_text = result.reason
+	NotificationService.show(result.reason,"",3.2,NotificationHud.Style.NEUTRAL)
 
 
 func restore_time() -> void:

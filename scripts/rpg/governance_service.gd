@@ -623,6 +623,7 @@ func _notice(s: UniverseState, r: RegionalState, title: String, company: StringN
 
 func close_period(s: UniverseState) -> void:
 	for r: RegionalState in regions.values():
+		s.disputes.close_service_period(s,r)
 		var actual := r.service
 		var before := s.ledger.cash(r.treasury)
 		while actual > 0 and COST[actual] > before:

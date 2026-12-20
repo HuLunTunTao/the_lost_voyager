@@ -1,0 +1,130 @@
+class_name RpgSaveValidation
+extends RefCounted
+
+static func _whole(row: Dictionary, key: String, lo: int, hi: int) -> bool:
+	return row.get(key) is int and row[key]>=lo and row[key]<=hi
+
+static func check(s: UniverseState) -> String:
+	if s.clock.seconds<0 or s.clock.cycle<0 or s.clock.cycle!=floori(float(s.clock.seconds)/GameClock.PERIOD) 			or s.clock.remainder<0 or s.clock.remainder>=1 or s.ledger.cycle!=s.clock.cycle:
+		return "时钟"
+	if not s.get_well(s.current_well_id) or not s.active_loadout():
+		return "当前位置或舰船"
+	if not s.docked_station_id.is_empty():
+		var berth := s.station_in(s.current_well_id,s.docked_station_id)
+		if not berth or not berth.dockable: return "停靠站"
+	if not s.saved_flight.is_empty():
+		var pose := s.saved_flight
+		if pose.get("well")!=s.current_well_id or not pose.get("position") is Vector2 or not pose.position.is_finite() 				or pose.position.length()>100000 or not pose.get("velocity") is Vector2 or not pose.velocity.is_finite() 				or not pose.get("rotation") is float or not is_finite(pose.rotation):
+			return "航行位置"
+	var result := _ledger(s.ledger)
+	if not result.is_empty(): return result
+	if not s.ledger.balances.has("player") or not s.ledger.balances.has("escrow") or not PersonDirectory.validate(s).is_empty():
+		return "玩家、托管账户或人物"
+	if s.active_ship_hp<0 or s.active_ship_hp>s.active_loadout().hp_max or s.active_ship_weapon_ammo.size()!=4:
+		return "舰船状态"
+	for key in s.cargo:
+		if not s.commodities.has(key) or not s.cargo[key] is int or s.cargo[key]<=0 or s.cargo[key]>10000:
+			return "货舱"
+	if s.used_cargo()>s.cargo_capacity():
+		return "货舱容量"
+	for id in s.markets:
+		var m := s.markets[id] as StationMarketState
+		if not m or not s.get_station(id) or m.station_id!=id or not s.equity.companies.has(m.company_id):
+			return "市场身份"
+		for cid in m.entries:
+			if not s.commodities.has(cid) or not m.entries[cid] is Dictionary: return "市场商品"
+			var row: Dictionary = m.entries[cid]
+			if not _whole(row,"stock",0,10000000) or not _whole(row,"target_stock",1,10000000) 					or not _whole(row,"base_price",1,10000000) or not row.get("bias") is float or row.bias<0.4 or row.bias>2.5:
+				return "市场库存或报价"
+	for site in s.economy.raw_reserves:
+		if not s.economy.raw_reserves[site] is Dictionary:
+			return "原料储量"
+		for cid in s.economy.raw_reserves[site]:
+			var raw: Variant = s.economy.raw_reserves[site][cid]
+			if not s.commodities.has(cid) or not raw is int or raw<0 or raw>10000000:
+				return "原料储量"
+	for id in s.quests:
+		var q := s.quests[id] as RpgQuestState
+		if not q or q.quest_id!=id or q.status<0 or q.status>RpgQuestState.Status.COMPLETED or q.progress<0 or q.target<1:
+			return "任务与奖励状态"
+	for id in s.equity.owners:
+		if not s.equity.owners[id] is Dictionary: return "股权行"
+		var shares := 0.0
+		for holder in s.equity.owners[id]:
+			var owned: Variant = s.equity.owners[id][holder]
+			if not (owned is int or owned is float) or owned<0 or owned>EquityGraph.TOTAL:
+				return "股权比例"
+			shares += owned
+		if not is_equal_approx(shares,EquityGraph.TOTAL): return "股份总数"
+	var fares := 0
+	for id in s.economy.fleet.ships:
+		var ship := s.economy.fleet.ships[id] as ConvoyState
+		if not ship or ship.id!=id or not s.equity.companies.has(ship.company) or not s.get_well(ship.well) 				or ship.phase<0 or ship.phase>ConvoyState.Phase.REBUILD or ship.quantity<0 or ship.trip<0 or ship.capacity<1 				or ship.quantity>ship.capacity or ship.fee<0 or ship.remaining<0 or ship.history.size()>20:
+			return "船队"
+		if ship.phase in [ConvoyState.Phase.OUTBOUND,ConvoyState.Phase.JUMPING,ConvoyState.Phase.INBOUND]:
+			if not s.get_well(ship.origin) or not s.get_well(ship.destination) or ship.origin==ship.destination 					or (ship.quantity>0 and not s.commodities.has(ship.commodity)):
+				return "在途航次"
+			fares += ship.fee
+		elif ship.quantity!=0 or ship.fee!=0: return "靠泊航次"
+	if fares != s.ledger.cash("escrow"): return "航费托管"
+	for id in s.equity.companies:
+		var co := s.equity.companies[id] as CompanyState
+		if not co or co.id!=id or not s.ledger.balances.has(id) or co.policy<0 or co.policy>2 or co.paid<0 				or (not co.manager.is_empty() and not s.people.has(co.manager)):
+			return "公司登记"
+	for id in s.governance.regions:
+		var r := s.governance.regions[id] as RegionalState
+		if not r or r.well!=id or not s.get_well(id) or r.treasury!="treasury:"+String(id) or not s.ledger.balances.has(r.treasury) 				or not (s.governance.governments.has(r.holder) or s.equity.companies.has(r.holder)) 				or r.tax_bps<0 or r.tax_bps>GovernanceService.TAX_LIMIT or r.term<1 or r.service<0 or r.service>2:
+			return "地方财政或治权"
+	var rim := s.governance.region(JurisdictionDisputes.WELL)
+	if not rim or not s.ledger.balances.has(JurisdictionDisputes.ACCOUNT) or rim.handover_service_remaining<0 			or rim.handover_service_remaining>JurisdictionDisputes.MAX_SERVICE or rim.handover_service_periods<0 			or s.ledger.cash(JurisdictionDisputes.ACCOUNT)!=rim.handover_service_remaining*JurisdictionDisputes.CIVIC_FARE:
+		return "民事交接托管"
+	var last := s.disputes.next_id
+	var unresolved := 0
+	for item: JurisdictionCase in s.disputes.cases:
+		if item.id<1 or item.id>=last or item.well!=JurisdictionDisputes.WELL or item.status<0 				or item.status>JurisdictionCase.Status.SUPERSEDED or item.revision<1 or item.revision>6 				or item.compensation<0 or item.compensation>JurisdictionDisputes.MAX_FEE 				or item.service_periods<JurisdictionDisputes.MIN_SERVICE or item.service_periods>JurisdictionDisputes.MAX_SERVICE 				or item.applicant==item.incumbent or item.awaiting not in [item.applicant,item.incumbent]:
+			return "民事争议记录"
+		unresolved += int(item.active())
+		last = item.id
+	if unresolved>1 or s.disputes.next_id<1 or s.disputes.cases.size()>JurisdictionDisputes.LIMIT:
+		return "民事争议序号"
+	var supply := s.supply
+	if supply.deposit<0 or supply.mined<0 or supply.deposit+supply.mined!=480 or supply.yard.batches not in [0,1] 			or not _order(supply.yard,CivilianSupply.YARD,CivilianSupply.HULL,{CivilianSupply.COMPONENT:8},1,3) 			or not _order(supply.plant,CivilianSupply.PLANT,CivilianSupply.COMPONENT,{CivilianSupply.ORE:3,CivilianSupply.POWER:1},3,1):
+		return "工业订单"
+	if supply.procurement<0 or supply.procurement>CivilianSupply.Procurement.EXPIRED or 			s.ledger.cash(CivilianSupply.CONTRACT_ACCOUNT)!=(CivilianSupply.CONTRACT_TOTAL if supply.procurement==CivilianSupply.Procurement.OPEN else 0):
+		return "公共订单托管"
+	if not supply.shipment_ref.is_empty():
+		var assigned := s.economy.fleet.ships.get(supply.shipment_ref.get_slice("/",0)) as ConvoyState
+		if not assigned or supply.shipment_ref!="%s/%d" % [assigned.id,assigned.trip] or assigned.contract!=CivilianSupply.CONTRACT_ID:
+			return "公共订单承运"
+	return ""
+
+static func _order(order: IndustryOrder, site: StringName, item: StringName, input: Dictionary, qty: int, length: int) -> bool:
+	return order.station==site and order.output==item and order.inputs==input and order.quantity==qty 		and order.duration==length and order.stage>=0 and order.stage<=IndustryOrder.Stage.COMPLETE 		and order.next_cycle>=0 and order.batches>=0
+
+static func _ledger(ledger: AccountLedger) -> String:
+	if ledger.sequence<0 or ledger.journal.recorded!=ledger.sequence:
+		return "流水序号"
+	var total := 0
+	for account in ledger.balances:
+		var amount: Variant = ledger.balances[account]
+		if not amount is int or amount<0 or amount>AccountLedger.LIMIT or total>AccountLedger.LIMIT-amount 				or str(account).is_empty() or str(account).begins_with("sys:"):
+			return "余额边界"
+		total += amount
+		if not ledger.history.get(account) is Array or ledger.history[account].size()>100 				or not ledger.journal.entries.get(account) is Array:
+			return "余额账户无流水表"
+	if total!=ledger.net: return "总账不平"
+	var external := 0
+	for key in ledger.sources:
+		var amount: Variant = ledger.sources[key]
+		if not String(key).begins_with("sys:") or not amount is int or amount < -AccountLedger.LIMIT or amount>AccountLedger.LIMIT:
+			return "现金来源"
+		external += amount
+		if external < -AccountLedger.LIMIT*2 or external > AccountLedger.LIMIT*2: return "现金来源边界"
+	if external!=ledger.net: return "现金来源不平"
+	for id in ledger.history:
+		var latest := ledger.sequence+1
+		for row in ledger.history[id]:
+			if not row is Dictionary or not _whole(row,"seq",1,latest-1) or not _whole(row,"amount",1,AccountLedger.LIMIT) 					or not row.get("src") is String or not row.get("dst") is String or (id!=row.src and id!=row.dst):
+				return "流水损坏"
+			latest = row.seq
+	return ""
