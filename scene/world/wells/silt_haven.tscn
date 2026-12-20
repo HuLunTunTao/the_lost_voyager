@@ -1,10 +1,12 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="PackedScene" path="res://scene/ground/gravity_well_ground.tscn" id="Ground"]
 [ext_resource type="Script" path="res://scripts/rpg/well_initial_config.gd" id="Well"]
 [ext_resource type="Script" path="res://scripts/rpg/well_visual_config.gd" id="Visual"]
 [ext_resource type="PackedScene" path="res://scene/vfx/celestial_presets/red_dwarf.tscn" id="Star"]
 [ext_resource type="PackedScene" path="res://scene/entity/world/gate_hexagon.tscn" id="Gate"]
+
+[ext_resource type="PackedScene" path="res://scene/world/enclave_roster_marker.tscn" id="PublicRoster"]
 
 [sub_resource type="Resource" id="Preview"]
 script = ExtResource("Visual")
@@ -39,3 +41,6 @@ position = Vector2(-605, -225)
 entity_id = &"main_gate"
 display_name = "沉沙湾回航门"
 position = Vector2(1710, 0)
+
+[node name="PublicGreyRoster" parent="WorldObjects" instance=ExtResource("PublicRoster")]
+position = Vector2(1230, -94)

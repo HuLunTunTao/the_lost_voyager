@@ -3,7 +3,8 @@ extends RefCounted
 
 const SLOT := "user://voyager_rpg_v1.sav"
 const MAGIC := 0x56524731
-const VERSION := 7
+const VERSION := 8
+const SECURITY_VERSION := 7
 const CIVIC_VERSION := 6
 const PROVISION_VERSION := 5
 const FACILITY_VERSION := 4
@@ -72,7 +73,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	var known := RpgSaveWorld.catalog(candidate)
 	if legacy: known[1].erase(String(CivilianRefinery.FEED))
 	if version<FACILITY_VERSION: known[1].erase(String(CivilianFabrication.FEED))
-	if version<VERSION: known[0].erase(String(PublicSecurityOrder.ENCLAVE))
+	if version<SECURITY_VERSION: known[0].erase(String(PublicSecurityOrder.ENCLAVE))
 	if version<PROVISION_VERSION:
 		known[0].erase(String(CivilianOperations.FIELD))
 		known[1].erase(String(CivilianProvisioning.FOOD))
@@ -151,7 +152,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 				if not row is Dictionary: return _fail("旧版公域收支无效")
 				row["aid_paid"] = 0
 				row["aid_refunded"] = 0
-	if version<VERSION:
+	if version<SECURITY_VERSION:
 		var fields: Variant = data.state.get("fields")
 		if not fields is Dictionary or fields.has("public_security"):
 			return _fail("旧版公共安保状态无效")
@@ -166,6 +167,17 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 		elif version>=PROVISION_VERSION:
 			return _fail("旧版星图包含未知的安保区域邻接")
 		data.world[PublicSecurityOrder.ENCLAVE] = authored[PublicSecurityOrder.ENCLAVE]
+	if version<VERSION:
+		var fields: Variant = data.state.get("fields")
+		if not fields is Dictionary or fields.has("enclave_watch") or not fields.get("people") is Dictionary:
+			return _fail("旧版沉沙湾值班目录无效")
+		var local := RpgSaveGraph.new()
+		fields["enclave_watch"] = local.encode(candidate.enclave_watch)
+		for identity: Dictionary in EnclaveWatch.CONTACTS.values():
+			var id: String = identity.person
+			if fields.people.has(id) or not candidate.people.has(id):
+				return _fail("旧版人物数据与正式联络 ID 冲突")
+			fields.people[id] = local.encode(candidate.people[id])
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
@@ -205,7 +217,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,VERSION]:
+	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)

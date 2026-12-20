@@ -233,6 +233,26 @@ static func check(s: UniverseState) -> String:
 		if crew.phase in [PublicSecurityCrew.Phase.TRANSIT,PublicSecurityCrew.Phase.ON_DUTY]:
 			if not PublicSecurityOrder.SITES.has(crew.target) or assignments.has(crew.target): return "安保值勤占用"
 			assignments[crew.target] = true
+	var watch := s.enclave_watch
+	if watch.stage<EnclaveWatch.Stage.OBSERVED or watch.stage>EnclaveWatch.Stage.LAPSED or watch.episode<1 \
+			or watch.revision<1 or watch.next_at<0 or watch.members.size()!=EnclaveWatch.CONTACTS.size() \
+			or watch.entries.size()>36 or watch.note.is_empty() or watch.reporter not in [&"",&"player"] \
+			or (watch.approved_by!=&"" and not PublicSecurityOrder.PARTIES.has(watch.approved_by)):
+		return "公开联络值班"
+	if (watch.stage in [EnclaveWatch.Stage.OBSERVED,EnclaveWatch.Stage.DEFERRED,EnclaveWatch.Stage.DECLINED]) != (watch.next_at==0):
+		return "公开联络时间"
+	if watch.stage in [EnclaveWatch.Stage.REPORTED,EnclaveWatch.Stage.RELIEVED,EnclaveWatch.Stage.LAPSED] and watch.reporter!=&"player":
+		return "公开观察人"
+	if (watch.stage==EnclaveWatch.Stage.RELIEVED)!=(watch.approved_by!=&""): return "确认证据"
+	for role in EnclaveWatch.CONTACTS:
+		var value: Variant = watch.members.get(role)
+		var person_id: String = EnclaveWatch.CONTACTS[role].person
+		if not value is int or value<0 or value>EnclaveWatch.Watch.STANDBY or PersonDirectory.for_interactable(role)!=person_id \
+				or not s.people.has(person_id): return "沉沙湾名册与个人登记映射"
+	for report in watch.entries:
+		if not _whole(report,"epoch",1,watch.episode) or not _whole(report,"time",0,s.clock.cycle) \
+				or not report.get("action") is StringName or not report.get("reason") is String or report.reason.is_empty():
+			return "沉沙湾公示留档"
 	if s.reputation.events.size()>CivicReputation.LIMIT or s.reputation.evidence.size()>512:
 		return "民事信誉记录范围"
 	for observer in s.reputation.scores:

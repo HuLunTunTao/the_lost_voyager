@@ -1,0 +1,205 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/enclave_exchange.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="Board"]
+content_margin_left = 18.0
+content_margin_right = 18.0
+content_margin_top = 13.0
+content_margin_bottom = 14.0
+bg_color = Color(0.04, 0.095, 0.12, 0.97)
+border_width_left = 3
+border_width_bottom = 2
+border_color = Color(0.66, 0.54, 0.32, 1)
+
+[node name="EnclaveExchange" type="CenterContainer"]
+script = ExtResource("1")
+
+[node name="Panel" type="PanelContainer" parent="."]
+layout_mode = 2
+custom_minimum_size = Vector2(570, 0)
+theme_override_styles/panel = SubResource("Board")
+
+[node name="Layout" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+custom_minimum_size = Vector2(510, 0)
+theme_override_constants/separation = 8
+
+[node name="Header" type="Label" parent="Panel/Layout"]
+layout_mode = 2
+text = "沉沙湾 · 灰帆联合体公开联络"
+theme_override_font_sizes/font_size = 23
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.94,0.77,0.48,1)
+
+[node name="Shift" type="Label" parent="Panel/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.58,0.76,0.79,1)
+
+[node name="Facts" type="GridContainer" parent="Panel/Layout"]
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 16
+
+[node name="StateCaption" type="Label" parent="Panel/Layout/Facts"]
+layout_mode = 2
+text = "联络状态"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="State" type="Label" parent="Panel/Layout/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="PressureCaption" type="Label" parent="Panel/Layout/Facts"]
+layout_mode = 2
+text = "通航压力"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Pressure" type="Label" parent="Panel/Layout/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="TimingCaption" type="Label" parent="Panel/Layout/Facts"]
+layout_mode = 2
+text = "下一事件"
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="Timing" type="Label" parent="Panel/Layout/Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="Roster" type="VBoxContainer" parent="Panel/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Roster0" type="HBoxContainer" parent="Panel/Layout/Roster"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Name" type="Label" parent="Panel/Layout/Roster/Roster0"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(120, 0)
+
+[node name="Role" type="Label" parent="Panel/Layout/Roster/Roster0"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(142, 0)
+
+[node name="Duty" type="Label" parent="Panel/Layout/Roster/Roster0"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(140, 0)
+
+[node name="Roster1" type="HBoxContainer" parent="Panel/Layout/Roster"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Name" type="Label" parent="Panel/Layout/Roster/Roster1"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(120, 0)
+
+[node name="Role" type="Label" parent="Panel/Layout/Roster/Roster1"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(142, 0)
+
+[node name="Duty" type="Label" parent="Panel/Layout/Roster/Roster1"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(140, 0)
+
+[node name="Roster2" type="HBoxContainer" parent="Panel/Layout/Roster"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Name" type="Label" parent="Panel/Layout/Roster/Roster2"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(120, 0)
+
+[node name="Role" type="Label" parent="Panel/Layout/Roster/Roster2"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(142, 0)
+
+[node name="Duty" type="Label" parent="Panel/Layout/Roster/Roster2"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.70,0.85,0.81,1)
+custom_minimum_size = Vector2(140, 0)
+
+[node name="Note" type="Label" parent="Panel/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Last" type="Label" parent="Panel/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.64,0.76,0.80,1)
+
+[node name="Actions" type="HFlowContainer" parent="Panel/Layout"]
+layout_mode = 2
+theme_override_constants/h_separation = 7
+
+[node name="Handshake" type="Button" parent="Panel/Layout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "请求和平通行"
+
+[node name="Pass" type="Button" parent="Panel/Layout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "挂断，保持现状"
+
+[node name="Report" type="Button" parent="Panel/Layout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "报送可核实观察"
+
+[node name="Close" type="Button" parent="Panel/Layout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "关闭频道"
+
+[node name="Result" type="Label" parent="Panel/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.91,0.76,0.53,1)

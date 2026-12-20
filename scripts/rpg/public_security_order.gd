@@ -241,6 +241,7 @@ func _progress(s: UniverseState, crew: PublicSecurityCrew) -> void:
 		if crew.location==ENCLAVE:
 			pressure = maxi(0,pressure-20)
 			visits_resolved += 1
+			s.enclave_watch.confirm_relief(s,crew)
 		crew.completed += 1
 		crew.result = "公共安全任务通过验收，范围仅限本站区；队伍回港修复"
 		_record(s,&"completed",crew.owner,crew.location,crew.result)

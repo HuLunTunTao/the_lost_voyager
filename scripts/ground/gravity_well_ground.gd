@@ -59,6 +59,8 @@ var _developer_tools: Node
 var _traffic: ConvoyTraffic
 var _raid_btn: Button
 var _raid_target: StringName
+var _enclave_marker: EnclaveRosterMarker
+var _enclave_button: Button
 
 
 func _enter_tree() -> void:
@@ -122,6 +124,13 @@ func _ready() -> void:
 	_state.well_changed.connect(_on_well_changed)
 	_state.market_changed.connect(_refresh_overlay_text)
 	_build_overlay_ui()
+	if _well.well_id==EnclaveWatch.SITE:
+		_enclave_marker = _world_objects.get_node_or_null("PublicGreyRoster") as EnclaveRosterMarker
+		if _enclave_marker:
+			_enclave_marker.bind(_state)
+			_enclave_button = _top_bar.add_action("沉沙湾 · 公开联络", _open_enclave)
+			_enclave_button.name = "EnclaveContact"
+			_enclave_button.visible = _can_contact_enclave()
 	if PlayerInputService != null and not PlayerInputService.input_device_changed.is_connected(_on_input_device_changed):
 		PlayerInputService.input_device_changed.connect(_on_input_device_changed)
 	if _camera != null:
@@ -163,6 +172,7 @@ func _process(delta: float) -> void:
 		if _active_modal is TabletShell and _terminal_id != &"" and not _station_available(_terminal_id):
 			close_active_modal()
 			_show_toast("已离开接驳范围")
+	if is_instance_valid(_enclave_button): _enclave_button.visible = _can_contact_enclave()
 	_update_prompt_banner()
 	if _guide_layer != null:
 		_guide_layer.queue_redraw()
@@ -292,6 +302,18 @@ func open_notification(target: TabletOpenRequest) -> bool:
 	open_tablet(request.app,_can_jump_now(),{"request":request})
 	return true
 
+
+func _can_contact_enclave() -> bool:
+	return is_instance_valid(_enclave_marker) and is_instance_valid(_player) and not _player.is_dead \
+		and _state.current_well_id==EnclaveWatch.SITE and not PlayerInputService.has_open_modal() \
+		and _player.global_position.distance_squared_to(_enclave_marker.global_position)<=360.0*360.0
+
+func _open_enclave() -> void:
+	if not _can_contact_enclave() or not _state.enclave_watch.contact(_state,&"player").ok: return
+	var view := preload("res://scene/ui/component/enclave_exchange.tscn").instantiate() as EnclaveExchange
+	view.setup(_state)
+	view.closed.connect(close_active_modal)
+	_open_modal(view,&"enclave_contact")
 
 func open_tablet(initial_app: StringName = &"", can_jump: bool = false, extra_options: Dictionary = {}) -> void:
 	_sync_ship_state_to_universe()

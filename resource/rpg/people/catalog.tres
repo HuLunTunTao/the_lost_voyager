@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="PersonCatalog" load_steps=17 format=3]
+[gd_resource type="Resource" script_class="PersonCatalog" load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/rpg/person_catalog.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/rpg/person_definition.gd" id="2"]
@@ -151,6 +151,24 @@ business_skill = 66
 administration_skill = 56
 ambition = 50
 
+[sub_resource type="Resource" id="silt_nacre"]
+script = ExtResource("2")
+person_id = "silt_nacre"
+display_name = "珂汐"
+interaction_id = &"silt_relay_keeper"
+
+[sub_resource type="Resource" id="silt_tamarisk"]
+script = ExtResource("2")
+person_id = "silt_tamarisk"
+display_name = "柽岬"
+interaction_id = &"silt_record_keeper"
+
+[sub_resource type="Resource" id="silt_drift"]
+script = ExtResource("2")
+person_id = "silt_drift"
+display_name = "浮岚"
+interaction_id = &"silt_aid_witness"
+
 [resource]
 script = ExtResource("1")
-people = Array[ExtResource("2")]([SubResource("player"), SubResource("xiaohu"), SubResource("xingjian"), SubResource("lingyin"), SubResource("bailu"), SubResource("ajiu"), SubResource("administration_qiming_civil"), SubResource("administration_iron_civil"), SubResource("office_applicant_0"), SubResource("office_applicant_1"), SubResource("office_applicant_2"), SubResource("office_applicant_3"), SubResource("office_applicant_4"), SubResource("office_applicant_5")])
+people = Array[ExtResource("2")]([SubResource("player"), SubResource("xiaohu"), SubResource("xingjian"), SubResource("lingyin"), SubResource("bailu"), SubResource("ajiu"), SubResource("administration_qiming_civil"), SubResource("administration_iron_civil"), SubResource("office_applicant_0"), SubResource("office_applicant_1"), SubResource("office_applicant_2"), SubResource("office_applicant_3"), SubResource("office_applicant_4"), SubResource("office_applicant_5"), SubResource("silt_nacre"), SubResource("silt_tamarisk"), SubResource("silt_drift")])
