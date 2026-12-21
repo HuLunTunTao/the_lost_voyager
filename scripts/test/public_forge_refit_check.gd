@@ -30,6 +30,10 @@ func _control_site(seed: int,cycle: int) -> UniverseState:
 	return s
 
 func _guards() -> void:
+	check(PublicForgeRefitDesk._margin_label(3)=="按当前余额余 3 Cr"
+		and PublicForgeRefitDesk._margin_label(0)=="按当前余额余 0 Cr"
+		and PublicForgeRefitDesk._margin_label(-1)=="按当前余额缺 1 Cr",
+		"预算显示精确区分正、零和缺口，不把零余量写成审批通过")
 	var poor := _control_site(9,120)
 	var p := poor.forge_refit
 	const E := PublicForgeRefit.ESCROW
@@ -96,6 +100,11 @@ func _petition_and_reserve() -> void:
 	check(s.forge_refit.may_file(s) and (desk.get_node("%Capacity") as Label).text.contains("16 / 16") \
 		and not (desk.get_node("%File") as Button).disabled,
 		"实际地区政府界面在三叉接入时显示普通堆架满仓且申请可用")
+	var margin := s.ledger.cash(PublicForgeRefit.TREASURY)-p.material_price(s)-PublicForgeRefit.WORK_FEE-p.fiscal_reserve(s)
+	check(desk.get_node("%Funding").is_visible_in_tree() and desk.get_node("%FundingMargin").text=="按当前余额余 %d Cr" % margin
+		and desk.get_node("%ServiceBudget").text=="常规服务预算 %d Cr／周期" % GovernanceService.COST[s.governance.region(PILOT_WELL).service]
+		and desk.get_node("%FundingNote").text.contains("不锁定") and desk.get_node("%FundingNote").text.contains("届时"),
+		"实际工作台在提交前同时显示当前余量、常规服务预算，不把快照说成正式拨款")
 	var control := RpgSession.save_game(CONTROL)
 	check(control.ok,"把完全相同、未申请的正式游戏存成独立对照")
 	var seq := s.ledger.sequence
@@ -104,6 +113,8 @@ func _petition_and_reserve() -> void:
 	check(p.phase==PublicForgeRefit.Phase.FILED and s.ledger.sequence==seq and p.capacity(s)==16 \
 		and s.ledger.cash(PublicForgeRefit.TREASURY)==funds and s.cargo_qty(ORE)==2 and s.cargo_qty(PART)==1,
 		"实际政府界面提交申请没有签发金、扩容或扣玩家材料")
+	check(desk.get_node("%Funding").is_visible_in_tree() and desk.get_node("%Next").text.contains("不是拨款授权"),
+		"正在审核时保留当前快照和还未拨款的说明")
 	advance(s,PublicForgeRefit.REVIEW_TICKS)
 	var bill := p.material_bill+PublicForgeRefit.WORK_FEE
 	var balance := s.ledger.cash(PublicForgeRefit.TREASURY)
@@ -111,6 +122,8 @@ func _petition_and_reserve() -> void:
 	check(p.phase==PublicForgeRefit.Phase.FUNDED and bill==490 and s.ledger.cash(PublicForgeRefit.ESCROW)==bill \
 		and balance>=PublicForgeRefit.FISCAL_RESERVE and cashflows.size()==1 and cashflows[0].actor==PublicForgeRefit.SIGNER,
 		"真实政府授权人按现有财政拨 490 Cr，留足至少 60 Cr，且未把申请人冒充授权人")
+	check(not desk.get_node("%Funding").is_visible_in_tree(),
+		"正式托管后撤下申请快照，避免把已经预留的钱误读为新缺口")
 	check(p.capacity(s)==16 and s.cargo_qty(ORE)==2 and s.cargo_qty(PART)==1 and p.held.is_empty(),
 		"批准不是完工或接收实物，资金与材料独立")
 	var saved := RpgSession.save_game(APPROVED)

@@ -12,7 +12,7 @@ const LABEL := {
 	&"stale":"项目、税率或货舱变化，重新核对。",
 	&"ledger":"资金没有结算；材料与容量始终不变。",
 	&"lost_consent":"权限或产权已变更，案卷未批准或原资金已退款。",
-	&"no_funds":"现有预算扣除必要服务准备金后不足：未拨款。",
+	&"no_funds":"上次审核时，预算扣除必要准备金后不足；未拨款。",
 	&"expired":"期限已过，未用资金退还原金库。",
 	&"materials":"须交付 2 组赤铁矿锭和 1 组民用船舶零件。",
 	&"filed":"已送交政府审核，尚未拨款。",
@@ -61,6 +61,7 @@ func bind(s: UniverseState,well: StringName,read_only := false) -> void:
 	%Materials.visible = p.receipt.is_empty()
 	%Inputs.text = "%d Cr 料款 ＋ %d Cr 工费"%[quoted,PublicForgeRefit.WORK_FEE]
 	%MinFund.text = "批准前留存 %d Cr"%p.fiscal_reserve(s)
+	_funding_snapshot(s, r, p, quoted)
 	var title := s.facilities.titles.get(PublicForgeRefit.STATION) as FacilityTitle
 	%Owner.text = s.governance.polity_name(s,title.owner) if title else "未登记"
 	%Operator.text = s.governance.polity_name(s,s.get_station_operator(PublicForgeRefit.STATION))
@@ -97,6 +98,27 @@ func bind(s: UniverseState,well: StringName,read_only := false) -> void:
 		%Receipt.text = "实付玩家 %d Cr  /  本地税 %d Cr" % [tax.net,tax.tax] if tax else "报价不可用。"
 		if not agrees: %Status.text = LABEL.get(delivery.code,LABEL[&"stale"])
 	%Stage.modulate = MINT if p.phase==PublicForgeRefit.Phase.COMPLETE else AMBER
+
+func _funding_snapshot(s: UniverseState, r: RegionalState, p: PublicForgeRefit, quoted: int) -> void:
+	%Funding.visible = not _read_only and r != null and p.receipt.is_empty() and p.phase not in [
+		PublicForgeRefit.Phase.FUNDED, PublicForgeRefit.Phase.BUILDING,
+		PublicForgeRefit.Phase.COMPLETE, PublicForgeRefit.Phase.CUSTODY]
+	if not %Funding.visible:
+		return
+	%FundingMargin.tooltip_text = "当前地区金库，扣除必要留存、料款和工费后的差额；不是未来余额。"
+	%ServiceBudget.text = "常规服务预算 %d Cr／周期" % GovernanceService.COST[r.service]
+	%FundingMargin.modulate = Color.WHITE
+	if quoted <= 0 or quoted > PublicForgeRefit.MAX_MATERIAL_BILL:
+		%FundingMargin.text = "当前缺少可用报价"
+		return
+	var margin := s.ledger.cash(r.treasury)-p.fiscal_reserve(s)-quoted-PublicForgeRefit.WORK_FEE
+	%FundingMargin.text = _margin_label(margin)
+	%FundingMargin.modulate = AMBER if margin < 0 else MINT
+
+static func _margin_label(margin: int) -> String:
+	if margin < 0:
+		return "按当前余额缺 %d Cr" % absi(margin)
+	return "按当前余额余 %d Cr" % margin
 
 func focus_audit() -> void:
 	if %Audit.is_visible_in_tree(): %AuditHeading.grab_focus()
