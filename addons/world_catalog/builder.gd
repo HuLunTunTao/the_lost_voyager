@@ -1,6 +1,7 @@
 @tool
 extends RefCounted
 
+const DependencyIndex = preload("res://addons/world_catalog/dependency_index.gd")
 const SOURCE := "res://scene/world/wells"
 const OUTPUT := "res://resource/rpg/wells"
 const INDEX := "res://resource/rpg/knowledge/world_catalog.json"
@@ -231,17 +232,6 @@ func _validate_references(paths: Dictionary) -> void:
 			if target == id or not paths.has(String(target)) or edges.has(target): _error(record.scene_path,"重复或非法航道目标 "+str(target))
 			edges[target] = true
 
-func _index_dependencies(path: String, visited: Dictionary) -> void:
-	if visited.has(path) or not path.begins_with("res://") or not FileAccess.file_exists(path) or path.begins_with(OUTPUT+"/") or path == INDEX: return
-	visited[path] = FileAccess.get_sha256(path)
-	# ResourceLoader resolves explicit inheritance/template/reference chains. For
-	# GDScript defaults hash the script itself rather than transitively indexing
-	# the running game's autoloads and UI.
-	if path.ends_with(".gd"): return
-	for serialized in ResourceLoader.get_dependencies(path):
-		var dep: String = serialized.split("::")[-1]
-		_index_dependencies(dep,visited)
-
 func _stabilize(obj: Resource, sequence: Array, visited: Dictionary) -> void:
 	if not obj or obj is Script or obj is Texture2D or obj is PackedScene or not obj.resource_path.is_empty() and not obj.resource_path.contains("::"): return
 	if visited.has(obj): return
@@ -335,6 +325,18 @@ func _commit(outputs: Dictionary, obsolete: PackedStringArray) -> bool:
 	return true
 
 func run(check_only: bool, source_dir := SOURCE, output_dir := OUTPUT, index_path := INDEX) -> bool:
+	# 仅在显式请求时打印剖析数据，不污染目录清单或普通门禁输出。
+	var profile := OS.get_environment("VOYAGER_CATALOG_PROFILE") == "1"
+	var start := Time.get_ticks_usec()
+	var times := {}
+	var success := _run(check_only, source_dir, output_dir, index_path, times)
+	if profile:
+		times["total_us"] = Time.get_ticks_usec() - start
+		print("world_catalog_profile ", JSON.stringify(times))
+	return success
+
+func _run(check_only: bool, source_dir: String, output_dir: String, index_path: String, times: Dictionary) -> bool:
+	var start := Time.get_ticks_usec()
 	output_dir = output_dir.trim_suffix("/")
 	errors.clear()
 	_notes.clear()
@@ -354,6 +356,7 @@ func run(check_only: bool, source_dir := SOURCE, output_dir := OUTPUT, index_pat
 		lowered[id.to_lower()] = path
 		rows[id] = {"well":well,"scene_path":path,"well_id":id,"definition_path":output_dir.path_join(id+".tres")}
 	_validate_references(rows)
+	times["discover_extract_validate_us"] = Time.get_ticks_usec() - start
 	if not errors.is_empty(): return false
 	var ids := rows.keys()
 	ids.sort()
@@ -362,10 +365,14 @@ func run(check_only: bool, source_dir := SOURCE, output_dir := OUTPUT, index_pat
 	var catalog: Array[Dictionary] = []
 	var outputs := {}
 	var required_paths := {index_path:true}
+	var index := DependencyIndex.new(OUTPUT, INDEX)
+	var scan_us := 0
+	var serialize_us := 0
 	for id in ids:
 		var row: Dictionary = rows[id]
+		start = Time.get_ticks_usec()
 		var dependencies := {}
-		_index_dependencies(row.scene_path,dependencies)
+		index.collect(row.scene_path,dependencies)
 		required_paths[row.scene_path] = true
 		required_paths[row.definition_path] = true
 		var paths := PackedStringArray([row.well.visual.custom_icon_path,row.well.visual.custom_portrait_path])
@@ -376,14 +383,22 @@ func run(check_only: bool, source_dir := SOURCE, output_dir := OUTPUT, index_pat
 		for path in paths:
 			if path.is_empty(): continue
 			required_paths[path] = true
-			_index_dependencies(path,dependencies)
-		for path in ["res://scripts/rpg/well_initial_config.gd","res://scripts/rpg/gravity_well_def.gd","res://scripts/rpg/well_gate_def.gd","res://scripts/rpg/planet_appearance.gd","res://addons/world_catalog/builder.gd"]:
-			_index_dependencies(path,dependencies)
+			index.collect(path,dependencies)
+		for path in ["res://scripts/rpg/well_initial_config.gd","res://scripts/rpg/gravity_well_def.gd","res://scripts/rpg/well_gate_def.gd","res://scripts/rpg/planet_appearance.gd","res://addons/world_catalog/builder.gd","res://addons/world_catalog/dependency_index.gd"]:
+			index.collect(path,dependencies)
+		scan_us += Time.get_ticks_usec() - start
+		start = Time.get_ticks_usec()
 		var temp := "user://world_catalog_%d_%s.tres" % [get_instance_id(),id]
 		outputs[row.definition_path] = _save_temp(row.well,temp)
 		row.erase("well")
 		row["dependency_digest"] = JSON.stringify(dependencies,"",true).sha256_text()
 		catalog.append(row)
+		serialize_us += Time.get_ticks_usec() - start
+	times["dependency_us"] = scan_us
+	times["serialize_us"] = serialize_us
+	times["unique_files_read"] = index.files_read()
+	times["shared_reads_avoided"] = index.cache_hits
+	start = Time.get_ticks_usec()
 	if not errors.is_empty(): return false
 	var exported := required_paths.keys()
 	exported.sort()
@@ -401,5 +416,8 @@ func run(check_only: bool, source_dir := SOURCE, output_dir := OUTPUT, index_pat
 		for target in outputs:
 			if not FileAccess.file_exists(target) or FileAccess.get_file_as_string(target) != outputs[target]: _error(target,"产物缺失或过期")
 		for target in obsolete: _error(target,"清单含已移除的井")
+		times["check_or_publish_us"] = Time.get_ticks_usec() - start
 		return errors.is_empty()
-	return _commit(outputs,obsolete)
+	var published := _commit(outputs,obsolete)
+	times["check_or_publish_us"] = Time.get_ticks_usec() - start
+	return published
