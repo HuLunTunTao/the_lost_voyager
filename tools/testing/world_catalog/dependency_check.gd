@@ -59,7 +59,7 @@ func _initialize() -> void:
 	var rebuilt := {}
 	fresh.collect("res://b.tres", rebuilt)
 	expect(rebuilt == expected(["b", "b_only", "shared", "leaf", "new_leaf"]), "new run reloads bytes and dependency graph")
-	expect(before["res://leaf.tres"] != rebuilt["res://leaf.tres"], "changed leaf invalidates the well fingerprint")
+	expect(before.has("res://leaf.tres") and rebuilt.has("res://leaf.tres") and before.get("res://leaf.tres") != rebuilt.get("res://leaf.tres"), "changed leaf invalidates the well fingerprint")
 	var a := {}
 	fresh.collect("res://a.tres", a)
 	expect(not a.has("res://b.tres") and a.has("res://new_leaf.tres"), "changed shared dependencies reach both wells")
