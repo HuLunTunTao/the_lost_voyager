@@ -3,6 +3,7 @@ extends RefCounted
 
 ## 沉沙湾的联络场景完全非战斗。只有治理记录、消息与自愿通行承诺，不生成物理敌对单位。
 const SITE := &"silt_haven"
+const RADIO_TITLE := "沉沙湾 · 公开联络"
 const CONTACTS := {
 	&"silt_relay_keeper":{"person":"silt_nacre","role":"公开通联"},
 	&"silt_record_keeper":{"person":"silt_tamarisk","role":"值班记录"},

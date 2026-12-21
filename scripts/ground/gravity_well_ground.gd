@@ -128,7 +128,7 @@ func _ready() -> void:
 		_enclave_marker = _world_objects.get_node_or_null("PublicGreyRoster") as EnclaveRosterMarker
 		if _enclave_marker:
 			_enclave_marker.bind(_state)
-			_enclave_button = _top_bar.add_action("沉沙湾 · 公开联络", _open_enclave)
+			_enclave_button = _top_bar.add_action(EnclaveWatch.RADIO_TITLE, _open_enclave)
 			_enclave_button.name = "EnclaveContact"
 			_enclave_button.visible = _can_contact_enclave()
 	if PlayerInputService != null and not PlayerInputService.input_device_changed.is_connected(_on_input_device_changed):

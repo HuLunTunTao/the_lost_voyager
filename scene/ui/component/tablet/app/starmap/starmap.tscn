@@ -43,6 +43,15 @@ _data = {&"zoom": SubResource("zoom")}
 bg_color = Color(0.023, 0.054, 0.074, 1)
 
 
+[sub_resource type="StyleBoxFlat" id="CivilianBrief"]
+content_margin_left = 12.0
+content_margin_top = 7.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.043, 0.094, 0.11, 1)
+border_width_left = 2
+border_color = Color(0.41, 0.64, 0.56, 1)
+
 [node name="Starmap" type="Control"]
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -291,6 +300,39 @@ visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.61, 0.87, 0.75, 1)
 theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="CivilianArrival" type="PanelContainer" parent="Layout/Side/Scroll/Info"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("CivilianBrief")
+
+[node name="Rows" type="VBoxContainer" parent="Layout/Side/Scroll/Info/CivilianArrival"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Heading" type="Label" parent="Layout/Side/Scroll/Info/CivilianArrival/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.61, 0.87, 0.75, 1)
+theme_override_font_sizes/font_size = 17
+text = "到访方式"
+
+[node name="CivilianArrivalAction" type="Label" parent="Layout/Side/Scroll/Info/CivilianArrival/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+autowrap_mode = 3
+
+[node name="Services" type="Label" parent="Layout/Side/Scroll/Info/CivilianArrival/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.56, 0.69, 0.72, 1)
+theme_override_font_sizes/font_size = 16
+text = "这里没有泊位，不能停靠或使用驻港交易。"
 autowrap_mode = 3
 
 [node name="SummaryWrap" type="MarginContainer" parent="Layout/Side/Scroll/Info"]

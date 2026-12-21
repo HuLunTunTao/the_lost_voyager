@@ -63,6 +63,7 @@ SHORT = (
     replay("person_identity_legacy", "person_identity", "VOYAGER_IDENTITY_STAGE", ("legacy",),
            fixtures={"legacy": (("VOYAGER_IDENTITY_LEGACY", "v16_person"),)}),
     replay("person_posting", "person_posting", "VOYAGER_PERSON_POSTING", ("write", "reopen")),
+    replay("frontier_arrival", "frontier_arrival", "VOYAGER_FRONTIER_STAGE", ("rim", "silt", "reopen")),
     replay("person_posting_office", "person_posting", "VOYAGER_PERSON_POSTING", ("office",)),
     replay("person_posting_legacy", "person_posting", "VOYAGER_PERSON_POSTING", ("legacy",),
            fixtures={"legacy": (("VOYAGER_PERSON_POSTING_LEGACY", "v16_person"),)}),
@@ -126,6 +127,6 @@ PROFILES = {
     "economy": tuple(("coherent_economy rpg_economy rpg_company_trade rpg_enterprise_capacity governance_tax "
                       "civilian_provisioning private_batch_shipyard private_batch_early public_forge_refit public_forge_refit_guards refit_handoff managed_dividend managed_dividend_split market_fact").split()),
     "ui": tuple("tablet funds enterprise_ui governance_ui knowledge_content knowledge_refresh notification_interaction".split()),
-    "story": tuple("person_identity person_identity_guards person_posting person_posting_office rpg_people_accounts public_security_scope enclave_encounter".split()),
+    "story": tuple("person_identity person_identity_guards person_posting person_posting_office frontier_arrival rpg_people_accounts public_security_scope enclave_encounter".split()),
     "world": tuple("world_scene world_catalog knowledge_index".split()),
 }

@@ -12,7 +12,7 @@ from rpg_cases import ALL, COMPAT, FIXTURES, Group, LONG, SHORT, Stage
 
 class RunnerTests(unittest.TestCase):
     def test_exact_gate_inventory(self):
-        self.assertEqual(sum(len(g.stages) for g in SHORT), 103)
+        self.assertEqual(sum(len(g.stages) for g in SHORT), 106)
         self.assertEqual(len(LONG), 5)
         self.assertTrue(all(g.heavy for g in LONG))
         self.assertEqual(len(ALL), len(SHORT) + len(LONG) + 1)
@@ -22,6 +22,7 @@ class RunnerTests(unittest.TestCase):
         lifecycles = {
             "rpg_save_restart": ("write", "resume"),
             "person_posting": ("write", "reopen"),
+            "frontier_arrival": ("rim", "silt", "reopen"),
             "rpg_fast_forward": ("layer", "reopen"),
             "parts_delivery_intent": ("race", "complete", "reopen"),
             "public_security_scope": ("write", "resume", "politics"),

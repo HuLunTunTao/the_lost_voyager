@@ -140,6 +140,7 @@ func _ready() -> void:
 	$Layout/Chart/Header/Home.pressed.connect(_center_here)
 	$Layout/Chart/Header/Fit.pressed.connect(_fit_map)
 	_detail_label = %Summary
+	%CivilianArrivalAction.text = "跃迁抵达后，在驾驶舱选择「%s」。" % EnclaveWatch.RADIO_TITLE
 	(%Governance as RegionSummary).requested.connect(func(): governance_requested.emit(_selected_well_id))
 	_state.market_changed.connect(_refresh_region_summary)
 	if not _visuals:
@@ -453,6 +454,8 @@ func _refresh_region_summary() -> void:
 	if is_visible_in_tree():
 		(%Governance as RegionSummary).bind(_state,_selected_well_id)
 		%FieldPresence.visible = _selected_well_id in PublicSecurityOrder.SITES
+		var target := _state.get_well(_selected_well_id)
+		%CivilianArrival.visible = target != null and target.well_id == EnclaveWatch.SITE and target.stations.is_empty()
 		if _selected_well_id==PublicSecurityOrder.ENCLAVE:
 			%FieldPresence.text = _state.public_security.airspace_brief(_state,_selected_well_id)+"\n第 %d 班：%s" % [_state.enclave_watch.episode,_state.enclave_watch.title()]
 		elif _selected_well_id==CivilianOperations.FIELD:
