@@ -3,6 +3,7 @@ extends Control
 
 signal knowledge_requested(key: String, filter: String)
 signal governance_requested(id: StringName)
+signal navigate(request: TabletOpenRequest)
 
 ## 大宗商品动态交易面板：左侧列表只负责选择商品，右侧交易单负责数量、明细与成交。
 
@@ -63,6 +64,7 @@ func _ready() -> void:
 	_ticket.governance_requested.connect(governance_requested.emit)
 	$Layout/Content.add_child(_ticket)
 	_supply = preload("res://scene/ui/component/tablet/app/trade/supply_strip.tscn").instantiate()
+	if not navigate.get_connections().is_empty(): _supply.navigate.connect(navigate.emit)
 	$Layout/Content/Market.add_child(_supply)
 	$Layout/Content/Market.move_child(_supply,0)
 	if _state.facilities.titles.has(_station_id):

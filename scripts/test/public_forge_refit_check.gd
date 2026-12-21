@@ -90,12 +90,18 @@ func _petition_and_reserve() -> void:
 		and p.congestion(s) and s.ledger.cash(PublicForgeRefit.TREASURY)==589,
 		"未经干预的 T240 原容量 16、真实付价取得过的资源可供两批，既有地区金库 589")
 	var tide := await _dock(YARD)
-	if not tide or not _trade(tide,PART,1,true): return
+	if not tide: return
+	var other := tide._supply.get_node("%PublicWork") as Button
+	var shell := _tablet()
+	check(not other.is_visible_in_tree(),"another docked station does not reveal the Forge local work entry")
+	other.pressed.emit()
+	check(shell.get_active_app_node()==tide,"hidden other-station action cannot switch the tablet")
+	if not _trade(tide,PART,1,true): return
 	var red := await _dock(POWERPORT)
 	if not red or not _trade(red,ORE,2,true): return
 	var station := await _dock(FORGE)
 	if not station: return
-	var desk := await _open_government()
+	var desk := await _project_from_trade(true)
 	if not desk: return
 	check(s.forge_refit.may_file(s) and (desk.get_node("%Capacity") as Label).text.contains("16 / 16") \
 		and not (desk.get_node("%File") as Button).disabled,
@@ -274,7 +280,7 @@ func _read_completed() -> void:
 	await _frames()
 	var s := RpgSession.state
 	var p := s.forge_refit
-	var plant := await _open_government()
+	var plant := await _project_from_trade(false)
 	if not plant: return
 	check(p.capacity(s)==22 and p.phase==PublicForgeRefit.Phase.COMPLETE and p.valid_state(s) \
 		and (plant.get_node("%Capacity") as Label).text.contains("22 / 22") and same_accounts(s),
@@ -309,3 +315,48 @@ func _open_government() -> PublicForgeRefitDesk:
 	check(panel!=null and panel.is_visible_in_tree() and view.well_id==PILOT_WELL and RpgSession.state.docked_station_id==FORGE,
 		"从实际三叉原政府 app 入口看到同一地区及可接入的公用工程")
 	return panel
+
+func _project_from_trade(first_visit: bool) -> PublicForgeRefitDesk:
+	var s := RpgSession.state
+	var shell := _tablet()
+	if not shell:
+		(current_scene as GravityWellGround).open_tablet(&"trade",false)
+		await _frames()
+		shell = _tablet()
+	if not shell:
+		check(false,"actual station tablet restored")
+		return null
+	shell.select_app(&"trade")
+	await _frames()
+	var market := shell.get_active_app_node() as TradePanel
+	if not market:
+		check(false,"ordinary docked market is open")
+		return null
+	var button := market._supply.get_node("%PublicWork") as Button
+	var before := [s.ledger.sequence,s.credits,s.cargo.duplicate(),s.forge_refit.phase,
+		s.peer_claims.rack_liaison.phase,s.ledger.cash(PublicForgeRefit.ESCROW)]
+	var selected := market._selected
+	check(button.is_visible_in_tree() and not button.disabled
+		and button.text==("公用堆架工程 · 当前可送审" if first_visit else "查看公用堆架工程"),
+		"local public information remains discoverable with/without a currently eligible filing")
+	button.grab_focus()
+	button.pressed.emit()
+	await _frames()
+	var view := shell.get_active_app_node() as RegionalDashboard
+	var project := view.get_node("%ForgeRefit") as PublicForgeRefitDesk if view else null
+	if not project:
+		check(false,"actual project entry routes to the existing government app")
+		return null
+	var anchor := project.get_node("%ProjectHeading" if first_visit else "%AuditHeading") as Control
+	check(view.well_id==PILOT_WELL and project.is_visible_in_tree() and anchor.has_focus()
+		and before==[s.ledger.sequence,s.credits,s.cargo.duplicate(),s.forge_refit.phase,
+			s.peer_claims.rack_liaison.phase,s.ledger.cash(PublicForgeRefit.ESCROW)],
+		"opens and focuses exact local project without cash, cargo or status mutations")
+	if not first_visit: return project
+	shell.go_back()
+	await _frames()
+	check(shell.get_active_app_node()==market and market._selected==selected and button.has_focus(),
+		"back returns to the same goods selection and the public project controller focus")
+	button.pressed.emit()
+	await _frames()
+	return project if shell.get_active_app_node()==view else null

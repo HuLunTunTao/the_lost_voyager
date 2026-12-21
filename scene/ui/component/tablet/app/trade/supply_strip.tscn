@@ -60,6 +60,14 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 16
 autowrap_mode = 3
 
+[node name="PublicWork" type="Button" parent="Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+text = "查看公用堆架工程"
+tooltip_text = "只打开项目。申请不锁定资金；以地区审核为准。"
+
 [node name="Commission" type="Button" parent="Content"]
 unique_name_in_owner = true
 layout_mode = 2

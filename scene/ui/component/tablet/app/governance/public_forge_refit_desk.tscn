@@ -24,8 +24,10 @@ theme_override_constants/separation = 7
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Title" type="Label" parent="Body/Headline"]
+[node name="ProjectHeading" type="Label" parent="Body/Headline"]
+unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "三叉公用堆架工程"
 size_flags_horizontal = 3

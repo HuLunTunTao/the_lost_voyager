@@ -183,6 +183,7 @@ func _create(id: StringName) -> Control:
 			view.setup(state, options.station_id, true)
 			view.transaction_completed.connect(_trade)
 			view.governance_requested.connect(_region)
+			view.navigate.connect(navigate.emit)
 		&"refit":
 			view.setup(state, true)
 			view.refit_changed.connect(notice.emit)

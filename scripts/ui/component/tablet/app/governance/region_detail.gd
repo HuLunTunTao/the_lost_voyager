@@ -386,6 +386,11 @@ func _reveal_forge_refit() -> void:
 	if heading.is_visible_in_tree():
 		%Scroll.ensure_control_visible(heading)
 		desk.focus_audit()
+	else:
+		# New work has no audit yet; open at its actual heading instead of the region header.
+		heading = desk.get_node("%ProjectHeading") as Control
+		%Scroll.ensure_control_visible(heading)
+		heading.grab_focus()
 
 func _reveal_sheet() -> void:
 	if not is_inside_tree():

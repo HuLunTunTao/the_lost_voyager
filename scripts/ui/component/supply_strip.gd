@@ -2,6 +2,8 @@ class_name SupplyStrip
 extends PanelContainer
 
 signal contract_selected
+signal navigate(request: TabletOpenRequest)
+
 var _state: UniverseState
 var _station: StringName
 var _beneficiaries: Array[StringName] = []
@@ -14,11 +16,15 @@ func _ready() -> void:
 	%Commission.pressed.connect(_commission)
 	%TraceToggle.toggled.connect(func(open: bool) -> void: %TraceRows.visible = open)
 	%Contract.pressed.connect(contract_selected.emit)
+	%PublicWork.pressed.connect(_open_public_work)
 
 func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 	_state = s
 	_station = station
 	visible = station in [CivilianSupply.MINE,CivilianSupply.PLANT,CivilianSupply.YARD,CivilianRefinery.SOURCE,CivilianRefinery.DEST,CivilianFabrication.SOURCE,CivilianFabrication.DEST] and s.market_for(station) != null
+	%PublicWork.visible = visible and not public_only and _at_public_work() and not navigate.get_connections().is_empty()
+	if %PublicWork.visible:
+		%PublicWork.text = "公用堆架工程 · 当前可送审" if s.forge_refit.may_file(s) else "查看公用堆架工程"
 	if not visible:
 		return
 	var chain := s.supply
@@ -106,6 +112,18 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 		%Inputs.text = "缺料：%s" % "、".join(missing) if not missing.is_empty() else "材料已齐；验收前不出货。"
 		if order.stage == IndustryOrder.Stage.COMPLETE:
 			%Inputs.text = "批次 %d  ·  验收后入库" % order.batches if station in [CivilianSupply.PLANT,CivilianRefinery.DEST,CivilianFabrication.DEST] else "船体 %s  ·  企业交付价 %d Cr" % [chain.hull_serial,EnterpriseService.PRICE]
+
+func _at_public_work() -> bool:
+	return _state!=null and _station==PublicForgeRefit.STATION and _state.docked_station_id==_station \
+		and _state.current_well_id==PublicForgeRefit.WELL and _state.station_in(PublicForgeRefit.WELL,_station)!=null
+
+
+func _open_public_work() -> void:
+	if not %PublicWork.is_visible_in_tree() or not _at_public_work(): return
+	var request := GovernanceMoney.request(PublicForgeRefit.WELL,0,&"",&"forge_refit")
+	request.station_id = PublicForgeRefit.STATION
+	navigate.emit(request)
+
 
 func _commission() -> void:
 	var index: int = %Owner.selected
