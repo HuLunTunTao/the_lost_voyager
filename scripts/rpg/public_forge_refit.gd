@@ -242,6 +242,12 @@ func _transfer_to_public_custody(s: UniverseState,cycle: int) -> void:
 	phase = Phase.CUSTODY
 	_fiscal(s,"rack_refit_refunded",WORK_FEE)
 	_updated(s,&"custody")
+	var target := TabletOpenRequest.new(&"governance",&"message",String(WELL))
+	target.well_id = WELL
+	target.page = &"forge_refit"
+	target.term_id = term
+	s.tablet.messages.economy_receipt(s,custody.reference,"三叉工程 · 物料转原公共保管",
+		"已验收材料留在原公共项目。未付 %d Cr 工费退回同一琥珀炉地区金库。" % WORK_FEE,target)
 
 func _fiscal(s: UniverseState,key: String,amount: int) -> void:
 	var r := s.governance.region(WELL)

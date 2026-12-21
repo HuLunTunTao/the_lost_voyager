@@ -51,7 +51,7 @@ autowrap_mode = 3
 [node name="TreasuryLabel" type="Label" parent="Body/Meter"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "地方金库"
+text = "琥珀炉地区金库"
 theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
 size_flags_horizontal = 3
 autowrap_mode = 3
@@ -86,6 +86,7 @@ text = "—"
 size_flags_horizontal = 3
 
 [node name="Proposal" type="HBoxContainer" parent="Body"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 9
 
@@ -101,14 +102,59 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
 
-[node name="Rights" type="Label" parent="Body"]
+[node name="Rights" type="GridContainer" parent="Body"]
+layout_mode = 2
+columns = 3
+theme_override_constants/h_separation = 9
+
+[node name="OwnerLabel" type="Label" parent="Body/Rights"]
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "登记产权"
+
+[node name="OperatorLabel" type="Label" parent="Body/Rights"]
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "站点经营"
+
+[node name="GovernorLabel" type="Label" parent="Body/Rights"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
 autowrap_mode = 3
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "现任治权"
+
+[node name="Owner" type="Label" parent="Body/Rights"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Operator" type="Label" parent="Body/Rights"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Governor" type="Label" parent="Body/Rights"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
 
 [node name="Materials" type="Label" parent="Body"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "实物：2 矿 ＋ 1 民用船舶零件。入工程专库，不从公售货架无偿划拨。"
@@ -128,6 +174,143 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 13
 autowrap_mode = 3
 theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+
+[node name="Audit" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_override_constants/separation = 4
+
+[node name="Rule" type="HSeparator" parent="Body/Audit"]
+layout_mode = 2
+
+[node name="AuditHeading" type="Label" parent="Body/Audit"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+theme_override_font_sizes/font_size = 14
+focus_mode = 2
+
+[node name="Filing" type="GridContainer" parent="Body/Audit"]
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 9
+
+[node name="FiledLabel" type="Label" parent="Body/Audit/Filing"]
+layout_mode = 2
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "原辖区与任期"
+
+[node name="Filed" type="Label" parent="Body/Audit/Filing"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Amounts" type="GridContainer" parent="Body/Audit"]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 3
+theme_override_constants/h_separation = 9
+
+[node name="GrossLabel" type="Label" parent="Body/Audit/Amounts"]
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "已验收毛额"
+
+[node name="NetLabel" type="Label" parent="Body/Audit/Amounts"]
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "已付供应人"
+
+[node name="TaxLabel" type="Label" parent="Body/Audit/Amounts"]
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "已记地方税"
+
+[node name="Gross" type="Label" parent="Body/Audit/Amounts"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Net" type="Label" parent="Body/Audit/Amounts"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Tax" type="Label" parent="Body/Audit/Amounts"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="Disposition" type="GridContainer" parent="Body/Audit"]
+unique_name_in_owner = true
+layout_mode = 2
+columns = 3
+theme_override_constants/h_separation = 9
+
+[node name="FinalLabel" type="Label" parent="Body/Audit/Disposition"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+
+[node name="FinalCash" type="Label" parent="Body/Audit/Disposition"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="FinalAccount" type="Label" parent="Body/Audit/Disposition"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+mouse_filter = 1
+
+[node name="MaterialLabel" type="Label" parent="Body/Audit/Disposition"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.60, 0.73, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+
+[node name="ExactGoods" type="Label" parent="Body/Audit/Disposition"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+
+[node name="MaterialHolder" type="Label" parent="Body/Audit/Disposition"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
 
 [node name="Actions" type="HBoxContainer" parent="Body"]
 layout_mode = 2

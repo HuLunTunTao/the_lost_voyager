@@ -83,12 +83,14 @@ func open_request(req: TabletOpenRequest) -> void:
 		_focused_term = req.term_id
 		_show_stale = req.term_id > 0 and (not state.governance.region(next) or state.governance.region(next).term > req.term_id)
 		if not req.company_id.is_empty(): _candidate_company = req.company_id
-		pane = &"" if _show_stale or req.page==&"facility_relief" else req.page
+		pane = &"" if _show_stale or req.page in [&"facility_relief",&"forge_refit"] else req.page
 		_offer.clear()
 		_treasury_cache = ""
 	refresh()
 	if req.page==&"facility_relief" and well_id==FacilityRelief.WELL:
 		_reveal_relief.call_deferred()
+	elif req.page==&"forge_refit" and well_id==PublicForgeRefit.WELL:
+		_reveal_forge_refit.call_deferred()
 	elif not pane.is_empty():
 		_focus_sheet.call_deferred()
 		_reveal_sheet.call_deferred()
@@ -112,7 +114,6 @@ func refresh() -> void:
 	(%CivicAccord as CivicAccordDesk).bind(state,well_id)
 	(%PublicSecurity as PublicSecurityDesk).bind(state,well_id)
 	(%FacilityRelief as FacilityReliefDesk).bind(state,well_id)
-	(%ForgeRefit as PublicForgeRefitDesk).bind(state,well_id)
 	var public_project := %PublicProject as SupplyStrip
 	public_project.bind(state,CivilianSupply.YARD if well_id == CivilianSupply.YARD_WELL else &"",true)
 	var faction := state.get_controlling_faction(well_id)
@@ -149,6 +150,7 @@ func refresh() -> void:
 		%Feedback.text = "此入口对应旧任期。当前区域为只读；请从当前星图重新进入。"
 	elif _region and _focused_term > _region.term:
 		%Feedback.text = "预约尚未生效，现任仍在管理此区域。"
+	(%ForgeRefit as PublicForgeRefitDesk).bind(state,well_id,_show_stale)
 	var standings := state.governance.influence_table(state,well_id)
 	var standing_parts := PackedStringArray()
 	for i in mini(3,standings.size()):
@@ -373,6 +375,17 @@ func _reveal_relief() -> void:
 	if not is_inside_tree() or well_id!=FacilityRelief.WELL or not %FacilityRelief.is_visible_in_tree(): return
 	%Scroll.ensure_control_visible(%FacilityRelief)
 	(%FacilityRelief as FacilityReliefDesk).focus_first()
+
+func _reveal_forge_refit() -> void:
+	if not is_inside_tree(): return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_inside_tree() or well_id!=PublicForgeRefit.WELL or not %ForgeRefit.is_visible_in_tree(): return
+	var desk := %ForgeRefit as PublicForgeRefitDesk
+	var heading := desk.get_node("%AuditHeading") as Control
+	if heading.is_visible_in_tree():
+		%Scroll.ensure_control_visible(heading)
+		desk.focus_audit()
 
 func _reveal_sheet() -> void:
 	if not is_inside_tree():
