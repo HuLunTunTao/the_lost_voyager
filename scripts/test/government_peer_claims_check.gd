@@ -119,6 +119,13 @@ func _migrated_playthrough() -> void:
 	var left_before := s.ledger.cash(lp.treasury)
 	var right_before := s.ledger.cash(rp.treasury)
 	(desk.get_node("%Accept") as Button).pressed.emit()
+	check(r.holder==RIGHT and r.term==initial_terms and counter.status==PeerClaim.Status.COUNTERED
+		and s.ledger.cash(lp.treasury)==left_before and s.ledger.cash(rp.treasury)==right_before
+		and (desk.get_node("%ConfirmBox") as Control).is_visible_in_tree()
+		and String(desk.get_node("%ConfirmText").text).contains("治权")
+		and String(desk.get_node("%ConfirmText").text).contains("不变"),
+		"首次同意只预览治权去向、付款账户和权利不变，不立即移交或划款")
+	(desk.get_node("%ConfirmAccept") as Button).pressed.emit()
 	check(r.holder==LEFT and r.term==initial_terms+1 and r.recognized and r.authority_source==&"government"
 		and counter.status==PeerClaim.Status.AGREED,"双方批准后才完成法定政府移交")
 	check(s.ledger.cash(lp.treasury)==left_before-counter.amount and s.ledger.cash(rp.treasury)==right_before+counter.amount

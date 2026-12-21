@@ -122,6 +122,29 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "拒绝"
 
+[node name="ConfirmBox" type="VBoxContainer" parent="Body/Negotiation"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="ConfirmText" type="Label" parent="Body/Negotiation/ConfirmBox"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="ConfirmRow" type="HBoxContainer" parent="Body/Negotiation/ConfirmBox"]
+layout_mode = 2
+
+[node name="ConfirmAccept" type="Button" parent="Body/Negotiation/ConfirmBox/ConfirmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "确认签署并移交"
+
+[node name="ConfirmCancel" type="Button" parent="Body/Negotiation/ConfirmBox/ConfirmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "返回核对"
+
 [node name="Feedback" type="Label" parent="Body"]
 unique_name_in_owner = true
 layout_mode = 2

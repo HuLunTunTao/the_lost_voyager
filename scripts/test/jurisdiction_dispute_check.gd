@@ -64,6 +64,18 @@ func _desk_flow() -> void:
 	var prior := s.ledger.cash(incumbent)
 	var revision := item.revision
 	(desk.get_node("%Approve") as Button).pressed.emit()
+	check(item.status==JurisdictionCase.Status.COUNTERED and r.holder==incumbent
+		and r.term==old_control and s.ledger.cash(firm)==before and s.ledger.cash(incumbent)==prior
+		and (desk.get_node("%ConfirmBox") as Control).is_visible_in_tree()
+		and String(desk.get_node("%ConfirmText").text).contains("补偿")
+		and String(desk.get_node("%ConfirmText").text).contains("产权不变"),
+		"首次接受只展示治权去向、付款账户与产权不变，不立即结算")
+	(desk.get_node("%ConfirmCancel") as Button).pressed.emit()
+	check(item.status==JurisdictionCase.Status.COUNTERED and r.holder==incumbent
+		and not (desk.get_node("%ConfirmBox") as Control).visible and (desk.get_node("%Approve") as Button).visible,
+		"取消确认不改变案件或付款")
+	(desk.get_node("%Approve") as Button).pressed.emit()
+	(desk.get_node("%ConfirmAccept") as Button).pressed.emit()
 	check(item.status==JurisdictionCase.Status.ACCEPTED and r.holder==firm and r.term==old_control+1 and r.recognized,
 		"重载后的合法双签才换治权")
 	var bond := item.service_periods*JurisdictionDisputes.CIVIC_FARE

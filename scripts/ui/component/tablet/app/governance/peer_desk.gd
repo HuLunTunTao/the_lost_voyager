@@ -9,16 +9,22 @@ var _rack_ref := ""
 var _rack_proof: Array[int] = []
 var _rack_case_id := 0
 var _rack_case_revision := 0
+var _confirming := false
+var _shown_case := ""
 
 func _ready() -> void:
-	%Principal.item_selected.connect(func(_index: int) -> void: _choices())
+	%Principal.item_selected.connect(func(_index: int) -> void:
+		_confirming = false
+		_choices())
 	%Authorize.pressed.connect(_authorize)
 	%Revoke.pressed.connect(_revoke)
 	%Claim.pressed.connect(_file.bind(PeerClaim.Kind.CLAIM))
 	%Mediate.pressed.connect(_file.bind(PeerClaim.Kind.MEDIATION))
 	%Pact.pressed.connect(_file.bind(PeerClaim.Kind.PACT))
 	%Invite.pressed.connect(_invite)
-	%Accept.pressed.connect(_respond.bind(&"accept"))
+	%Accept.pressed.connect(_ask_accept)
+	%ConfirmAccept.pressed.connect(_confirm_accept)
+	%ConfirmCancel.pressed.connect(_cancel_confirm)
 	%Counter.pressed.connect(_respond.bind(&"counter"))
 	%Reject.pressed.connect(_respond.bind(&"reject"))
 	%RackAction.pressed.connect(_rack_action)
@@ -47,6 +53,10 @@ func bind(s: UniverseState, well: StringName) -> void:
 	%CivilStanding.text = "这条争议属于旧任期，不自动限制新任期的公域援助。" if old_term else 		"原民事争议仍未解决：未签署的会谈不会开启新一轮公域援助。"
 	var active := item!=null and item.active()
 	var invitation := active and item.kind==PeerClaim.Kind.INVITE
+	var signature := "%d/%d" % [item.id,item.revision] if item else ""
+	if signature != _shown_case:
+		_shown_case = signature
+		_confirming = false
 	if item:
 		%Case.text = "#%03d · %s · %s" % [item.id,item.label(),item.status_label()]
 		%Reason.text = item.note + (" 等待 %s，第 %d 周期截止。" % [
@@ -86,11 +96,14 @@ func _choices() -> void:
 	%Mediate.visible = not active and qualified and s.peer_claims.can_mediate_civilian_dispute(s,_well,party,other)
 	%Pact.visible = not active and qualified and stage==GovernmentPeerService.Relation.SETTLED
 	var can_reply := active and qualified and item.awaiting==party and not s.peer_claims.is_rack_case(item)
-	%Accept.visible = can_reply and not invitation
-	%Counter.visible = can_reply and not invitation and item.kind==PeerClaim.Kind.CLAIM
+	%Accept.visible = can_reply and not invitation and not _confirming
+	%ConfirmBox.visible = can_reply and not invitation and _confirming
+	%Counter.visible = can_reply and not invitation and not _confirming and item.kind==PeerClaim.Kind.CLAIM
 	%Counter.disabled = can_reply and item.revision>=5
-	%Reject.visible = can_reply
+	%Reject.visible = can_reply and not _confirming
 	%Terms.visible = %Claim.visible or %Counter.visible
+	if _confirming and can_reply and not invitation:
+		_show_accept_terms(s,item)
 	var conflict := s.peer_claims.conflicting_party(s,party)
 	%Rights.text = ("同一人不能为双方签署；请先撤回另一方联络权。" if not conflict.is_empty()
 		else ("本方有本案有效联络权" if qualified else "可凭至少 +12 的本地具名履约信誉申请民事联络权。"))
@@ -167,6 +180,44 @@ func _rack_action() -> void:
 	%Feedback.text = result.reason
 
 
+func _show_accept_terms(s: UniverseState,item: PeerClaim) -> void:
+	var region := s.governance.region(_well)
+	var left := s.governance.governments.get(item.claimant) as GovernmentState
+	var right := s.governance.governments.get(item.counterpart) as GovernmentState
+	var left_region := s.governance.region(left.capital) if left else null
+	var right_region := s.governance.region(right.capital) if right else null
+	match item.kind:
+		PeerClaim.Kind.CLAIM:
+			%ConfirmText.text = "确认前请核对：治权将由 %s 移交给 %s。\n付款：%s 首府金库（%s）支付补偿 %d Cr 至 %s 首府金库（%s）。\n站点运营方、产权、股份与其他辖区不变；确认后立即生效且只可执行一次。" % [
+				s.governance.polity_name(s,region.holder),s.governance.polity_name(s,item.claimant),
+				s.governance.polity_name(s,item.claimant),left_region.treasury if left_region else "—",
+				item.amount,s.governance.polity_name(s,region.holder),
+				right_region.treasury if right_region else "—"]
+		PeerClaim.Kind.PACT:
+			%ConfirmText.text = "确认前请核对：双方首府金库各支付 %d Cr 至试点地方金库（%s），合计 %d Cr。\n不转移治权、产权或站点运营权；确认后立即生效且只可执行一次。" % [
+				GovernmentPeerService.PACT_SHARE,region.treasury,GovernmentPeerService.PACT_SHARE*2]
+		PeerClaim.Kind.MEDIATION:
+			%ConfirmText.text = "确认前请核对：接受零补偿调停并撤下当前局部争议，不移交治权、不支付补偿或托管资金；确认后立即生效且只可执行一次。"
+		_:
+			%ConfirmText.text = "确认前请核对本项条款；确认后立即生效且只可执行一次。"
+
+func _ask_accept() -> void:
+	var item := _state.peer_claims.current(_well)
+	if not item or not item.active() or item.kind==PeerClaim.Kind.INVITE: return
+	_confirming = true
+	%Feedback.text = "尚未移交或付款，请核对下方签署后果。"
+	_choices()
+
+func _confirm_accept() -> void:
+	if not _confirming: return
+	_confirming = false
+	_respond(&"accept")
+
+func _cancel_confirm() -> void:
+	_confirming = false
+	%Feedback.text = "已取消签署，未移交或付款。"
+	_choices()
+
 func _authorize() -> void:
 	%Feedback.text = _state.peer_claims.authorize(_state,&"player",_principal()).reason
 
@@ -182,4 +233,7 @@ func _invite() -> void:
 
 func _respond(action: StringName) -> void:
 	var item := _state.peer_claims.current(_well)
-	if item: %Feedback.text = _state.peer_claims.respond(_state,&"player",_well,item.id,item.revision,action,int(%Fee.value)).reason
+	if not item: return
+	_confirming = false
+	%Feedback.text = _state.peer_claims.respond(_state,&"player",_well,item.id,item.revision,action,int(%Fee.value)).reason
+	_choices()
