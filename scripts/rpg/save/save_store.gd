@@ -82,6 +82,10 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	var legacy := version==LEGACY_VERSION
 	if not data is Dictionary or data.size()!=10 or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
 		return _fail("存档主结构无效")
+	# Version adapters rewrite nested records; a failed load must leave the caller's
+	# snapshot available for retry, inspection or an independent conversion.
+	if version < VERSION:
+		data = data.duplicate(true)
 	var candidate := UniverseState.create_new()
 	var known := RpgSaveWorld.catalog(candidate)
 	if legacy: known[1].erase(String(CivilianRefinery.FEED))

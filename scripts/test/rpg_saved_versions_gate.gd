@@ -17,6 +17,8 @@ func _run() -> void:
 			check(result.ok and result.get("migrated_from")==version and not digest.is_empty() and FileAccess.get_sha256(f)==digest,
 				tag+" 原版存档迁移不改原文件: "+result.get("reason",""))
 			if not result.ok: continue
+			if version == 2:
+				_check_payload_retry(f)
 			var s: UniverseState = result.state
 			check(s.forge_refit.phase==PublicForgeRefit.Phase.IDLE and s.ledger.cash(PublicForgeRefit.ESCROW)==0
 				and s.forge_refit.capacity(s)==16 and s.forge_refit.custody.is_empty() and same_accounts(s),
@@ -34,3 +36,24 @@ func _run() -> void:
 	check(now.ok and not RpgSaveStore.from_snapshot(now.data.duplicate(true),12).ok
 		and not RpgSaveStore.from_snapshot(now.data.duplicate(true),13).ok,"继续拒绝未发布 v12/v13")
 	done("rpg_saved_versions_gate")
+
+## Read the payload of the already verified historical fixture, not a reconstructed old schema.
+func _check_payload_retry(path: String) -> void:
+	var raw := FileAccess.get_file_as_bytes(path)
+	var payload: Variant = bytes_to_var(raw.slice(RpgSaveStore.HEADER))
+	if not payload is Dictionary:
+		check(false,"真实 v2 夹具必须包含可读取载荷")
+		return
+	var original := var_to_bytes(payload)
+	var first := RpgSaveStore.from_snapshot(payload, 2)
+	var second := RpgSaveStore.from_snapshot(payload, 2)
+	check(first.ok and second.ok and first.get("migrated_from") == 2 and second.get("migrated_from") == 2
+		and var_to_bytes(payload) == original, "同一历史载荷可重复升级且原值不变")
+	# Force failure after a mutation in the first version adapter, in memory only.
+	var invalid: Dictionary = bytes_to_var(original)
+	invalid.state.fields.governance.fields.regions = "invalid"
+	var invalid_original := var_to_bytes(invalid)
+	var rejected := RpgSaveStore.from_snapshot(invalid, 2)
+	var retried := RpgSaveStore.from_snapshot(invalid, 2)
+	check(not rejected.ok and not retried.ok and rejected.reason == retried.reason
+		and var_to_bytes(invalid) == invalid_original, "升级中途失败可以重试且不污染原载荷")
