@@ -40,6 +40,14 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.52,0.76,0.82,1)
 theme_override_font_sizes/font_size = 18
 autowrap_mode = 3
+[node name="CivilStanding" type="Label" parent="Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91,0.74,0.47,1)
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+text = "原民事争议仍未解决：未签署的会谈不会开启新一轮公域援助。"
 [node name="Case" type="Label" parent="Body"]
 unique_name_in_owner = true
 layout_mode = 2

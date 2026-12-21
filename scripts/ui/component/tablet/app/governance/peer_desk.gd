@@ -36,8 +36,14 @@ func bind(s: UniverseState, well: StringName) -> void:
 		if id==was: %Principal.select(%Principal.item_count-1)
 	%Scope.text = "%s  /  %s ↔ %s" % [s.get_well(well).display_name,
 		s.governance.polity_name(s,parties[0]),s.governance.polity_name(s,parties[1])]
-	%State.text = GovernmentPeerService.relation_label(s.peer_claims.relation(well))
+	var relation := s.peer_claims.relation(well)
+	%State.text = GovernmentPeerService.relation_label(relation)
+	var disputed := not s.peer_claims.civilian_dispute_parties(s,well).is_empty()
 	var item := s.peer_claims.current(well)
+	var region := s.governance.region(well)
+	var old_term := relation==GovernmentPeerService.Relation.LOCAL_DISPUTE and item and region and item.term!=region.term
+	%CivilStanding.visible = (relation!=GovernmentPeerService.Relation.LOCAL_DISPUTE and disputed) or old_term
+	%CivilStanding.text = "这条争议属于旧任期，不自动限制新任期的公域援助。" if old_term else 		"原民事争议仍未解决：未签署的会谈不会开启新一轮公域援助。"
 	var active := item!=null and item.active()
 	if item:
 		%Case.text = "#%03d · %s · %s" % [item.id,item.label(),item.status_label()]
@@ -69,7 +75,9 @@ func _choices() -> void:
 	%Authorize.disabled = s.reputation.rating(party,&"player")<12
 	%Claim.visible = not active and qualified and r.holder!=party
 	%Invite.visible = not active and qualified and r.holder==party
-	%Mediate.visible = not active and qualified and stage==GovernmentPeerService.Relation.LOCAL_DISPUTE
+	var pair := s.peer_claims.available_pair(s,_well)
+	var other := (pair[1] if pair[0]==party else pair[0]) if pair.size()==2 else &""
+	%Mediate.visible = not active and qualified and s.peer_claims.can_mediate_civilian_dispute(s,_well,party,other)
 	%Pact.visible = not active and qualified and stage==GovernmentPeerService.Relation.SETTLED
 	var can_reply := active and qualified and item.awaiting==party and not s.peer_claims.is_rack_case(item)
 	%Accept.visible = can_reply

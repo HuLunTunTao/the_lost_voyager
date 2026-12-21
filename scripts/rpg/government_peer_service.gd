@@ -30,6 +30,49 @@ func current(well: StringName) -> PeerClaim:
 func relation(well: StringName) -> int:
 	return int(relations.get(well,{}).get("status",Relation.ORDINARY))
 
+## An effective dispute for new civilian commitments, not the presentation
+## phase of the latest proposal. Verify its original authority and same term.
+func civilian_dispute_parties(s: UniverseState, well: StringName) -> Array[StringName]:
+	var region := s.governance.region(well)
+	if not _region_valid(s,region): return []
+	var row: Dictionary = relations.get(well,{})
+	if row.has("civil_dispute"):
+		var standing: Dictionary = row.civil_dispute
+		if standing.holder==region.holder and standing.term==region.term:
+			return _civic_sides(standing.parties)
+		return []
+	# Existing saves have no marker. Recover only from a retained applicable
+	# refusal/expiry, or a pending ordinary mediation whose filing required one.
+	if int(row.get("status",Relation.ORDINARY)) not in [Relation.TALKS,Relation.LOCAL_DISPUTE,Relation.ORDINARY]:
+		return []
+	var recorded := int(row.get("case_id",0))
+	var matched := false
+	for item: PeerClaim in cases:
+		if item.well!=well or item.id>recorded: continue
+		if not matched:
+			if item.id!=recorded: return []
+			matched = true
+		if item.term!=region.term or item.incumbent!=region.holder: return []
+		if is_rack_case(item): continue
+		if item.status==PeerClaim.Status.AGREED or item.kind==PeerClaim.Kind.PACT: return []
+		if (item.kind==PeerClaim.Kind.MEDIATION
+				or item.status in [PeerClaim.Status.REJECTED,PeerClaim.Status.EXPIRED]
+				or (item.id==recorded and row.status==Relation.LOCAL_DISPUTE)):
+			return _civic_sides([item.claimant,item.counterpart])
+	return []
+
+
+func _civic_sides(values: Array) -> Array[StringName]:
+	var result: Array[StringName] = []
+	result.assign(values)
+	return result
+
+
+func can_mediate_civilian_dispute(s: UniverseState, well: StringName, one: StringName, other: StringName) -> bool:
+	var parties := civilian_dispute_parties(s,well)
+	return one!=other and parties.has(one) and parties.has(other)
+
+
 func qualified(s: UniverseState, gov: StringName) -> bool:
 	var leader := s.governance.governments.get(gov) as GovernmentState
 	return leader!=null and (leader.leader==&"player"
@@ -217,7 +260,7 @@ func _file(s: UniverseState, well: StringName, from: StringName, to: StringName,
 		if not _neighbors(s,well,from) or from==r.holder or to!=r.holder or fee<0 or fee>2500 or not _money(s,_capital(s,from),fee):
 			return _result(false,"申请方须与该区相邻、有非负合法补偿预算且不是现任")
 	elif kind==PeerClaim.Kind.MEDIATION:
-		if relation(well)!=Relation.LOCAL_DISPUTE and rack_step!=RackStep.REFERRAL:
+		if rack_step!=RackStep.REFERRAL and not can_mediate_civilian_dispute(s,well,from,to):
 			return _result(false,"只有公开的局部争议可提出调停")
 		fee = 0
 	elif kind==PeerClaim.Kind.PACT:
@@ -255,8 +298,19 @@ func _file(s: UniverseState, well: StringName, from: StringName, to: StringName,
 	return _result(true,item.note)
 
 func _mark(s: UniverseState,item: PeerClaim,phase: int) -> void:
-	relations[item.well] = {"status":phase,"parties":[item.claimant,item.counterpart],
+	var standing := civilian_dispute_parties(s,item.well)
+	var region := s.governance.region(item.well)
+	var record := {"status":phase,"parties":[item.claimant,item.counterpart],
 		"case_id":item.id,"since":s.clock.cycle,"kind":item.kind,"cause":item.note}
+	if _region_valid(s,region) and region.term==item.term and region.holder==item.incumbent:
+		if phase==Relation.LOCAL_DISPUTE:
+			standing.assign([item.claimant,item.counterpart])
+		elif not is_rack_case(item) and item.status==PeerClaim.Status.AGREED \
+				and standing.has(item.claimant) and standing.has(item.counterpart):
+			standing.clear()
+		if not standing.is_empty():
+			record["civil_dispute"] = {"term":region.term,"holder":region.holder,"parties":standing}
+	relations[item.well] = record
 
 func respond(s: UniverseState,actor: StringName,well: StringName,case_id: int,revision: int,reply: StringName,fee := 0) -> Dictionary:
 	var item := current(well)

@@ -33,14 +33,29 @@ func posture(s: UniverseState) -> int:
 	if not restrictions.is_empty(): return Posture.PUBLIC_RESTRICTION
 	if current.phase==CivicAccord.Phase.ACTIVE and s.clock.cycle<current.ends:
 		return Posture.MUTUAL_AID_ALLIANCE if current.grade==CivicAccord.Grade.MUTUAL_AID_ALLIANCE else Posture.COOPERATION
-	if _has_dispute(s): return Posture.DISPUTE
+	if _intake_disputed(s): return Posture.DISPUTE
 	return Posture.NEUTRAL
 
+func _wider_public_restriction(s: UniverseState) -> bool:
+	return s.public_security.relation_state==PublicSecurityOrder.Relation.GLOBAL_WAR
+
+
+## Already signed aid keeps the original termination rule: an explicit
+## applicable dispute, never an unsigned discussion or expired old authority.
 func _has_dispute(s: UniverseState) -> bool:
-	if s.public_security.relation_state==PublicSecurityOrder.Relation.GLOBAL_WAR: return true
+	return _intake_disputed(s,true)
+
+
+## Inquiry or unsigned counterterms cannot create a new bilateral entitlement.
+func _intake_disputed(s: UniverseState, explicit_only := false) -> bool:
+	if _wider_public_restriction(s): return true
 	for site in GovernmentPeerService.SCOPES:
-		if s.peer_claims.relation(site)==GovernmentPeerService.Relation.LOCAL_DISPUTE: return true
+		if explicit_only and s.peer_claims.relation(site)!=GovernmentPeerService.Relation.LOCAL_DISPUTE:
+			continue
+		var sides := s.peer_claims.civilian_dispute_parties(s,site)
+		if sides.has(PARTIES[0]) and sides.has(PARTIES[1]): return true
 	return false
+
 
 func _result(ok: bool, detail: String) -> Dictionary:
 	return {"ok":ok,"reason":detail}
@@ -79,7 +94,7 @@ func _fee(grade: int) -> int:
 
 func propose(s: UniverseState,actor: StringName,gov: StringName,grade: int,term: int) -> Dictionary:
 	if not _side(s,actor,gov) or current.pending() or current.phase==CivicAccord.Phase.ACTIVE \
-			or not restrictions.is_empty() or _has_dispute(s):
+			or not restrictions.is_empty() or _intake_disputed(s):
 		return _result(false,"需要本方独立授权、可协商的公开关系，且没有未结束协议")
 	if grade not in [CivicAccord.Grade.COOPERATION,CivicAccord.Grade.MUTUAL_AID_ALLIANCE] \
 			or (grade==CivicAccord.Grade.MUTUAL_AID_ALLIANCE and not qualified_for_alliance) or term<12 or term>MAX_TERM:
@@ -130,7 +145,7 @@ func _reply(s: UniverseState,choice: StringName,term: int = MIN_TERM) -> Diction
 	return _result(false,"未知回复")
 
 func _activate(s: UniverseState) -> Dictionary:
-	if not current.pending() or not can_represent(s,current.representative) or _has_dispute(s) or not restrictions.is_empty():
+	if not current.pending() or not can_represent(s,current.representative) or _intake_disputed(s) or not restrictions.is_empty():
 		return _result(false,"当前政治状态下未取得共同公开许可")
 	var left := _capital(s,current.first)
 	var right := _capital(s,current.other)
@@ -163,7 +178,7 @@ func withdraw(s: UniverseState,actor: StringName,gov: StringName) -> Dictionary:
 	return _close(s,CivicAccord.Phase.WITHDRAWN,"退出公域援助；已结服务保持，未花预算退回原金库")
 
 func restrict(s: UniverseState,actor: StringName,gov: StringName,enable: bool) -> Dictionary:
-	if not _side(s,actor,gov) or (enable and (not _has_dispute(s) or current.phase==CivicAccord.Phase.ACTIVE)):
+	if not _side(s,actor,gov) or (enable and (not _intake_disputed(s) or current.phase==CivicAccord.Phase.ACTIVE)):
 		return _result(false,"只可在确有公开争议且无现行协议时限制公共援助")
 	if enable:
 		restrictions[gov] = {"cycle":s.clock.cycle,"reason":"关联辖区公开政务争议；冻结签署和补贴资格"}
@@ -283,7 +298,7 @@ func _grant(s: UniverseState,plan: CivicDutyPlan) -> void:
 
 func advance(s: UniverseState) -> void:
 	if current.pending():
-		if s.clock.cycle>=current.deadline or not can_represent(s,current.representative) or not restrictions.is_empty() or _has_dispute(s):
+		if s.clock.cycle>=current.deadline or not can_represent(s,current.representative) or not restrictions.is_empty() or _intake_disputed(s):
 			_close(s,CivicAccord.Phase.ENDED,"提案到期、权限或政务状态变化；未扣款")
 		elif s.clock.cycle>=current.answer and not can_represent(s,current.awaiting):
 			if current.term<MIN_TERM and current.revision<4:

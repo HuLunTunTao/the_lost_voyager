@@ -115,6 +115,17 @@ static func check(s: UniverseState) -> String:
 	for key in peer.relations:
 		if key not in GovernmentPeerService.SCOPES or not peer.relations[key] is Dictionary 				or not _whole(peer.relations[key],"status",0,GovernmentPeerService.Relation.COOPERATION):
 			return "双边关系范围"
+		var row: Dictionary = peer.relations[key]
+		if row.has("civil_dispute"):
+			var standing: Variant = row.civil_dispute
+			if (not standing is Dictionary or not _whole(standing,"term",1,2147483647)
+					or not s.governance.governments.has(standing.get("holder",&""))):
+				return "民事争议任期"
+			var parties: Variant = standing.get("parties")
+			if (not parties is Array or parties.size()!=2 or parties[0]==parties[1]
+					or not s.governance.governments.has(parties[0]) or not s.governance.governments.has(parties[1])
+					or not parties.has(standing.holder)):
+				return "民事争议双方"
 	for key in peer.mandates:
 		if not s.governance.governments.has(key) or not peer.mandates[key] is bool:
 			return "双边代表权"
