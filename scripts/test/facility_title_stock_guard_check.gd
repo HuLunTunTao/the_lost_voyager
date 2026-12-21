@@ -4,13 +4,71 @@ const SITE := ForgeCommerce.STATION
 const BUYER := &"qiming_civil"
 const SELLER := ForgeCommerce.OWNER
 const COMPENSATION := 800
+const SAVE := "user://facility_title_stock_guard.sav"
 
 
 func _run() -> void:
-	await _manual_counter()
-	_automatic_offer()
-	_frozen_legacy_shape()
-	done("facility_title_stock_guard")
+	var mode := OS.get_environment("VOYAGER_STOCK_GUARD_STAGE")
+	if mode == "resume":
+		await _resume_pending()
+	elif mode == "write" or mode.is_empty():
+		await _manual_counter()
+		_automatic_offer()
+		_frozen_legacy_shape()
+		_write_pending()
+	else:
+		check(false, "VOYAGER_STOCK_GUARD_STAGE 只接受 write 或 resume")
+	done("facility_title_stock_guard/" + (mode if not mode.is_empty() else "run"))
+
+
+func _write_pending() -> void:
+	var s := _fixture()
+	check(s.facilities.purchase_offer(s, &"player", SITE, BUYER, COMPENSATION).ok,
+		"保存前建立真实未到期产权报价")
+	if not _purchase_inputs(s):
+		return
+	check(s.facilities.current(SITE).active() and s.forge_commerce.phase == ForgeCommerce.Phase.PROCESSING,
+		"保存前同时存在在途报价与已付款封存原料")
+	check(RpgSaveStore.write(s, SAVE).ok, "写入独立进程继续的产权保护存档")
+
+
+func _resume_pending() -> void:
+	RpgSession.set_process(false)
+	var loaded := RpgSession.continue_saved_game(SAVE)
+	check(loaded.ok, "新进程通过正常继续入口读取产权保护存档")
+	if not loaded.ok:
+		return
+	for i in 4:
+		await process_frame
+	RpgSession.set_process(false)
+	var s := RpgSession.state
+	check(RpgSession.dock_station(SITE) and s.docked_station_id == SITE,
+		"读档后通过真实停靠入口靠泊三叉")
+	var item := s.facilities.current(SITE)
+	check(item != null and item.active() and s.forge_commerce.phase == ForgeCommerce.Phase.PROCESSING
+		and s.facilities.title_transfer_block(s, SITE).contains("私有批次"),
+		"独立进程保留在途报价、已付款原料和过户阻塞")
+	if not item:
+		return
+	_time(s, item.answer_at)
+	var before := _protected(s)
+	s.facilities.advance(s)
+	check(item.status == FacilityOffer.Status.OFFER and item.revised == 1 and before == _protected(s)
+		and _money_rows(s, item).is_empty(),
+		"读档后的自动答复周期仍不划款、不改产权或货物")
+	_time(s, s.forge_commerce.due)
+	s.forge_commerce.advance(s, s.clock.cycle)
+	before = _protected(s)
+	s.facilities.advance(s)
+	check(s.forge_commerce.phase == ForgeCommerce.Phase.PRODUCT
+		and item.status == FacilityOffer.Status.OFFER and before == _protected(s),
+		"读档后成品未售仍不能自动过户")
+	if not _sell_product(s):
+		return
+	s.facilities.advance(s)
+	check(item.status == FacilityOffer.Status.TRANSFERRED
+		and _title(s).owner == BUYER and _money_rows(s, item).size() == 1,
+		"读档后正常售罄恢复合法过户且只付款一次")
 
 
 func _fixture() -> UniverseState:
