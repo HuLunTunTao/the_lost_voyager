@@ -81,6 +81,9 @@ func _ready() -> void:
 	_sync_overlay_layer()
 	screen.resized.connect(_sync_overlay_clip)
 	screen.item_rect_changed.connect(_sync_overlay_clip)
+	resized.connect(_layout_shell)
+	screen.resized.connect(_layout_shell)
+	_layout_shell.call_deferred()
 	visibility_changed.connect(_sync_overlay_layer)
 	_sync_overlay_clip.call_deferred()
 	manager.setup(_state, content.get_node("AppHost"), _options)
@@ -135,6 +138,22 @@ func _ready() -> void:
 	)
 	_prompts(InputPrompt.last_device, InputPrompt.last_joy_style)
 	_enable_input.call_deferred()
+
+
+func _layout_shell() -> void:
+	# 2200x1200 是完整布局；较窄窗口保留导航、保存和收起，隐藏次要状态并缩放 Dock。
+	var compact := size.x < 1500.0
+	(status.get_node("Calendar") as Control).visible = not compact
+	(status.get_node("Location") as Control).visible = size.x >= 1400.0
+	var status_panel := get_node("TabletBezel/Screen/ScreenLayout/Status") as Control
+	var dock_panel := get_node("TabletBezel/Screen/Dock") as Control
+	var area_top: float = status_panel.size.y + 12.0
+	var area_bottom: float = maxf(area_top + 200.0, screen.size.y - 18.0)
+	var dock_scale := clampf((area_bottom - area_top) / maxf(1.0, dock_panel.size.y), 0.5, 1.0)
+	dock_panel.pivot_offset = dock_panel.size * 0.5
+	dock_panel.scale = Vector2.ONE * dock_scale
+	dock_panel.position.y = (area_top + area_bottom) * 0.5 - dock_panel.size.y * 0.5
+	(get_node("TabletBezel/Screen/ScreenLayout/Workspace/DockGutter") as Control).custom_minimum_size.x = 136.0 * dock_scale
 
 
 func _sync_overlay_layer() -> void:

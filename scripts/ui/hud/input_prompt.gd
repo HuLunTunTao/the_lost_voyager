@@ -296,6 +296,6 @@ static func _joy_button_label(button: JoyButton) -> String:
 			if last_joy_style == JoyStyle.PLAYSTATION: labels = ["×","○","□","△"]
 			elif last_joy_style == JoyStyle.SWITCH: labels = ["B","A","Y","X"]
 			return labels[button]
-		JOY_BUTTON_BACK: return "Share" if last_joy_style == JoyStyle.PLAYSTATION else ("−" if last_joy_style == JoyStyle.SWITCH else "View")
+		JOY_BUTTON_BACK: return "Share" if last_joy_style == JoyStyle.PLAYSTATION else ("-" if last_joy_style == JoyStyle.SWITCH else "View")
 		JOY_BUTTON_START: return "Options" if last_joy_style == JoyStyle.PLAYSTATION else ("+" if last_joy_style == JoyStyle.SWITCH else "Menu")
 		_: return "按钮 %d" % (button+1)

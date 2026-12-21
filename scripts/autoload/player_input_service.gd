@@ -52,12 +52,67 @@ var _latched_space_fire: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_ui_joy_bindings()
 	_build_space_context()
 	_build_station_context()
 	_last_mouse_position = _actions[&"aim_mouse"].value_axis_2d
 	_has_mouse_position = true
 	_refresh_selected_joy_index()
 	_apply_context_for_mode(_effective_mode)
+
+
+func _ensure_ui_joy_bindings() -> void:
+	# Built-in ui_* actions only contain keyboard events in this project. Bind the
+	# physical controller layout once so focused buttons, dialogs and pages work
+	# with the same A/B/D-pad conventions as the flight controls.
+	var buttons := {
+		&"ui_accept": JOY_BUTTON_A,
+		&"ui_cancel": JOY_BUTTON_B,
+		&"ui_up": JOY_BUTTON_DPAD_UP,
+		&"ui_down": JOY_BUTTON_DPAD_DOWN,
+		&"ui_left": JOY_BUTTON_DPAD_LEFT,
+		&"ui_right": JOY_BUTTON_DPAD_RIGHT,
+	}
+	for action in buttons:
+		if not InputMap.has_action(action) or _has_joy_button(action, buttons[action]):
+			continue
+		var event := InputEventJoypadButton.new()
+		event.device = -1
+		event.button_index = buttons[action]
+		InputMap.action_add_event(action, event)
+	var axes := {
+		&"ui_up": [JOY_AXIS_LEFT_Y, -1.0],
+		&"ui_down": [JOY_AXIS_LEFT_Y, 1.0],
+		&"ui_left": [JOY_AXIS_LEFT_X, -1.0],
+		&"ui_right": [JOY_AXIS_LEFT_X, 1.0],
+	}
+	for action in axes:
+		if not InputMap.has_action(action):
+			continue
+		var mapping: Array = axes[action]
+		if _has_joy_axis(action, mapping[0], mapping[1]):
+			continue
+		var event := InputEventJoypadMotion.new()
+		event.device = -1
+		event.axis = mapping[0]
+		event.axis_value = mapping[1]
+		InputMap.action_add_event(action, event)
+
+
+func _has_joy_button(action: StringName, button: JoyButton) -> bool:
+	for mapped in InputMap.action_get_events(action):
+		if mapped is InputEventJoypadButton and (mapped as InputEventJoypadButton).button_index == button:
+			return true
+	return false
+
+
+func _has_joy_axis(action: StringName, axis: JoyAxis, value: float) -> bool:
+	for mapped in InputMap.action_get_events(action):
+		if mapped is InputEventJoypadMotion:
+			var motion := mapped as InputEventJoypadMotion
+			if motion.axis == axis and is_equal_approx(motion.axis_value, value):
+				return true
+	return false
 
 
 func _input(event: InputEvent) -> void:

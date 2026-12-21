@@ -66,9 +66,9 @@ func _ready() -> void:
 	refresh()
 
 func _layout() -> void:
-	%Metrics.columns = 2 if size.x < 850.0 else 4
-	(%Columns as BoxContainer).vertical = size.x < 920.0
-	var show_portrait := size.x >= 760.0
+	%Metrics.columns = 2 if size.x < 1100.0 else 4
+	(%Columns as BoxContainer).vertical = size.x < 1150.0
+	var show_portrait := size.x >= 1000.0
 	var was_visible: bool = %Portrait.visible
 	%Portrait.visible = show_portrait
 	# 首次挂载时容器尚未完成布局，Portrait 可能先被隐藏；重新显示时需重新申请预览。

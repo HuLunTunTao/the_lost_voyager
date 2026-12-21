@@ -48,7 +48,7 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 	%Public.visible = station == CivilianSupply.YARD
 	%Progress.visible = true
 	%Progress.max_value = 3
-	%Feeder.text = "灰烬拆解场   ›   银环供能／三叉冶炼   ›   双潮港"
+	%Feeder.text = "灰烬拆解场   〉   银环供能／三叉冶炼   〉   双潮港"
 	var order: IndustryOrder
 	match station:
 		CivilianSupply.MINE:
@@ -61,25 +61,25 @@ func bind(s: UniverseState, station: StringName, public_only := false) -> void:
 			%Title.text = "02   民用船舶零件厂"
 			order = chain.plant
 		CivilianRefinery.SOURCE:
-			%Feeder.text = "牧神采集站   ›   银环能源站"
+			%Feeder.text = "牧神采集站   〉   银环能源站"
 			%Title.text = "01   聚变气团采集"
 			%Status.text = "已采集 %d · 剩余储量 %d" % [s.refinery.harvested,s.refinery.reserve]
 			%Inputs.text = "每周期最多 %d 组；既有库存与实际采集分开。" % CivilianRefinery.RATE
 			%Progress.max_value = CivilianRefinery.CAPACITY
 			%Progress.value = s.refinery.harvested
 		CivilianRefinery.DEST:
-			%Feeder.text = "牧神采集站   ›   银环能源站"
+			%Feeder.text = "牧神采集站   〉   银环能源站"
 			%Title.text = "02   民用聚变燃料精炼"
 			order = s.refinery.batch
 		CivilianFabrication.SOURCE:
-			%Feeder.text = "晴川居住站   ›   镜海星网中心"
+			%Feeder.text = "晴川居住站   〉   镜海星网中心"
 			%Title.text = "01   民用基片回收"
 			%Status.text = "已分拣 %d · 剩余 %d" % [s.fabrication.reclaimed,s.fabrication.reserve]
 			%Inputs.text = "每周期最多 %d 组；满仓停工，不会凭空生料。" % CivilianFabrication.RATE
 			%Progress.max_value = CivilianFabrication.CAPACITY
 			%Progress.value = s.fabrication.reclaimed
 		CivilianFabrication.DEST:
-			%Feeder.text = "晴川居住站   ›   镜海星网中心"
+			%Feeder.text = "晴川居住站   〉   镜海星网中心"
 			%Title.text = "02   民用芯片制造"
 			order = s.fabrication.batch
 		CivilianSupply.YARD:
