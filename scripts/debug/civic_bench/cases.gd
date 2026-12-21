@@ -4,7 +4,7 @@ extends RefCounted
 const CASES: Array[Dictionary] = [
 	{"id":&"funding","title":"01  ·  三叉堆架拨款","intro":"从标准种子 47 运行到 T240，保留真实库存，只在沙盘内把多余金库现金移入隔离账户。",
 		"expect":"提交不托管。两期各支出 2 Cr 后，549 不足；550 正好，551 允许保留 61 Cr。"},
-	{"id":&"consent","title":"02  ·  未签双边提案","intro":"只在沙盘设定原辖区的玩家代表资格。对方预算由正常模拟积累；发案不等于签署。",
+	{"id":&"consent","title":"02  ·  未签双边提案","intro":"只在沙盘设定原辖区的玩家代表资格。先发邀请，对方独立提出条件后才形成待签提案；发案不等于签署。",
 		"expect":"代表资格撤销后旧答复无权，答复点关闭原案。原辖区、任期、设施产权、案卷付款不变。"},
 	{"id":&"freight","title":"03  ·  双潮已装货公共运单","intro":"标准种子 47 自然拨款并由公司实买装运六件。仅在沙盘指定经理与触发民事任期交接。",
 		"expect":"旧订单不能主动撤回、无信誉扣分。660 Cr 退到原地区账，货仍归承运人；普通到货不是公共履约。"},
@@ -181,20 +181,32 @@ func _consent_setup() -> void:
 	var gov := s.governance.governments[IRON] as GovernmentState
 	var other := s.governance.governments[&"qiming_civil"] as GovernmentState
 	var r := s.governance.region(FORGE)
-	var treasury := s.governance.region(other.capital).treasury
-	for _tick in 64:
-		if _cash(treasury)>=GovernmentPeerService.MIN_ACCEPT+GovernmentPeerService.MIN_RESERVE: break
+	var capital := s.governance.region(other.capital)
+	var treasury := capital.treasury
+	# 邀请后的独立答复期仍会正常支付地方安保；预算必须覆盖条件和这两期支出。
+	var required: int = GovernmentPeerService.MIN_ACCEPT+GovernmentPeerService.MIN_RESERVE \
+		+GovernanceService.COST[capital.service]*3
+	for _tick in 128:
+		if _cash(treasury)>=required: break
 		_cycles(1)
 	_stored = {"former_leader":gov.leader,"holder":r.holder,"term":r.term,
 		"title":s.facilities.titles[PublicForgeRefit.STATION].owner,"operator":s.get_station_operator(PublicForgeRefit.STATION),
 		"payer":treasury,"receiver":s.governance.region(gov.capital).treasury}
 	gov.leader = &"player" # Local civil test entitlement, never an appointment of the active player.
 	var opened := s.peer_claims.invite(s,&"player",FORGE)
-	if not opened.ok:
-		_invalid(opened.reason)
+	var invitation := s.peer_claims.current(FORGE)
+	if not opened.ok or not invitation or invitation.kind!=PeerClaim.Kind.INVITE:
+		_invalid(opened.reason if not opened.ok else "邀请没有形成待答复请求")
+		return
+	# 邀请本身不是对方主张；等到受邀方独立提出正式条件后才进入本沙盘。
+	_cycles(maxi(0,invitation.answer_at-s.clock.cycle))
+	var proposal := s.peer_claims.current(FORGE)
+	if not proposal or not proposal.active() or proposal.kind!=PeerClaim.Kind.CLAIM \
+			or proposal.player_signatory!=r.holder or proposal.amount!=GovernmentPeerService.MIN_ACCEPT:
+		_invalid("受邀方没有独立提出可核对的正式条件")
 		return
 	_consent_rows()
-	_show("待回应 · 没有签署","撤销原代表资格",opened.reason)
+	_show("待回应 · 没有签署","撤销原代表资格",proposal.note)
 
 
 func _consent_rows() -> void:
