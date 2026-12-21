@@ -414,9 +414,58 @@ func _pay_dividend(s: UniverseState, co: CompanyState, amount: int, automatic :=
 		if holder_company and holder != id:
 			holder_company.realized += int(parts[holder])
 	if automatic and int(parts.get("player",0)) > 0:
-		s.tablet.messages.economy_receipt(s,ref,co.title+" · 股息到账","自动入账 %d Cr（本期共派 %d Cr）" % [parts.player,amount],
-			TabletOpenRequest.new(&"enterprise",&"message",co.id))
+		var target := TabletOpenRequest.new(&"enterprise",&"message",co.id)
+		target.page = &"dividend"
+		target.filter_id = StringName(ref)
+		s.tablet.messages.economy_receipt(s,ref,co.title+" · 股息到账","自动入账 %d Cr（本期共派 %d Cr）" % [parts.player,amount],target)
 	return {"ok":true,"code":"ok","id":id,"reason":"已按直接持股分红","ref":ref}
+
+## Read-only: earned receipts survive changes in management and the share register.
+## A record-date vote alone is not current permission to browse financial receipts.
+func can_read_dividends(s: UniverseState, id: StringName) -> bool:
+	return company(s,id)!=null and (authorized(s,id) or s.corporate_governance.player_has_interest(s,id))
+
+func dividend_receipt(s: UniverseState, id: StringName, reference := "") -> Dictionary:
+	var co := company(s,id)
+	if co==null or co.paid<=0 or not can_read_dividends(s,id):
+		return {}
+	var prefix := "dividend/%s/" % id
+	var ref := reference if not reference.is_empty() else prefix+str(co.last_dividend)
+	if not ref.begins_with(prefix): return {}
+	var cycle_text := ref.trim_prefix(prefix)
+	if not cycle_text.is_valid_int(): return {}
+	var cycle := int(cycle_text)
+	if cycle<0 or cycle>mini(co.last_dividend,s.clock.cycle) or ref!=prefix+str(cycle): return {}
+	var book := s.ledger.journal.history(String(id))
+	var rows: Array[Dictionary] = []
+	var distinct := {}
+	var total := 0
+	var closing := 0
+	for row: Dictionary in book:
+		if row.ref!=ref or row.cycle!=cycle or row.src!=String(id) or row.reason!="股息" or row.amount<=0:
+			continue
+		if rows.is_empty():
+			closing = row.balance
+		if distinct.has(row.dst): return {}
+		distinct[row.dst] = true
+		total += row.amount
+		rows.append({"beneficiary":StringName(row.dst),"amount":int(row.amount)})
+	if rows.is_empty() or total>co.paid: return {}
+	rows.sort_custom(func(left: Dictionary,right: Dictionary) -> bool:
+		if left.beneficiary==&"player": return right.beneficiary!=&"player"
+		if right.beneficiary==&"player": return false
+		return String(left.beneficiary)<String(right.beneficiary))
+	var player_balance := -1
+	if rows[0].beneficiary==&"player":
+		for row: Dictionary in s.ledger.journal.history("player"):
+			if row.ref==ref and row.cycle==cycle and row.src==String(id) and row.dst=="player" \
+					and row.reason=="股息" and row.amount==rows[0].amount:
+				player_balance = row.balance
+				break
+	# Journals are bounded. At the trimming boundary do not advertise a whole historic distribution.
+	var incomplete: bool = book.size()>=FundsJournal.ACCOUNT_LIMIT and book.back().ref==ref
+	return {"ref":ref,"cycle":cycle,"rows":rows,"total":total,"company_after":closing,
+		"player_after":player_balance,"partial":incomplete}
 
 func working_capital(s: UniverseState, mode: int) -> int:
 	var route := FreightRoutes.opportunity(s, RISKS[mode])

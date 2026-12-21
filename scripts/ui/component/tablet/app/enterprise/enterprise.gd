@@ -37,6 +37,7 @@ var _manager_page := 0
 var _manager_rows: VBoxContainer
 var _manager_pager: HBoxContainer
 var _meeting_focus_id := 0
+var _dividend_ref := ""
 
 
 func _ready() -> void:
@@ -108,6 +109,7 @@ func _list_all() -> void:
 
 
 func _choose(key: String, tab: int = Section.OVERVIEW) -> void:
+	_dividend_ref = ""
 	_clear_picker()
 	if key != selected:
 		alert_page = 0
@@ -119,6 +121,7 @@ func _choose(key: String, tab: int = Section.OVERVIEW) -> void:
 
 
 func open_request(request: TabletOpenRequest) -> void:
+	_dividend_ref = String(request.filter_id) if request.page==&"dividend" else ""
 	if request.page == &"register":
 		_register()
 		return
@@ -132,7 +135,7 @@ func open_request(request: TabletOpenRequest) -> void:
 	section = Section.VOYAGES if trip_target >= 0 else Section.ASSETS if not asset.is_empty() else Section.OVERVIEW
 	match request.page:
 		&"people": section = Section.PEOPLE
-		&"money": section = Section.MONEY
+		&"money",&"dividend": section = Section.MONEY
 		&"assets": section = Section.ASSETS
 		&"voyages": section = Section.VOYAGES
 		&"policy": section = Section.POLICY
@@ -144,6 +147,19 @@ func open_request(request: TabletOpenRequest) -> void:
 	mode = "enterprise"
 	clear_query()
 	cancel_pending()
+	if request.page==&"dividend":
+		_focus_dividend.call_deferred(selected,_dividend_ref)
+
+
+func _focus_dividend(company: String, reference: String) -> void:
+	if not is_inside_tree(): return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_inside_tree() or selected!=company or section!=Section.MONEY or _dividend_ref!=reference: return
+	var heading := main.get_node_or_null("DividendBill/ReceiptBody/DividendHeading") as Control
+	if heading and heading.is_visible_in_tree():
+		($Scroll as ScrollContainer).ensure_control_visible(heading)
+		heading.grab_focus()
 
 
 func uses_form_focus() -> bool:
@@ -1416,17 +1432,59 @@ func _finance(co: CompanyState) -> void:
 	if state.equity.owners.get(co.id,{}).has("player"):
 		_button(line,"同比补资",_show_top_up.bind(co))
 	_button(line,"星查查",_jump.bind("eye",co.id))
+	var readable := service.can_read_dividends(state,co.id)
+	var held := service.reserve(state,co) if readable else 0
+	if readable:
+		_dividend_bill(co,held)
 	if co.manager != "player": return
 	var payout := _card(main,"Payout")
 	_title(payout,"按股派息")
 	var cap := service.distributable(state,co)
-	_note(payout,"可派 %d Cr · 留存 %d Cr · 每 10 周期一次" % [cap,service.reserve(state,co)],18)
+	_note(payout,"可派 %d Cr · 留存 %d Cr · 每 10 周期一次" % [cap,held],18)
 	var row := _row(payout)
 	var amount := _number(row)
 	amount.value = floori(cap*0.3) if _payout_choice < 0 else _payout_choice
 	amount.value_changed.connect(func(value: float) -> void: _payout_choice = int(value))
 	var action := _button(row,"预览派息",_pay.bind(co,amount))
 	action.disabled = cap <= 0
+
+
+func _dividend_bill(co: CompanyState, current_reserve: int) -> void:
+	var card := _card(main,"DividendBill")
+	card.name = "ReceiptBody"
+	var head := _title(card,"股息入账凭条")
+	head.name = "DividendHeading"
+	head.focus_mode = Control.FOCUS_ALL
+	var posted := service.dividend_receipt(state,co.id,_dividend_ref)
+	if posted.is_empty():
+		var message := "尚无已入账股息；买船、持仓估值和在途报价都不是已实现收益。"
+		if co.paid>0 or not _dividend_ref.is_empty():
+			message = "这笔股息的原凭条不可用；不能根据当前持股或余额重算。"
+		_note(card,message,18)
+		return
+	var line := _note(card,GameCalendar.short_label(posted.cycle) + "  ·  " + co.title,18)
+	line.name = "DividendStamp"
+	line.tooltip_text = posted.ref
+	var rows: Array[Dictionary] = []
+	rows.append({"label":"留存明细合计" if posted.partial else "实际派息",
+		"value":TabletReceipt.credits(posted.total),"hero":true,"tone":"out"})
+	var truncated: bool = posted.rows.size()>8
+	for part: Dictionary in posted.rows.slice(0,8):
+		rows.append({"label":OrganizationAccess.title(state,part.beneficiary),"wrap":true,
+			"value":TabletReceipt.credits(part.amount),"tone":"in" if part.beneficiary==&"player" else ""})
+	rows.append({"rule":true,"label":"派付后企业账面","value":TabletReceipt.credits(posted.company_after)})
+	if posted.player_after>=0:
+		rows.append({"label":"入账后个人账面","value":TabletReceipt.credits(posted.player_after)})
+	rows.append({"label":"当前经营留存要求","value":TabletReceipt.credits(current_reserve)})
+	var values := VBoxContainer.new()
+	values.name = "DividendAmounts"
+	values.add_theme_constant_override("separation",6)
+	card.add_child(values)
+	TabletReceipt.fill(values,rows)
+	if posted.partial or truncated:
+		_note(card,"此处只列可核对的部分原记录；不按当前股份推算其余分配。",18)
+	else:
+		_note(card,"受领人按原入账凭条列示，与当前持股分开。",18)
 
 
 func _policy(co: CompanyState) -> void:

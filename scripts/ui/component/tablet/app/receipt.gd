@@ -46,7 +46,9 @@ static func fill(host: Node, rows: Array) -> void:
 		copy.add_theme_constant_override("separation", 4)
 		line.add_child(copy)
 		var hero := bool(row.get("hero", false))
-		copy.add_child(_text(str(row.get("label", "")), 24, META if hero else INK))
+		var label := _text(str(row.get("label", "")), 24, META if hero else INK)
+		if row.get("wrap",false): label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		copy.add_child(label)
 		var detail := str(row.get("detail", ""))
 		if not detail.is_empty():
 			copy.add_child(_text(detail, 24, META))
