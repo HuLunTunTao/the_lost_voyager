@@ -14,6 +14,78 @@ var harvested := 0
 var batch := IndustryOrder.new(DEST,{FEED:2,ORE:1},FUEL,3,1)
 var last_cycle := 0
 
+func _reply(ok: bool,reason: String) -> Dictionary:
+	return {"ok":ok,"reason":reason}
+
+## 银环出厂批次只接受实际到料、具名买方与在站值守船；报价不改库存、账本或产权。
+func factory_quote(s: UniverseState, company: StringName, ship_id: StringName) -> Dictionary:
+	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
+	var plan := s.civic_affairs.plans.get(company) as CivicDutyPlan
+	var market := s.market_for(DEST)
+	var co := s.enterprise.company(s,company)
+	var seller := s.get_station_operator(DEST)
+	if not co or co.manager!="player" or not ship or ship.company!=company:
+		return _reply(false,"只有当值经理可为本企业货船办理出厂交接")
+	if not ship or ship.phase!=ConvoyState.Phase.DOCKED or ship.station!=DEST or ship.well!=s.station_well(DEST):
+		return _reply(false,"货船须实际停靠银环能源站")
+	if not plan or not plan.enabled or plan.ship!=ship_id:
+		return _reply(false,"须先为该船登记合法值守班表")
+	if plan.held!=0:
+		return _reply(false,"本班受控库存尚有 %d 组电池，先完成实耗再下新批次" % plan.held)
+	if not market or not market.has_commodity(FUEL) or market.stock_of(FEED)<2 or market.stock_of(ORE)<1:
+		return _reply(false,"银环现场须有实际到料的 2 组牧神原料和 1 组矿石")
+	if seller.is_empty() or seller==company:
+		return _reply(false,"买卖双方同账户不形成市场收入，不能按出厂销售结算")
+	var stock := market.stock_of(FUEL)
+	var gross := 0
+	for i in batch.quantity:
+		gross += market.buy_price_at_stock(FUEL,stock+i)
+	var quote := s.governance.quote_sale(s,s.station_well(DEST),gross)
+	if not quote.ok or quote.gross<1 or quote.net<1:
+		return _reply(false,"银环出厂报价无效")
+	var unit := ceili(float(gross)/batch.quantity)
+	if unit>plan.cap:
+		return _reply(false,"每组织出价 %d Cr 超出值守授权上限 %d Cr" % [unit,plan.cap])
+	var reserve := s.enterprise.reserve(s,co)
+	if s.ledger.cash(company)-gross<reserve:
+		return _reply(false,"付款后不足经营准备金 %d Cr" % reserve)
+	return {"ok":true,"reason":"报价有效：%d 组电池，毛额 %d Cr，税 %d Cr，实收 %d Cr" % [
+		batch.quantity,quote.gross,quote.tax,quote.net],"quote":quote,"gross":quote.gross,
+		"tax":quote.tax,"net":quote.net,"unit":unit,"reserve":reserve,
+		"available":s.ledger.cash(company)-reserve,"seller":seller}
+
+func buy_factory_batch(s: UniverseState, actor: StringName, company: StringName, ship_id: StringName) -> Dictionary:
+	if actor!=&"player":
+		return _reply(false,"只有玩家本人可确认具名企业出厂付款")
+	var q := factory_quote(s,company,ship_id)
+	if not q.ok:
+		return q
+	var quote := q.quote as RegionalSaleQuote
+	var market := s.market_for(DEST)
+	var plan := s.civic_affairs.plans.get(company) as CivicDutyPlan
+	var seller := StringName(q.seller)
+	var ref := "refinery/private/%d" % (s.ledger.sequence+1)
+	var rows := []
+	var contexts := []
+	var seller_company := s.enterprise.company(s,seller)
+	var seller_context := s.enterprise.manager_context(s,seller_company,"银环精炼出厂销售") \
+		if seller_company else s.actor_context("", "银环精炼出厂结算")
+	s.governance.append_payment(rows,quote,DEST,seller,ref,"银环电池出厂批次",s,seller_context,contexts,String(company))
+	if not s.ledger.batch(rows,"",contexts):
+		return _reply(false,"出厂付款未入账；原料、库存和产权未动")
+	market.entries[FEED].stock -= 2
+	market.entries[ORE].stock -= 1
+	s.governance.record_private_tax(s,quote)
+	s.supply.note_private_refinery(s,ref,{FEED:2,ORE:1},FUEL,batch.quantity,company,seller,quote)
+	plan.held += batch.quantity
+	plan.home = DEST
+	plan.price_paid = ceili(float(quote.gross)/batch.quantity)
+	plan.note = "银环出厂批次 %s 已交付 %d 组受控电池；付款 %d Cr，未进入公共库存" % [
+		ref,batch.quantity,quote.gross]
+	s.market_changed.emit()
+	return {"ok":true,"reason":plan.note,"ref":ref,"gross":quote.gross,"tax":quote.tax,
+		"net":quote.net,"quantity":batch.quantity,"held":plan.held}
+
 func configure(s: UniverseState) -> void:
 	var source := s.market_for(SOURCE)
 	var target := s.market_for(DEST)

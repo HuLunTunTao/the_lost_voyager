@@ -141,6 +141,23 @@ func note_processing(s: UniverseState, order: IndustryOrder, completed: bool) ->
 	else:
 		_materials(s,order)
 
+## 银环私有出厂批次只记录实际扣料和交付，不冒充公共产线或公共库存。
+func note_private_refinery(s: UniverseState, ref: String, inputs: Dictionary, output: StringName, quantity: int,
+		buyer: StringName, seller: StringName, quote: RegionalSaleQuote) -> void:
+	var used := _record(s,&"materials",CivilianRefinery.DEST,output,quantity,ref)
+	used["inputs"] = inputs.duplicate()
+	used["actor"] = buyer
+	used["origin"] = seller
+	used["gross"] = quote.gross
+	used["tax"] = quote.tax
+	used["net"] = quote.net
+	var made := _record(s,&"production",CivilianRefinery.DEST,output,quantity,ref)
+	made["actor"] = buyer
+	made["origin"] = seller
+	made["gross"] = quote.gross
+	made["tax"] = quote.tax
+	made["net"] = quote.net
+
 func _materials(s: UniverseState, order: IndustryOrder) -> void:
 	var row := _record(s,&"materials",order.station,order.output,order.quantity,_batch_ref(order.station,order.batches+1))
 	row["inputs"] = order.inputs.duplicate()

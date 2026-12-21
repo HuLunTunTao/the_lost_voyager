@@ -3,17 +3,22 @@ extends PanelContainer
 
 var _state: UniverseState
 var _company: StringName
+var _factory_armed := false
 
 func _ready() -> void:
 	%Detail.hide()
 	%Expand.toggled.connect(func(value: bool) -> void: %Detail.visible = value)
-	%Vessel.item_selected.connect(func(_index: int) -> void: _preview())
+	%Vessel.item_selected.connect(func(_index: int) -> void:
+		_factory_armed = false
+		_preview())
 	%Schedule.pressed.connect(_schedule)
 	%Stop.pressed.connect(_stop)
+	%Factory.pressed.connect(_factory)
 
 func bind(state: UniverseState,company: StringName) -> void:
 	_state = state
 	_company = company
+	_factory_armed = false
 	var plan := state.civic_affairs.plans.get(company) as CivicDutyPlan
 	for ship in state.enterprise.assets(state,company):
 		%Vessel.add_item(ship.title)
@@ -45,11 +50,43 @@ func _preview() -> void:
 		plan.note if not actual else "%s · %s · 下次复核第 %d 周期" % [actual.label(),plan.note,actual.due]))
 	%Schedule.disabled = active or _ship().is_empty()
 	%Stop.disabled = not active
+	_factory_preview(plan)
+
+func _factory_preview(plan: CivicDutyPlan) -> void:
+	var ship_id := _ship()
+	%Factory.visible = plan!=null and not ship_id.is_empty()
+	if not %Factory.visible:
+		%FactoryNote.text = ""
+		return
+	var quote := _state.refinery.factory_quote(_state,_company,ship_id)
+	if not quote.ok:
+		_factory_armed = false
+		%FactoryNote.text = "银环出厂批次：" + String(quote.reason)
+		%Factory.text = "预览银环出厂批次"
+		%Factory.disabled = true
+		return
+	%FactoryNote.text = "银环出厂批次：2 组牧神原料 + 1 组矿石 → 3 组电池；支付 %d Cr（税 %d，生产方实收 %d），进入本班受控库存，不进入公共库存。" % [
+		quote.gross,quote.tax,quote.net]
+	%Factory.disabled = false
+	%Factory.text = "确认支付 %d Cr 购买出厂批次" % quote.gross if _factory_armed else "预览银环出厂批次"
 
 func _schedule() -> void:
+	_factory_armed = false
 	%Feedback.text = _state.civic_affairs.schedule(_state,&"player",_company,_ship(),%Repeat.button_pressed,int(%Cap.value)).reason
 	_preview()
 
 func _stop() -> void:
+	_factory_armed = false
 	%Feedback.text = _state.civic_affairs.stop(_state,&"player",_company).reason
+	_preview()
+
+func _factory() -> void:
+	if not _factory_armed:
+		_factory_armed = true
+		%Feedback.text = "尚未付款；请核对出厂批次价格、税、受控库存和实耗条件。"
+		_preview()
+		return
+	_factory_armed = false
+	var result := _state.refinery.buy_factory_batch(_state,&"player",_company,_ship())
+	%Feedback.text = result.reason
 	_preview()
