@@ -37,6 +37,9 @@ SOURCES = (
 
 # Only contract-critical coverage belongs here; additional tests need no registry.
 REQUIRED_CASES = {
+    ("tests/test_regional_fiscal.gd", "test_public_payroll_and_investment_land_in_actual_paying_region"),
+    ("tests/test_regional_fiscal.gd", "test_personal_or_corporate_money_is_not_local_treasury_spend"),
+    ("tests/test_regional_fiscal.gd", "test_opening_matches_prior_close_and_new_payroll_uses_ledger_cycle"),
     ("tests/test_industry_order.gd", "test_no_partial_withdrawal_when_one_input_is_short"),
     ("tests/test_industry_order.gd", "test_inspection_and_handover_require_their_cycle_and_commit_once"),
     ("tests/test_station_market_state.gd", "test_paired_buy_sell_respects_spread_and_restores_quantity"),

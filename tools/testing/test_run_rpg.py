@@ -14,7 +14,9 @@ from rpg_cases import ALL, COMPAT, FIXTURES, Group, LONG, SHORT, Stage
 
 class RunnerTests(unittest.TestCase):
     def test_exact_gate_inventory(self):
-        self.assertEqual(sum(len(g.stages) for g in SHORT), 130)
+        self.assertEqual(sum(len(g.stages) for g in SHORT), 131)
+        self.assertEqual(sum(len(g.stages) for g in ALL.values()), 137)
+        self.assertEqual(ALL["game_clock"], Group("game_clock", (Stage("game_clock_check", "game_clock"),)))
         self.assertEqual(len(LONG), 5)
         self.assertTrue(all(g.heavy for g in LONG))
         self.assertEqual(len(ALL), len(SHORT) + len(LONG) + 1)
