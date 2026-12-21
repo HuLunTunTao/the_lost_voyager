@@ -146,8 +146,31 @@ func _run() -> void:
 		check(app.selected==id and app.asset==ship_id and app.section==1,"真实船舶深链打开资产")
 		shell._navigate(TabletOpenRequest.new(&"enterprise",&"message",id,ship_id,9007))
 		check(app.selected==id and app.asset==ship_id and app.trip_target==9007 and app.section==2,"真实航次深链恢复相关企业、船舶、航次及分页")
+		# Display-only existing unserviceable-state fixture; never simulate damage.
 		ship.phase = ConvoyState.Phase.REBUILD
 		ship.trip = 9044
+		ship.waiting_repair = true
+		var co := state.enterprise.company(state,id)
+		var actor := co.manager
+		var original_cash := state.ledger.cash(id)
+		var original_sequence := state.ledger.sequence
+		co.manager = ""
+		app._choose(id,EnterprisePanel.Section.ASSETS)
+		var wait := app.find_child("RecoveryState",true,false)
+		check(wait and _contains_label(wait,"暂无经理") and _contains_label(wait,"400 Cr")
+			and not _contains_label(wait,"经理在任"),"余额足时人员缺位仍是单独未扣款状态")
+		co.manager = actor
+		app._choose(id,EnterprisePanel.Section.ASSETS)
+		wait = app.find_child("RecoveryState",true,false)
+		check(wait and _contains_label(wait,"等待后台处理") and _contains_label(wait,"尚未扣款")
+			and state.ledger.cash(id)==original_cash and state.ledger.sequence==original_sequence,
+			"经理与资金条件满足仍只显示候办，不从资产页收费")
+		ship.waiting_repair = false
+		ship.remaining = 43.0
+		app._choose(id,EnterprisePanel.Section.ASSETS)
+		wait = app.find_child("RecoveryState",true,false)
+		check(wait and _contains_label(wait,"已扣重建费") and _contains_label(wait,"43 模拟秒"),
+			"有付款状态的重建显示游戏时间，不当作现实秒数")
 		app._choose(id,2)
 		var filters := app.find_child("VoyageFilter",true,false) as OptionButton
 		check(filters!=null,"航次页具备实际历史和进行中筛选")

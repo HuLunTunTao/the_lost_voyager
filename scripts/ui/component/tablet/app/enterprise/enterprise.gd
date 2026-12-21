@@ -550,11 +550,13 @@ func _assets(co: CompanyState, activity: Activity) -> void:
 			_note(stations,"%s   /   %s" % [_well_name(state.station_well(station.station_id)),station.display_name],18)
 	if not asset.is_empty():
 		_button(main,"查看企业全部资产",_choose.bind(selected,Section.ASSETS))
+	var recovery_context := {}
 	for ship: ConvoyState in fleet:
 		if not asset.is_empty() and asset != ship.id: continue
 		var card := _card(main,"Ship_"+str(ship.id).validate_node_name())
 		_title(card,ship.title+"  /  "+str(ship.id))
-		_note(card,"%s   ·   %s" % [ship.status,ship.route(state)])
+		if not _rebuild_status(card,co,ship,recovery_context):
+			_note(card,"%s   ·   %s" % [ship.status,ship.route(state)])
 		_note(card,"船长：%s   ·   载量 %d / %d   ·   舰体 %d" % [
 			"未分配" if ship.captain.is_empty() else state.equity.title(ship.captain),ship.quantity,ship.capacity,ship.hp],18)
 		_button(card,"查看该船航次",_focus_voyages.bind(String(ship.id),-1))
@@ -586,6 +588,45 @@ func _assets(co: CompanyState, activity: Activity) -> void:
 	if delivery==CivilianSupply.YARD_WELL and not state.supply.can_claim_hull(co.id):
 		buy.disabled = true
 		_note(purchase,"双潮工程尚待验收，或船体已登记给其他企业。请在双潮转运市场查看工程。",18)
+
+
+func _rebuild_status(card: VBoxContainer, co: CompanyState, ship: ConvoyState, context: Dictionary) -> bool:
+	var direct_owner: bool = state.equity.owners.get(co.id,{}).has("player")
+	if co.manager!="player" and not direct_owner: return false
+	var cash := state.ledger.cash(co.id)
+	var rebuilding := ship.phase==ConvoyState.Phase.REBUILD
+	var latest: Dictionary = {} if ship.history.is_empty() else ship.history.front()
+	var recovered_without_cash := (ship.phase==ConvoyState.Phase.DOCKED and not ship.waiting_repair
+		and not state.civil_ops.excluded(ship.id) and int(latest.get("trip",-1))==ship.trip and int(latest.get("repair",0))==service.REPAIR
+		and cash<service.FARE)
+	if not rebuilding and not recovered_without_cash: return false
+	var details := VBoxContainer.new()
+	details.name = "RecoveryState"
+	details.add_theme_constant_override("separation",4)
+	card.add_child(details)
+	_amount_row(details,"企业账户余额",cash)
+	if recovered_without_cash:
+		_note(details,"货船已重建；仍缺周转金，不能发货。",18)
+		# Same operating reserve as the finance page, computed once when needed.
+		if not context.has("reserve"): context.reserve = service.reserve(state,co)
+		_amount_row(details,"营运留存参考",int(context.reserve))
+		_note(details,ship.route(state),16)
+	elif not ship.waiting_repair:
+		_amount_row(details,"已扣重建费",service.REPAIR)
+		_note(details,"重建中 · 剩余约 %d 模拟秒" % ceili(ship.remaining),18)
+	else:
+		var shortfall := maxi(0,service.REPAIR-cash)
+		_amount_row(details,"重建费",service.REPAIR)
+		if shortfall>0: _amount_row(details,"尚缺",shortfall)
+		if co.managed and co.manager.is_empty():
+			_note(details,"暂无经理，尚未扣款。",18)
+		elif shortfall>0:
+			_note(details,"经理在任；企业资金不足，尚未扣款。",18)
+		else:
+			_note(details,"资金与经理条件已满足；等待后台处理，尚未扣款。",18)
+	if direct_owner and (recovered_without_cash or (ship.waiting_repair and cash<service.REPAIR)):
+		_button(details,"查看账户与补资",_choose.bind(co.id,Section.MONEY))
+	return true
 
 
 func _can_deliver(id: StringName) -> bool:
