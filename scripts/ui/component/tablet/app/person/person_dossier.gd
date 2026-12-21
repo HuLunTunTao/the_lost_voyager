@@ -65,17 +65,16 @@ func _render(keep_view: bool = false) -> void:
 		return
 	%Title.text = person.title
 	%Title.tooltip_text = person.title
-	var employer := PersonProfile.employer_name(state, person)
-	var job_text := person.job if not person.job.is_empty() else "待聘"
-	%Subtitle.text = job_text + ("  ·  " + employer if not employer.is_empty() else "")
+	var posting := PersonProfile.posting(state, person)
+	%Subtitle.text = posting.job + ("  ·  " + posting.employer if not posting.employer.is_empty() else "")
 	%Subtitle.tooltip_text = %Subtitle.text
 
 	_section(body, "公开档案")
 	var identity := _card(body)
 	_info(identity, "身份编号", person.id)
-	_info(identity, "现任职务", job_text)
-	_info(identity, "任职单位", employer if not employer.is_empty() else "无")
-	_info(identity, "当前所在", person.location(state))
+	_info(identity, "现任职务", posting.job)
+	_info(identity, "任职单位", posting.employer if not posting.employer.is_empty() else "未记录")
+	_info(identity, posting.area_label, posting.area)
 	_info(identity, "合作关系", PersonProfile.relation_label(person))
 	if person.health_of_relation != 0:
 		_info(identity, "关系评价", "%+d" % person.health_of_relation)

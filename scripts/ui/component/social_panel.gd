@@ -272,10 +272,10 @@ func _filter_people() -> void:
 	for p: PersonState in state.people.values():
 		if not PersonDirectory.visible_person(state,p.id):
 			continue
-		var employer := PersonProfile.employer_name(state, p)
-		var text := "%s %s %s %s %s" % [p.title, p.id, p.job, employer, p.location(state)]
+		var posting := PersonProfile.posting(state, p)
+		var text := "%s %s %s %s %s" % [p.title, p.id, posting.job, posting.employer, posting.area]
 		if query.is_empty() or text.containsn(query):
-			found.append({"id": p.id, "person": p, "employer": employer})
+			found.append({"id": p.id, "person": p, "posting": posting})
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var pa: PersonState = a.person
 		var pb: PersonState = b.person
@@ -328,19 +328,18 @@ func _people_card(raw: Dictionary) -> void:
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", Color("#e5eee9"))
 	copy.add_child(title)
+	var posting: PersonProfile.Posting = raw.posting
 	var job := Label.new()
 	job.name = "Job"
-	job.text = "%s   ·   %s" % [
-		person.job if not person.job.is_empty() else "待聘",
-		raw.employer if not str(raw.employer).is_empty() else "无任职单位"]
+	job.text = posting.job + ("   ·   " + posting.employer if not posting.employer.is_empty() else "")
 	job.add_theme_font_size_override("font_size", 18)
 	job.add_theme_color_override("font_color", Color("#b4ced6"))
 	job.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	copy.add_child(job)
 	var meta := Label.new()
 	meta.name = "Meta"
-	meta.text = "%s   ·   %s   ·   %s" % [
-		person.location(state), PersonProfile.relation_label(person),
+	meta.text = "%s：%s   ·   %s   ·   %s" % [
+		posting.area_label, posting.area, PersonProfile.relation_label(person),
 		"公开档案" if person.id != "player" else "本人"]
 	meta.add_theme_font_size_override("font_size", 18)
 	meta.add_theme_color_override("font_color", Color("#88a8b0"))

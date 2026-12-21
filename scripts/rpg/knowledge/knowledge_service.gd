@@ -246,7 +246,11 @@ func entry(k: String) -> Dictionary:
 			var unit: MilitaryOrganization = s.military[id]
 			r.facts["隶属"] = "独立" if unit.superior.is_empty() else OrganizationAccess.title(s,unit.superior)
 			r.facts[unit.office] = OrganizationAccess.title(s,unit.commander)
-		"person": r.facts["公开职务"] = s.people[id].job
+		"person":
+			var posting := PersonProfile.posting(s,s.people.get(String(id)) as PersonState)
+			r.facts["公开职务"] = posting.job
+			r.facts["任职单位"] = posting.employer if not posting.employer.is_empty() else "未记录"
+			r.facts[posting.area_label] = posting.area
 		"mechanic":
 			if id == &"jump": r.facts["当前引擎航程"] = "无限" if s.active_jump_range() < 0 else "%d 跳" % s.active_jump_range()
 	return r

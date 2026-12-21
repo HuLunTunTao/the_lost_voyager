@@ -161,6 +161,8 @@ func _resume_first(seed: int) -> void:
 func _inspect_to_paid(s: UniverseState,co: CompanyState,ship: ConvoyState,seed: int,route: String) -> void:
 	var company_before := s.ledger.cash(co.id)
 	var person_before := s.credits
+	check(_reconcile_predividend_wallet(s,person_before),
+		"派息前逐行核对普通余额和已署名的附带入账；后一笔只计算股息")
 	var high := 0
 	for i in 220:
 		advance(s,1)
@@ -179,8 +181,11 @@ func _inspect_to_paid(s: UniverseState,co: CompanyState,ship: ConvoyState,seed: 
 	check(rows[0].decision=="按企业自动派息方针结算" and s.ledger.cash(co.id)>=s.enterprise.reserve(s,co),
 		"账本有原批准方针，且实际结算后不侵蚀真实准备金")
 	var view := s.enterprise.dividend_receipt(s,co.id)
+	var outgoing := _journal(s,co.id,mark)
 	check(view.get("ref")==mark and view.get("total")==363 and view.get("company_after")==2119
-		and view.get("player_after")==568 and view.get("rows")==[{"beneficiary":&"player","amount":363}],
+		and outgoing.size()==1 and outgoing[0].delta==-363 and outgoing[0].balance==2119
+		and rows[0].delta==363 and rows[0].balance==person_before+363 and view.get("player_after")==rows[0].balance
+		and view.get("rows")==[{"beneficiary":&"player","amount":363}],
 		"凭条只读取真正的公司出账和个人入账同票，不使用报价或今日余额")
 	var trip: Dictionary = ship.history.back() if ship.history.size()==1 else {}
 	check(trip.get("net")==1212 and trip.get("qty")==8 and trip.get("receipt",{}).get("tax")==19
@@ -199,6 +204,36 @@ func _inspect_to_paid(s: UniverseState,co: CompanyState,ship: ConvoyState,seed: 
 		check(file!=null and file.get_var(false)==outcome,"独立续跑与连续跑的余额、原始票号、利润和兑付相同")
 		check(RpgSession.save_game(_slot("paid",seed)).ok,"正式保存首次自动分红终账")
 
+func _reconcile_predividend_wallet(s: UniverseState, cash: int) -> bool:
+	# Only this ordinary playthrough's signed cash movements count; an incidental
+	# receipt is not company earnings, a new fixture grant, or a dividend.
+	var flows := s.ledger.journal.history("player")
+	var running := 0
+	var ordinary := 0
+	var incidental := 0
+	var previous := 0
+	for i in range(flows.size()-1,-1,-1):
+		var row: Dictionary = flows[i]
+		var delta := int(row.delta)
+		if int(row.seq)<=previous or delta==0 or absi(delta)!=int(row.amount) \
+			or (row.dst!="player" if delta>0 else row.src!="player"):
+			return false
+		previous = int(row.seq)
+		running += delta
+		if running!=int(row.balance):
+			return false
+		match row.reason:
+			"新局初始资金", "商品采购", "商品出售", "任务奖励", "股本", "登记费":
+				ordinary += delta
+			"战利品":
+				if delta<=0: return false
+				incidental += delta
+			_:
+				return false
+	print("DIVIDEND PREFLOW nominal=",ordinary," incidental=",incidental," actual=",running)
+	return ordinary==205 and running==cash and ordinary+incidental==cash
+
+
 func _reopen_paid(seed: int) -> void:
 	var loaded := RpgSession.continue_saved_game(_slot("paid",seed))
 	check(loaded.ok,"第三独立进程恢复首笔已到账分红")
@@ -208,6 +243,13 @@ func _reopen_paid(seed: int) -> void:
 	var co := s.enterprise.company(s,"isa_000001")
 	if not co: return
 	var bill := "dividend/%s/%d" % [co.id,co.last_dividend]
+	var booked := _journal(s,"player",bill)
+	var reference := FileAccess.open(_slot("unbroken",seed),FileAccess.READ)
+	var expected: Dictionary = reference.get_var(false) if reference else {}
+	var personal_after := int(booked[0].balance) if booked.size()==1 else -1
+	check(booked.size()==1 and booked[0].src==co.id and booked[0].dst=="player"
+		and booked[0].delta==363 and personal_after>=363 and personal_after==expected.get("player"),
+		"独立续档以原账与连续执行的实收余额证明原凭条，不使用今天余额")
 	var seq := s.ledger.sequence
 	var snapshot := _times(s,co)
 	s.enterprise.review(s)
@@ -230,14 +272,14 @@ func _reopen_paid(seed: int) -> void:
 		and String(row.target.filter_id)==bill and row.read and stamp and stamp.tooltip_text==bill
 		and (panel.find_child("DividendHeading",true,false) as Control).has_focus(),
 		"正本通知打开本公司这一张财务凭条，受领者、真实金额及焦点明确")
-	_assert_bill(panel,["实际派息","363 Cr","2,119 Cr","568 Cr","当前经营留存要求","1,200 Cr"])
+	_assert_bill(panel,["实际派息","363 Cr","2,119 Cr","当前经营留存要求","1,200 Cr"],personal_after)
 	var appoint := _handover(s,panel,co)
 	check(appoint,"真实股东会更换经理；股东还是原本人")
 	s.enterprise.review(s)
 	check(s.ledger.sequence==seq and snapshot.paid==co.paid and _notices(s,bill).size()==1,
 		"同周期经理交接保留原方针与已实收，不触发重复支付")
 	_tab_enterprise(panel,EnterprisePanel.Section.MONEY)
-	_assert_bill(panel,["363 Cr","2,119 Cr","568 Cr","当前经营留存要求"])
+	_assert_bill(panel,["363 Cr","2,119 Cr","当前经营留存要求"],personal_after)
 	check(panel.find_child("Payout",true,false)==null,"不再拥有经理身份也能看原凭条，但不能手工支付")
 	if seed==47:
 		var valid := s.enterprise.dividend_receipt(s,co.id,bill)
@@ -280,9 +322,9 @@ func _reopen_paid(seed: int) -> void:
 			stamp = panel.find_child("DividendStamp",true,false) as Label
 			check(stamp!=null and stamp.tooltip_text==bill and stamp.tooltip_text!=latest.get("ref",""),
 				"已有后续分红，第一笔消息仍指向第一笔而非最新一笔")
-			_assert_bill(panel,["363 Cr","568 Cr","2,119 Cr"])
+			_assert_bill(panel,["363 Cr","2,119 Cr"],personal_after)
 
-func _assert_bill(panel: EnterprisePanel,labels: Array) -> void:
+func _assert_bill(panel: EnterprisePanel,labels: Array,personal_after := -1) -> void:
 	var card := panel.find_child("DividendBill",true,false)
 	var values: Array[String] = []
 	if card:
@@ -290,6 +332,17 @@ func _assert_bill(panel: EnterprisePanel,labels: Array) -> void:
 			values.append((node as Label).text)
 	for required: String in labels:
 		check(values.any(func(text: String) -> bool: return text.contains(required)),"案卷界面显示 "+required)
+	if personal_after>=0:
+		var amounts := panel.find_child("DividendAmounts",true,false)
+		var matching_row := false
+		if amounts:
+			for line in amounts.get_children():
+				if line is HBoxContainer:
+					var caption := line.get_child(0).get_child(0) as Label
+					var value := line.get_child(1) as Label
+					if caption.text=="入账后个人账面":
+						matching_row = value.text==TabletReceipt.credits(personal_after)
+		check(matching_row,"凭条的原个人余额栏精确对应历史入账，不借用其他金额")
 
 func _natural_split() -> void:
 	RpgSession.start_new_session()

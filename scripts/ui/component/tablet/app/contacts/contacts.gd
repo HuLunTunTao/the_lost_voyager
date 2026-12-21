@@ -72,12 +72,16 @@ func _render() -> void:
 		count += 1
 		var line := _row(main)
 		line.name = "Contact_" + str(p.id).validate_node_name()
-		_note(line, "%s   /   %s   ·   %s" % [p.title, p.job, p.location(state)])
+		var posting := PersonProfile.posting(state, p)
+		var identity := "%s   /   %s" % [p.title, posting.job]
+		if not posting.employer.is_empty():
+			identity += "   ·   " + posting.employer
+		_note(line, identity + "   ·   %s：%s" % [posting.area_label, posting.area])
 		_button(line, "查看档案", _open_profile.bind(p.id))
-		if p.employer != "":
+		if not p.employer.is_empty() and state.equity.visible(StringName(p.employer)):
 			_button(line, "星查查 · " + state.equity.title(p.employer), _jump.bind("eye", p.employer))
-		if p.vessel != "":
-			var ship: ConvoyState = state.economy.fleet.ships[p.vessel]
+		var ship := state.economy.fleet.ships.get(p.vessel) as ConvoyState
+		if ship:
 			_note(main, "%s · 第 %d 趟 · %s" % [ship.title, ship.trip, "有意合作" if p.willing else "尚未确认合作意向"], 18)
 		if not p.decisions.is_empty():
 			_note(main, p.decisions.front(), 18)

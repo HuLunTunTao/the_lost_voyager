@@ -3,12 +3,63 @@ extends RefCounted
 
 ## 人物档案的只读汇总：公开身份、能力、组织任职、持股与经手交易。
 
-static func employer_name(s: UniverseState, person: PersonState) -> String:
-	if person == null or person.employer.is_empty():
-		return ""
-	if s.governance.governments.has(StringName(person.employer)):
-		return s.governance.governments[StringName(person.employer)].profile.display_name
-	return s.equity.title(StringName(person.employer))
+class Posting extends RefCounted:
+	var job := "待聘"
+	var employer := ""
+	var area_label := "所在记录"
+	var area := "未记录"
+
+
+## 公职归属以现任名册为准；登记的任职辖区不表示人的实时位置。
+static func posting(s: UniverseState, person: PersonState) -> Posting:
+	var view := Posting.new()
+	if not person:
+		return view
+	for government: GovernmentState in s.governance.governments.values():
+		if String(government.leader) == person.id:
+			return _government_posting(s, government, "政府首脑")
+	for government: GovernmentState in s.governance.governments.values():
+		for role: StringName in GovernanceService.OFFICE_ORDER:
+			if String(government.offices.get(role, {}).get("holder", "")) == person.id:
+				return _government_posting(s, government, String(GovernanceService.OFFICE_INFO[role].title))
+
+	if not person.job.is_empty():
+		# 不把换届后可能保留的称谓当成现任公职，也不据此推断雇主。
+		view.job = "无现任公职" if _is_government_job(person.job) else person.job
+	if not person.employer.is_empty() and s.equity.visible(StringName(person.employer)):
+		view.employer = s.equity.title(StringName(person.employer))
+	var ship := s.economy.fleet.ships.get(person.vessel) as ConvoyState
+	if person.id == "player" and s.current_well():
+		view.area_label = "当前区域"
+		view.area = s.current_well().display_name
+	elif ship:
+		view.area_label = "随船记录"
+		view.area = ship.route(s)
+	elif person.job == "随队" and s.current_well():
+		view.area_label = "随队记录"
+		view.area = s.current_well().display_name
+	return view
+
+
+static func _government_posting(s: UniverseState, government: GovernmentState, job: String) -> Posting:
+	var view := Posting.new()
+	view.job = job
+	view.employer = government.profile.display_name
+	view.area_label = "任职辖区"
+	var seat := s.get_well(government.capital)
+	if seat:
+		view.area = seat.display_name
+	return view
+
+
+static func _is_government_job(job: String) -> bool:
+	if job == "政府首脑":
+		return true
+	for role in GovernanceService.OFFICE_ORDER:
+		if job == GovernanceService.OFFICE_INFO[role].title:
+			return true
+	return false
+
 
 static func relation_label(person: PersonState) -> String:
 	if person == null:
