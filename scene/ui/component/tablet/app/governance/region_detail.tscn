@@ -520,42 +520,49 @@ theme_override_font_sizes/font_size = 19
 theme_override_colors/font_color = Color(0.6863, 0.7725, 0.7843, 1)
 autowrap_mode = 3
 
-[node name="PeerDesk" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("peer_desk")]
+[node name="CurrentActions" type="VBoxContainer" parent="Scroll/Main/Columns/Right/Work"]
+unique_name_in_owner = true
+process_mode = 4
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PeerDesk" parent="Scroll/Main/Columns/Right/Work/CurrentActions" instance=ExtResource("peer_desk")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="CivicAccord" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("aid_desk")]
+[node name="CivicAccord" parent="Scroll/Main/Columns/Right/Work/CurrentActions" instance=ExtResource("aid_desk")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="PublicSecurity" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("security_desk")]
+[node name="PublicSecurity" parent="Scroll/Main/Columns/Right/Work/CurrentActions" instance=ExtResource("security_desk")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="FacilityRelief" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("relief_desk")]
+[node name="FacilityRelief" parent="Scroll/Main/Columns/Right/Work/CurrentActions" instance=ExtResource("relief_desk")]
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="DisputeDesk" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("dispute_desk")]
+[node name="DisputeDesk" parent="Scroll/Main/Columns/Right/Work/CurrentActions" instance=ExtResource("dispute_desk")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+
+[node name="PublicProject" parent="Scroll/Main/Columns/Right/Work/CurrentActions" instance=ExtResource("public_project")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Policy" instance=ExtResource("policy_editor") parent="Scroll/Main/Columns/Right/Work/CurrentActions"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
 
 [node name="ForgeRefit" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("forge_rack")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-
-[node name="PublicProject" parent="Scroll/Main/Columns/Right/Work" instance=ExtResource("public_project")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-
-[node name="Policy" instance=ExtResource("policy_editor") parent="Scroll/Main/Columns/Right/Work"]
-unique_name_in_owner = true
-layout_mode = 2
-visible = false
 
 [node name="Sheet" type="PanelContainer" parent="Scroll/Main"]
 unique_name_in_owner = true

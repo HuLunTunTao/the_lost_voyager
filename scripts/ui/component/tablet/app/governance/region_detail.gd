@@ -81,7 +81,8 @@ func open_request(req: TabletOpenRequest) -> void:
 	if state.get_well(next):
 		well_id = next
 		_focused_term = req.term_id
-		_show_stale = req.term_id > 0 and (not state.governance.region(next) or state.governance.region(next).term > req.term_id)
+		_show_stale = _is_historical_entry()
+		%Feedback.text = ""
 		if not req.company_id.is_empty(): _candidate_company = req.company_id
 		pane = &"" if _show_stale or req.page in [&"facility_relief",&"forge_refit"] else req.page
 		_offer.clear()
@@ -95,6 +96,13 @@ func open_request(req: TabletOpenRequest) -> void:
 		_focus_sheet.call_deferred()
 		_reveal_sheet.call_deferred()
 
+func _is_historical_entry() -> bool:
+	if _focused_term <= 0:
+		return false
+	var region := state.governance.region(well_id)
+	return not region or region.term > _focused_term
+
+
 func refresh() -> void:
 	if not is_inside_tree() or not is_visible_in_tree():
 		return
@@ -105,17 +113,25 @@ func refresh() -> void:
 	if not well:
 		return
 	_region = state.governance.region(well_id)
+	# Resolve the mode before giving any current-only panel a live context.
+	_show_stale = _is_historical_entry()
+	%CurrentActions.visible = not _show_stale
+	%CurrentActions.process_mode = Node.PROCESS_MODE_DISABLED if _show_stale else Node.PROCESS_MODE_INHERIT
+	if _show_stale:
+		pane = &""
+		_offer.clear()
 	_set_picker()
 	%Title.text = well.display_name
 	%Title.tooltip_text = well.display_name
 	(%Portrait as FieldDiagram).configure(state,KnowledgeRef.key("well",well_id),visuals)
-	(%DisputeDesk as DisputeDesk).bind(state,well_id)
-	(%PeerDesk as GovernmentPeerDesk).bind(state,well_id)
-	(%CivicAccord as CivicAccordDesk).bind(state,well_id)
-	(%PublicSecurity as PublicSecurityDesk).bind(state,well_id)
-	(%FacilityRelief as FacilityReliefDesk).bind(state,well_id)
-	var public_project := %PublicProject as SupplyStrip
-	public_project.bind(state,CivilianSupply.YARD if well_id == CivilianSupply.YARD_WELL else &"",true)
+	if not _show_stale:
+		(%DisputeDesk as DisputeDesk).bind(state,well_id)
+		(%PeerDesk as GovernmentPeerDesk).bind(state,well_id)
+		(%CivicAccord as CivicAccordDesk).bind(state,well_id)
+		(%PublicSecurity as PublicSecurityDesk).bind(state,well_id)
+		(%FacilityRelief as FacilityReliefDesk).bind(state,well_id)
+		var public_project := %PublicProject as SupplyStrip
+		public_project.bind(state,CivilianSupply.YARD if well_id == CivilianSupply.YARD_WELL else &"",true)
 	var faction := state.get_controlling_faction(well_id)
 	%Holder.text = faction.display_name if faction else "暂无治理主体"
 	%Holder.tooltip_text = %Holder.text
@@ -144,12 +160,11 @@ func refresh() -> void:
 		%Term.text = "长期治权" if _region else "暂无地方税与财政活动"
 	%GrossValue.text = GovernanceMoney.amount(_region.activity.gross if _region else 0)
 	%BalanceValue.text = GovernanceMoney.amount(state.governance.treasury_balance(state,well_id)) if _region else "—"
-	if _focused_term > 0 and _region and _focused_term < _region.term:
-		_show_stale = true
 	if _show_stale:
-		%Feedback.text = "此入口对应旧任期。当前区域为只读；请从当前星图重新进入。"
+		%Feedback.text = "旧任期入口，仅供查阅。概况显示当前公开数据；请从星图或区域选择器进入当前治理。"
 	elif _region and _focused_term > _region.term:
 		%Feedback.text = "预约尚未生效，现任仍在管理此区域。"
+	# The existing project audit explicitly supports historical read-only access.
 	(%ForgeRefit as PublicForgeRefitDesk).bind(state,well_id,_show_stale)
 	var standings := state.governance.influence_table(state,well_id)
 	var standing_parts := PackedStringArray()
@@ -361,6 +376,7 @@ func _sample(row: Dictionary) -> void:
 		GameCalendar.short_label(int(row.cycle)),GovernanceMoney.amount(row.gross),row.arrivals,GovernanceMoney.percent(row.rate)]
 
 func _show(next: StringName) -> void:
+	if _is_historical_entry(): return
 	pane = next
 	if next != &"confirm": _offer.clear()
 	_update_pane()
@@ -455,6 +471,7 @@ func _influence_panel() -> void:
 	(%InfluenceSheet as InfluenceSheet).bind(state,well_id)
 
 func _register() -> void:
+	if _is_historical_entry(): return
 	var request := TabletOpenRequest.new(&"enterprise",&"link","player")
 	request.page = &"register"
 	navigate.emit(request)
@@ -526,6 +543,7 @@ func _charter(rebuild := true) -> void:
 	%Charter.get_node("Offer").disabled = _show_stale or not bool(q.get("ok",false)) or not state.governance.is_open(_region,state.clock.cycle) or not _region.reservation.is_empty()
 
 func _quote() -> void:
+	if _is_historical_entry(): return
 	var quote := state.governance.charter_quote(state,well_id,_candidate_company)
 	if not quote.ok:
 		%Feedback.text = quote.reason
@@ -541,6 +559,7 @@ func _quote() -> void:
 	_show(&"confirm")
 
 func _confirm() -> void:
+	if _is_historical_entry(): return
 	if _offer.is_empty():
 		return
 	var exact := _offer
@@ -550,6 +569,7 @@ func _confirm() -> void:
 	_show(&"" if result.ok else &"charter")
 
 func _save_policy(term: int, version: int, bps: int, budget: int) -> void:
+	if _is_historical_entry(): return
 	var result := state.governance.policy(state,well_id,&"player",term,version,bps,budget)
 	%Feedback.text = result.reason
 	if result.ok:
@@ -599,6 +619,7 @@ func _delegate_panel() -> void:
 	%Delegation.get_node("Strategy").select(_strategy)
 
 func _assign() -> void:
+	if _is_historical_entry(): return
 	var result := state.governance.assign(state,well_id,_region.term,_director,_strategy)
 	%Feedback.text = result.reason
 	if result.ok: _show(&"")
