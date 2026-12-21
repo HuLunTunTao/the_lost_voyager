@@ -38,6 +38,17 @@ SCRIPT_HEADER = re.compile(rb"^[\t ]*(?:@tool\b|extends\b|class_name\b)[^\r\n]*"
 ROOTS = {"addons", "data", "resource", "scene", "scripts", "tools"}
 MAX_FIXTURE = 24 * 1024 * 1024
 
+# Keep new heavy workloads serial by default. Only these reviewed headless
+# enterprise/governance partitions may share the release gate's worker budget.
+# Submit the longest first in this phase, using the c96d91a Mac baseline:
+# governance 26.864s; enterprise 47 18.034s, 9 17.465s, 131 16.699s, fixed 11.120s.
+CIVILIAN_LONG_STAGES = {
+    "governance_long": ("governance_long_check", "governance", ()),
+    **{f"enterprise_long_{seed}": ("rpg_enterprise_partition_check", seed, (("VOYAGER_LONG_PARTITION", seed),))
+       for seed in ("47", "9", "131", "fixed")},
+}
+GATE_EXCLUSIVE = frozenset(("world_catalog", COMPAT.id))
+
 
 class GateError(Exception):
     pass
@@ -269,15 +280,38 @@ def execute_group(group, project, engine, run, fixture_paths):
     return {"group": group.id, "wall_seconds": elapsed, "status": "failed" if failed else "passed", "stages": rows}
 
 
-def run_groups(groups, project, engine, run, paths, jobs):
+def can_parallelize_civilian_long(group):
+    if not group.heavy or len(group.stages) != 1:
+        return False
+    stage = group.stages[0]
+    return not stage.fixtures and CIVILIAN_LONG_STAGES.get(group.id) == (stage.script, stage.label, stage.env)
+
+
+def run_groups(groups, project, engine, run, paths, jobs, *, release=False):
     quick = [group for group in groups if not group.heavy]
     heavy = [group for group in groups if group.heavy]
+    report_order = [*quick, *heavy]
+    phases = [quick]
+    serial = heavy
+    if release:
+        eligible = {group.id: group for group in heavy if can_parallelize_civilian_long(group)}
+        civilian = [eligible[group_id] for group_id in CIVILIAN_LONG_STAGES if group_id in eligible]
+        # Drain each parallel phase before the next. Civilian long partitions
+        # do not compete with other workloads; catalog and history run alone.
+        phases = [[group for group in quick if group.id not in GATE_EXCLUSIVE], civilian]
+        serial = [group for group in report_order
+                  if group.id in GATE_EXCLUSIVE or (group.heavy and group.id not in eligible)]
+
+    outcomes = {}
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(execute_group, group, project, engine, run, paths) for group in quick]
-        results = [future.result() for future in futures]
-    # Catalog fixture work and long partitions never fight imports or each other.
-    results.extend(execute_group(group, project, engine, run, paths) for group in heavy)
-    return results
+        for phase in phases:
+            futures = [(group.id, pool.submit(execute_group, group, project, engine, run, paths)) for group in phase]
+            for group_id, future in futures:
+                outcomes[group_id] = future.result()
+    for group in serial:
+        outcomes[group.id] = execute_group(group, project, engine, run, paths)
+    # Keep the previous JSON group order regardless of execution/completion order.
+    return [outcomes[group.id] for group in report_order]
 
 
 def prepare(project, engine, runtime, run, env, metadata, check_catalog=False):
@@ -560,7 +594,7 @@ def main():
                     raise GateError("Warm checkpoint changed while preparing this run; run prepare")
                 reports = run_groups(groups, project, engine, run, paths, args.jobs)
         else:
-            reports = run_groups(groups, project, engine, run, paths, args.jobs)
+            reports = run_groups(groups, project, engine, run, paths, args.jobs, release=True)
         meta["groups"] = reports
         rows = [stage for report in reports for stage in report["stages"]]
         meta["totals"] = {status: sum(row["status"] == status for row in rows)

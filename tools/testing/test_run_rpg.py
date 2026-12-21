@@ -3,6 +3,8 @@ from pathlib import Path
 import stat
 import struct
 import tempfile
+from dataclasses import replace
+from threading import Barrier, Lock
 import unittest
 from unittest.mock import patch
 
@@ -92,6 +94,136 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(rows[0][0], rows[1][0])
         self.assertNotEqual(rows[0][0], rows[2][0])
         self.assertEqual([r[1] for r in rows], ["write", "resume", "write", "resume"])
+
+    def test_release_long_workers_and_serial_barriers(self):
+        quick = (Group("quick-a", (Stage("stub", "quick-a"),)),
+                 Group("quick-b", (Stage("stub", "quick-b"),)))
+        catalog = ALL["world_catalog"]
+        other = Group("unreviewed-heavy", (Stage("stub", "serial"),), heavy=True)
+        groups = (*quick, catalog, COMPAT, *LONG, other)
+        long_ids = {group.id for group in LONG}
+        serial_ids = {COMPAT.id, catalog.id, other.id}
+        priority = ["governance_long", "enterprise_long_47", "enterprise_long_9",
+                    "enterprise_long_131", "enterprise_long_fixed"]
+        first_pair = set(priority[:2])
+        barrier = Barrier(2, timeout=3)
+        lock = Lock()
+        active = set()
+        starts = []
+        finishes = []
+
+        def fake(group, *_):
+            with lock:
+                active.add(group.id)
+                starts.append((group.id, active.copy()))
+            try:
+                if group.id in first_pair:
+                    barrier.wait()
+                return {"group": group.id, "status": "passed"}
+            finally:
+                with lock:
+                    active.remove(group.id)
+                    finishes.append(group.id)
+
+        submitted = []
+
+        class RecordingExecutor(runner.ThreadPoolExecutor):
+            def submit(self, fn, group, *args):
+                submitted.append(group.id)
+                return super().submit(fn, group, *args)
+
+        with patch.object(runner, "ThreadPoolExecutor", RecordingExecutor), \
+                patch.object(runner, "execute_group", side_effect=fake):
+            reports = runner.run_groups(groups, None, None, None, None, 2, release=True)
+        self.assertEqual(submitted, [*(group.id for group in quick), *priority])
+        self.assertEqual({group for group, _ in starts[:len(quick)]}, {group.id for group in quick})
+        self.assertEqual({group for group, _ in starts[len(quick):len(quick)+len(LONG)]}, long_ids)
+        self.assertEqual(max(len(together) for _, together in starts), 2)
+        for group, together in starts:
+            if group in long_ids:
+                self.assertTrue(together <= long_ids)
+            if group in serial_ids:
+                self.assertEqual(together, {group})
+        self.assertEqual([group for group, _ in starts if group in serial_ids],
+                         [COMPAT.id, catalog.id, other.id])
+        self.assertCountEqual(finishes, (group.id for group in groups))
+        # Same order as the old quick-then-heavy result grouping, not execution order.
+        self.assertEqual([result["group"] for result in reports],
+                         ["quick-a", "quick-b", COMPAT.id, catalog.id, *(group.id for group in LONG), other.id])
+
+    def test_only_exact_independent_long_signature_can_join_release_batch(self):
+        self.assertTrue(all(runner.can_parallelize_civilian_long(group) for group in LONG))
+        original = LONG[0]
+        stage = original.stages[0]
+        self.assertFalse(runner.can_parallelize_civilian_long(replace(original, id="other-long")))
+        self.assertFalse(runner.can_parallelize_civilian_long(replace(original, heavy=False)))
+        self.assertFalse(runner.can_parallelize_civilian_long(replace(original, stages=(stage, stage))))
+        for altered in (replace(stage, script="other"), replace(stage, label="other"),
+                        replace(stage, env=()), replace(stage, fixtures=(("VOYAGER_F", "v3"),))):
+            self.assertFalse(runner.can_parallelize_civilian_long(replace(original, stages=(altered,))))
+        self.assertFalse(runner.can_parallelize_civilian_long(ALL["world_catalog"]))
+        self.assertFalse(runner.can_parallelize_civilian_long(COMPAT))
+
+    def test_release_executor_preserves_replay_order_isolation_and_failures(self):
+        stages = (Stage("stub", "write", (("VOYAGER_R65_STAGE", "write"),)),
+                  Stage("stub", "resume", (("VOYAGER_R65_STAGE", "resume"),)))
+        replay = Group("civil-replay", stages)
+        broken = Group("civil-failed-replay", stages)
+        observed = {}
+
+        def fake(_engine, _project, env, _argv, log, *_):
+            key = log.parent.name
+            observed.setdefault(key, []).append((env.get("VOYAGER_R65_STAGE"), env["XDG_DATA_HOME"]))
+            failing = key == broken.id
+            return {"status": "failed" if failing else "passed",
+                    "counts": {"assertions": 1, "failures": int(failing)}}
+
+        with tempfile.TemporaryDirectory() as work, patch.object(runner, "invoke", side_effect=fake):
+            root = Path(work)
+            reports = runner.run_groups((replay, broken, LONG[0]), root, {}, root, {}, 2, release=True)
+        self.assertEqual([stage for stage, _ in observed[replay.id]], ["write", "resume"])
+        self.assertEqual(observed[replay.id][0][1], observed[replay.id][1][1])
+        self.assertNotEqual(observed[replay.id][0][1], observed[broken.id][0][1])
+        self.assertNotEqual(observed[replay.id][0][1], observed[LONG[0].id][0][1])
+        self.assertEqual([result["status"] for result in reports], ["passed", "failed", "passed"])
+        self.assertEqual([stage["status"] for stage in reports[1]["stages"]], ["failed", "blocked"])
+        self.assertEqual(len(observed[broken.id]), 1)
+
+    def test_release_worker_exception_drains_phase_and_aborts_later_phases(self):
+        first, other = LONG[:2]
+        quick = Group("quick", (Stage("stub", "quick"),))
+        completed = []
+        started = []
+        barrier = Barrier(2, timeout=3)
+
+        def fake(group, *_):
+            started.append(group.id)
+            if group == quick:
+                return {"group": group.id, "status": "passed"}
+            barrier.wait()
+            if group == first:
+                raise runner.GateError("synthetic worker failure")
+            completed.append(group.id)
+            return {"group": group.id, "status": "passed"}
+
+        with patch.object(runner, "execute_group", side_effect=fake):
+            with self.assertRaisesRegex(runner.GateError, "synthetic worker failure"):
+                runner.run_groups((quick, COMPAT, first, other), None, None, None, None, 2, release=True)
+        self.assertEqual(started[0], quick.id)
+        self.assertCountEqual(started[1:], [first.id, other.id])
+        self.assertEqual(completed, [other.id])
+
+    def test_warm_does_not_change_heavy_group_scheduling(self):
+        work = Group("quick", (Stage("stub", "quick"),))
+        starts = []
+
+        def fake(group, *_):
+            starts.append(group.id)
+            return {"group": group.id, "status": "passed"}
+
+        with patch.object(runner, "execute_group", side_effect=fake):
+            runner.run_groups((*LONG, work), None, None, None, None, 2)
+        self.assertEqual(starts, [work.id, *(group.id for group in LONG)])
 
     def test_native_runtime_follows_release_platform(self):
         with tempfile.TemporaryDirectory() as work:
