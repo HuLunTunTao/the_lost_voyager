@@ -116,8 +116,8 @@ func _legacy() -> void:
 	var filename := OS.get_environment("VOYAGER_IDENTITY_LEGACY")
 	var digest := FileAccess.get_sha256(filename)
 	var result := RpgSession.continue_saved_game(filename)
-	check(result.ok and result.migrated_from==0 and digest==FileAccess.get_sha256(filename),
-		"真正上一版 v16 原地读，不升格式，不改源文件")
+	check(result.ok and result.migrated_from==RpgSaveStore.PUBLIC_RACK_VERSION and digest==FileAccess.get_sha256(filename),
+		"真实旧版 v16 在内存补入空联络案卷，既有人物档源文件不改")
 	if not result.ok: return
 	var station := await _station()
 	var s := RpgSession.state

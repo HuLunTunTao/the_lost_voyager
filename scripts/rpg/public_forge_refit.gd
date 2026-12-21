@@ -229,6 +229,69 @@ func advance(s: UniverseState,cycle: int) -> void:
 		_fiscal(s,"rack_refit_paid",WORK_FEE)
 		_updated(s,&"complete")
 
+## 可附于公开联络申请的已完工材料验收。看实际账证，不把申报、现货或承包商工费算给本人。
+func liaison_evidence(s: UniverseState) -> Array[int]:
+	if not _current_terms(s) or not _completed_liaison_receipt(s): return []
+	var actual := _liaison_entries(s)
+	if actual[0]<=0 or actual[1]<=actual[0] or actual[2]<=actual[1]:
+		return []
+	return actual
+
+
+## 审签案卷引用原三张账证。仍在保存窗口的记录必须逐张匹配；
+## 有界流水真正淘汰的旧行不阻止读取历史案卷，也不能据此申请新权利。
+func retained_liaison_evidence(s: UniverseState, ids: Array[int], allow_retirement: bool) -> bool:
+	if ids.size()!=3 or not _completed_liaison_receipt(s): return false
+	var actual := _liaison_entries(s)
+	var accounts := [TREASURY,"player",String(OPERATOR)]
+	for i in accounts.size():
+		if actual[i]>0:
+			if actual[i]!=ids[i]: return false
+		elif actual[i]<0 or not allow_retirement:
+			return false
+		else:
+			var rows := s.ledger.journal.history(accounts[i])
+			if rows.size()!=FundsJournal.ACCOUNT_LIMIT or int(rows.back().get("seq",0))<=ids[i]:
+				return false
+	return true
+
+
+func _completed_liaison_receipt(s: UniverseState) -> bool:
+	return phase==Phase.COMPLETE and completed_at>0 and held.is_empty() and custody.is_empty() \
+		and s.ledger.cash(ESCROW)==0 and receipt.get("reference")==project_ref()+"/materials" \
+		and receipt.get("gross")==material_bill and int(receipt.get("tax",-1))>=0 \
+		and int(receipt.get("net",0))+int(receipt.get("tax",-1))==material_bill \
+		and int(receipt.get("cycle",-1))>=filed+REVIEW_TICKS and int(receipt.get("cycle",-1))<expires \
+		and completed_at>=int(receipt.get("cycle",-1))+BUILD_TICKS
+
+
+func _liaison_entries(s: UniverseState) -> Array[int]:
+	var ref := project_ref()
+	return [
+		_liaison_row(s,TREASURY,ref,TREASURY,ESCROW,material_bill+WORK_FEE,
+			"三叉公共堆架 · 地方批准托管",filed+REVIEW_TICKS),
+		_liaison_row(s,"player",ref+"/materials",ESCROW,"player",int(receipt.get("net",0)),
+			"三叉公共堆架 · 验收材料",int(receipt.get("cycle",-1))),
+		_liaison_row(s,String(OPERATOR),ref+"/work",ESCROW,String(OPERATOR),WORK_FEE,
+			"三叉公共堆架 · 完工工费",completed_at),
+	]
+
+
+# 0 is absent; -1 is present but contradictory (or has an impossible amount).
+func _liaison_row(s: UniverseState, account: String, ref: String, src: String, dst: String, amount: int,
+		reason: String, at: int) -> int:
+	if amount<=0: return -1
+	var id := 0
+	for row: Dictionary in s.ledger.journal.history(account):
+		if row.get("ref")!=ref: continue
+		if id>0 or row.get("src")!=src or row.get("dst")!=dst or row.get("actor")!=String(SIGNER) \
+			or row.get("reason")!=reason or row.get("cycle")!=at or row.get("amount")!=amount \
+			or row.get("delta")!=(amount if account==dst else -amount) or int(row.get("seq",0))<1:
+			return -1
+		id = int(row.seq)
+	return id
+
+
 func _transfer_to_public_custody(s: UniverseState,cycle: int) -> void:
 	# The supplier was paid once on acceptance. Cancel only the unpaid work, and preserve the goods
 	# already acquired for this public project under their original authority; they are not new market stock.

@@ -4,6 +4,11 @@ extends PanelContainer
 var _state: UniverseState
 var _well: StringName
 var _revision := ""
+var _rack_intent: StringName
+var _rack_ref := ""
+var _rack_proof: Array[int] = []
+var _rack_case_id := 0
+var _rack_case_revision := 0
 
 func _ready() -> void:
 	%Principal.item_selected.connect(func(_index: int) -> void: _choices())
@@ -15,6 +20,7 @@ func _ready() -> void:
 	%Accept.pressed.connect(_respond.bind(&"accept"))
 	%Counter.pressed.connect(_respond.bind(&"counter"))
 	%Reject.pressed.connect(_respond.bind(&"reject"))
+	%RackAction.pressed.connect(_rack_action)
 
 func bind(s: UniverseState, well: StringName) -> void:
 	_state = s
@@ -65,13 +71,85 @@ func _choices() -> void:
 	%Invite.visible = not active and qualified and r.holder==party
 	%Mediate.visible = not active and qualified and stage==GovernmentPeerService.Relation.LOCAL_DISPUTE
 	%Pact.visible = not active and qualified and stage==GovernmentPeerService.Relation.SETTLED
-	var can_reply := active and qualified and item.awaiting==party
+	var can_reply := active and qualified and item.awaiting==party and not s.peer_claims.is_rack_case(item)
 	%Accept.visible = can_reply
 	%Counter.visible = can_reply and item.kind==PeerClaim.Kind.CLAIM
 	%Counter.disabled = can_reply and item.revision>=5
 	%Reject.visible = can_reply
 	%Terms.visible = %Claim.visible or %Counter.visible
 	%Rights.text = "本方有本案有效联络权" if qualified else "可凭至少 +12 的本地具名履约信誉申请民事联络权。"
+
+	_rack_choices(s,party,item)
+
+
+func _rack_choices(s: UniverseState, party: StringName, item: PeerClaim) -> void:
+	_rack_intent = &""
+	%RackCard.visible = _well==PublicForgeRefit.WELL and party==PublicForgeRefit.GOVERNMENT
+	if not %RackCard.visible: return
+	var service := s.peer_claims
+	var dossier := service.rack_liaison
+	_rack_ref = s.forge_refit.project_ref()
+	%RackRecord.text = "民用堆架 #%d · 任期 %d" % [s.forge_refit.serial,s.forge_refit.term] if s.forge_refit.serial>0 else "尚无公用堆架项目"
+	%RackAction.hide()
+	var signer := PersonDirectory.title(s,String(PublicForgeRefit.SIGNER))
+	var r := s.governance.region(_well)
+	var government := s.governance.governments.get(party) as GovernmentState
+	if dossier.phase!=RackLiaison.Phase.NONE:
+		%RackSigner.text = "案卷审签人：%s · 第 %d 任期" % [signer,dossier.term]
+	elif r and r.holder==party and government and government.leader==PublicForgeRefit.SIGNER:
+		%RackSigner.text = "受理：%s · 赤铁自治政府" % signer
+	else:
+		%RackSigner.text = "原项目审签主体当前不受理"
+	match dossier.phase:
+		RackLiaison.Phase.REVIEW:
+			%RackStatus.text = "已报送公用堆架验收凭据 · 第 %d 周期审签" % (dossier.filed+RackLiaison.REVIEW_TICKS)
+			return
+		RackLiaison.Phase.DENIED:
+			%RackStatus.text = "审签未通过：本人收据、管辖或该任期条件已失效。"
+			return
+		RackLiaison.Phase.ISSUED:
+			if not service.rack_active(s,_well,party):
+				%RackStatus.text = "已失效：不再满足原期权限。原记录仍在。"
+				return
+			if dossier.referral>0:
+				%RackStatus.text = "已转送原听证案 #%d 至零补偿调停案 #%d。" % [dossier.hearing,dossier.referral]
+			elif service.can_refer_rack(s,_well,party,item):
+				%RackStatus.text = "听证案 #%d 尚未签署，可登记意见并转送零补偿调停。" % item.id
+				_rack_case_id = item.id
+				_rack_case_revision = item.revision
+				_rack_intent = &"refer"
+				%RackAction.text = "登记意见并转送调停"
+			elif service.can_convene_rack(s,_well,party):
+				%RackStatus.text = "本任期联络权获签。只可召集一次本区听证。"
+				_rack_intent = &"convene"
+				%RackAction.text = "召集本区公开听证"
+			elif dossier.hearing==0:
+				%RackStatus.text = "联络权已获签；等待对方有独立预算且本区没有待决案件。"
+			else:
+				%RackStatus.text = "本期听证案 #%d 不再接受转送；未另开新案。" % dossier.hearing
+		_:
+			_rack_proof = service.rack_offer(s,_well,party)
+			if not _rack_proof.is_empty():
+				%RackStatus.text = "公共堆架已验收，你是这张材料凭据的受领人；可提交独立审签。"
+				_rack_intent = &"apply"
+				%RackAction.text = "以完工项目申请本区联络"
+			else:
+				%RackStatus.text = "需本任期正式完工，以及可核对的本人材料凭据。申报、现货或在建均不足。"
+	%RackAction.visible = not _rack_intent.is_empty()
+
+
+func _rack_action() -> void:
+	if not _state: return
+	var s := _state
+	var party := _principal()
+	var result: Dictionary
+	match _rack_intent:
+		&"apply": result = s.peer_claims.apply_rack_liaison(s,&"player",_well,party,_rack_ref,_rack_proof)
+		&"convene": result = s.peer_claims.convene_rack(s,&"player",_well,party,_rack_ref)
+		&"refer": result = s.peer_claims.refer_rack(s,&"player",_well,party,_rack_case_id,_rack_case_revision)
+		_: return
+	%Feedback.text = result.reason
+
 
 func _authorize() -> void:
 	%Feedback.text = _state.peer_claims.authorize(_state,&"player",_principal()).reason

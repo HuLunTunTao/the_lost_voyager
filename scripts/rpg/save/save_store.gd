@@ -6,7 +6,8 @@ const MAGIC := 0x56524731
 # v11 uses the existing voyage graph, but v10 cannot honor waiting-to-unload.
 ## 12 / 13 are archived, incompatible side experiments and never official save formats.
 ## 15 was the unpublished R17 review draft; it cannot safely represent cancellation custody.
-const VERSION := 16
+const VERSION := 17
+const PUBLIC_RACK_VERSION := 16
 const PRIVATE_FORGE_VERSION := 14
 const ORE_LIFT_VERSION := 11
 const SUPPLY_TRAIL_VERSION := 10
@@ -74,7 +75,7 @@ static func snapshot(s: UniverseState) -> Dictionary:
 		"messages":_refs(s.tablet.messages),"favorites":Array(book.favorites),"recent":Array(book.recent)}}
 
 static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
-	if version not in [VERSION,PRIVATE_FORGE_VERSION] and (version<LEGACY_VERSION or version>ORE_LIFT_VERSION): return _fail("未支持的存档版本")
+	if version not in [VERSION,PUBLIC_RACK_VERSION,PRIVATE_FORGE_VERSION] and (version<LEGACY_VERSION or version>ORE_LIFT_VERSION): return _fail("未支持的存档版本")
 	var legacy := version==LEGACY_VERSION
 	if not data is Dictionary or data.size()!=10 or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
 		return _fail("存档主结构无效")
@@ -207,14 +208,20 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 		var old: Variant = data.state.get("fields")
 		if not old is Dictionary or old.has("forge_commerce"): return _fail("旧版夹带私有制造账户")
 		old["forge_commerce"] = RpgSaveGraph.new().encode(candidate.forge_commerce)
-	if version<VERSION:
+	if version<PUBLIC_RACK_VERSION:
 		var old: Variant = data.state.get("fields")
 		if not old is Dictionary or old.has("forge_refit"): return _fail("旧档夹带公共堆架工程")
 		old["forge_refit"] = RpgSaveGraph.new().encode(candidate.forge_refit)
+	if version>=PEER_VERSION and version<VERSION:
+		var fields: Variant = data.state.get("fields")
+		if not fields is Dictionary or not fields.get("peer_claims") is Dictionary \
+				or not fields.peer_claims.get("fields") is Dictionary or fields.peer_claims.fields.has("rack_liaison"):
+			return _fail("旧版双边登记夹带堆架联络权")
+		fields.peer_claims.fields["rack_liaison"] = RpgSaveGraph.new().encode(candidate.peer_claims.rack_liaison)
 	var codec := RpgSaveGraph.new()
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
-	if version<VERSION and not candidate.forge_refit.setup(candidate): return _fail("旧档夹带公共堆架托管")
+	if version<PUBLIC_RACK_VERSION and not candidate.forge_refit.setup(candidate): return _fail("旧档夹带公共堆架托管")
 	if version<PRIVATE_FORGE_VERSION and not candidate.forge_commerce.setup(candidate): return _fail("旧版资金图夹带私有制造账户")
 	if version<ORE_LIFT_VERSION:
 		for loaded_ship in candidate.economy.fleet.ships.values():
@@ -257,7 +264,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,FACILITY_REVIEW_VERSION,SUPPLY_TRAIL_VERSION,ORE_LIFT_VERSION,PRIVATE_FORGE_VERSION,VERSION]:
+	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,FACILITY_REVIEW_VERSION,SUPPLY_TRAIL_VERSION,ORE_LIFT_VERSION,PRIVATE_FORGE_VERSION,PUBLIC_RACK_VERSION,VERSION]:
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)

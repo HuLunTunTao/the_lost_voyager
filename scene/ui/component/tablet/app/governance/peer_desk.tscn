@@ -1,4 +1,4 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/peer_desk.gd" id="1"]
 [sub_resource type="StyleBoxFlat" id="Card"]
 bg_color = Color(0.064,0.132,0.169,1)
@@ -8,6 +8,15 @@ content_margin_left = 14.0
 content_margin_top = 12.0
 content_margin_bottom = 12.0
 content_margin_right = 14.0
+
+[sub_resource type="StyleBoxFlat" id="RackCardStyle"]
+bg_color = Color(0.041,0.105,0.118,1)
+border_width_left = 2
+border_color = Color(0.49,0.72,0.61,1)
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_bottom = 8.0
+content_margin_right = 10.0
 
 [node name="PeerDesk" type="PanelContainer"]
 theme_override_styles/panel = SubResource("Card")
@@ -48,6 +57,41 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 autowrap_mode = 3
+[node name="RackCard" type="PanelContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("RackCardStyle")
+[node name="Lines" type="VBoxContainer" parent="Body/RackCard"]
+layout_mode = 2
+theme_override_constants/separation = 5
+[node name="Heading" type="Label" parent="Body/RackCard/Lines"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.52,0.85,0.72,1)
+text = "公共工程 · 本区联络"
+[node name="RackRecord" type="Label" parent="Body/RackCard/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+[node name="RackSigner" type="Label" parent="Body/RackCard/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+[node name="RackStatus" type="Label" parent="Body/RackCard/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+[node name="Limits" type="Label" parent="Body/RackCard/Lines"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.56,0.69,0.73,1)
+text = "仅召集、转送本区听证。不得同意、拒绝或还价治权条款，不得拨款。"
+autowrap_mode = 3
+[node name="RackAction" type="Button" parent="Body/RackCard/Lines"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="Terms" type="HBoxContainer" parent="Body"]
 unique_name_in_owner = true
 layout_mode = 2

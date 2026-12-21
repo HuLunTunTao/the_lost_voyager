@@ -100,6 +100,7 @@ static func check(s: UniverseState) -> String:
 	if unresolved>1 or s.disputes.next_id<1 or s.disputes.cases.size()>JurisdictionDisputes.LIMIT:
 		return "民事争议序号"
 	var peer := s.peer_claims
+	if not peer.valid_rack_state(s): return "三叉听证联络案卷或案件范围"
 	if peer.cases.size()>GovernmentPeerService.LIMIT or peer.next_id<1:
 		return "双边案记录数"
 	var peer_id := peer.next_id

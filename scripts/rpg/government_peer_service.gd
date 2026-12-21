@@ -9,10 +9,12 @@ const PACT_SHARE := 12
 const MIN_RESERVE := 30
 
 enum Relation { ORDINARY, TALKS, LOCAL_DISPUTE, SETTLED, COOPERATION }
+enum RackStep { NONE, HEARING, REFERRAL }
 var mandates: Dictionary = {}
 var cases: Array[PeerClaim] = []
 var relations: Dictionary = {}
 var next_id := 1
+var rack_liaison := RackLiaison.new()
 
 static func relation_label(status: int) -> String:
 	return ["正常往来","会谈中（无强制行动）","局部政治争议","已降级／解决","民用合作生效"][status]
@@ -40,6 +42,112 @@ func authorize(s: UniverseState, actor: StringName, gov: StringName) -> Dictiona
 	mandates[gov] = true
 	s.market_changed.emit()
 	return _result(true,"已签发限于两个试点辖区的民事联络授权；不是政府首脑或军事任命")
+
+func rack_offer(s: UniverseState, well: StringName, gov: StringName) -> Array[int]:
+	if well!=PublicForgeRefit.WELL or gov!=PublicForgeRefit.GOVERNMENT or qualified(s,gov) or not s.reputation.permits(gov,&"player"):
+		return []
+	if rack_liaison.phase!=RackLiaison.Phase.NONE: return []
+	return s.forge_refit.liaison_evidence(s)
+
+
+func apply_rack_liaison(s: UniverseState, actor: StringName, well: StringName, gov: StringName,
+		project: String, expected: Array[int]) -> Dictionary:
+	var proof := rack_offer(s,well,gov)
+	if actor!=&"player" or project!=s.forge_refit.project_ref() or proof.is_empty() or proof!=expected:
+		return _result(false,"须是本任期已完工的实名材料验收；无有效新申请。")
+	var docket := RackLiaison.new()
+	docket.project = project
+	docket.person = actor
+	docket.authority = gov
+	docket.signer = PublicForgeRefit.SIGNER
+	docket.well = well
+	docket.term = s.forge_refit.term
+	docket.evidence = proof
+	docket.phase = RackLiaison.Phase.REVIEW
+	docket.filed = s.clock.cycle
+	rack_liaison = docket
+	s.market_changed.emit()
+	return _result(true,"已向赤铁自治政府现任签署人送审，只申请琥珀炉本任期听证联络。")
+
+
+func _review_rack(s: UniverseState) -> void:
+	var docket := rack_liaison
+	if not docket or docket.phase!=RackLiaison.Phase.REVIEW or s.clock.cycle<docket.filed+RackLiaison.REVIEW_TICKS: return
+	docket.reviewed = s.clock.cycle
+	docket.phase = RackLiaison.Phase.ISSUED if docket.same_term(s) \
+		and s.forge_refit.liaison_evidence(s)==docket.evidence else RackLiaison.Phase.DENIED
+	s.market_changed.emit()
+
+
+func rack_active(s: UniverseState, well: StringName, gov: StringName) -> bool:
+	return rack_liaison!=null and well==rack_liaison.well and gov==rack_liaison.authority \
+		and rack_liaison.phase==RackLiaison.Phase.ISSUED and rack_liaison.same_term(s)
+
+
+func _rack_pair(s: UniverseState, well: StringName, gov: StringName) -> Array[StringName]:
+	if not rack_active(s,well,gov) or qualified(s,gov):
+		return []
+	var pair := available_pair(s,well)
+	return pair if pair.size()==2 and pair[0]==gov and not qualified(s,pair[1]) else []
+
+
+func can_convene_rack(s: UniverseState, well: StringName, gov: StringName) -> bool:
+	var pair := _rack_pair(s,well,gov)
+	var prior := current(well)
+	return not pair.is_empty() and rack_liaison.hearing==0 and relation(well)==Relation.ORDINARY \
+		and (not prior or not prior.active()) and _money(s,_capital(s,pair[1]),MIN_ACCEPT)
+
+
+func convene_rack(s: UniverseState, actor: StringName, well: StringName, gov: StringName, project: String) -> Dictionary:
+	if actor!=&"player" or not can_convene_rack(s,well,gov) or project!=rack_liaison.project:
+		return _result(false,"本任期权限、对方预算或听证案号不符；未发案。")
+	var pair := _rack_pair(s,well,gov)
+	return _file(s,well,pair[1],gov,gov,PeerClaim.Kind.CLAIM,MIN_ACCEPT,RackStep.HEARING)
+
+
+func can_refer_rack(s: UniverseState, well: StringName, gov: StringName, item: PeerClaim) -> bool:
+	return item!=null and not _rack_pair(s,well,gov).is_empty() and item.id==rack_liaison.hearing \
+		and rack_liaison.referral==0 and item.active() and item.kind==PeerClaim.Kind.CLAIM \
+		and item.awaiting==gov and s.clock.cycle<item.deadline and _valid(s,item)
+
+
+func refer_rack(s: UniverseState, actor: StringName, well: StringName, gov: StringName,
+		case_id: int, revision: int) -> Dictionary:
+	var item := current(well)
+	if actor!=&"player" or not can_refer_rack(s,well,gov,item) or item.id!=case_id or item.revision!=revision:
+		return _result(false,"仅可转送该案卷的当前未签署提案；没有批准或驳回。")
+	# Record the referral, not a sovereign rejection. The original proposal can never settle.
+	item.status = PeerClaim.Status.SUPERSEDED
+	item.revision += 1
+	item.closed = s.clock.cycle
+	item.note = "联络员登记意见并转送调停。原条件未获批准或驳回，无移交与付款。"
+	return _file(s,well,gov,item.claimant,gov,PeerClaim.Kind.MEDIATION,0,RackStep.REFERRAL)
+
+
+func is_rack_case(item: PeerClaim) -> bool:
+	return rack_liaison!=null and item.id in [rack_liaison.hearing,rack_liaison.referral]
+
+
+func valid_rack_state(s: UniverseState) -> bool:
+	if not rack_liaison: return true
+	if not rack_liaison.valid_state(s) or rack_liaison.hearing>=next_id or rack_liaison.referral>=next_id:
+		return false
+	for item: PeerClaim in cases:
+		if not is_rack_case(item): continue
+		var hearing := item.id==rack_liaison.hearing
+		if item.well!=rack_liaison.well or item.term!=rack_liaison.term or item.incumbent!=rack_liaison.authority \
+				or item.player_signatory!=rack_liaison.authority or item.status==PeerClaim.Status.COUNTERED \
+				or item.status==PeerClaim.Status.REJECTED or item.opened<rack_liaison.reviewed:
+			return false
+		if hearing:
+			if item.kind!=PeerClaim.Kind.CLAIM or item.counterpart!=rack_liaison.authority \
+					or item.awaiting!=rack_liaison.authority or item.amount!=MIN_ACCEPT or item.status==PeerClaim.Status.AGREED:
+				return false
+		elif item.kind!=PeerClaim.Kind.MEDIATION or item.claimant!=rack_liaison.authority \
+				or item.awaiting!=item.counterpart or item.amount!=0:
+			return false
+	return true
+
 
 func _region_valid(s: UniverseState, r: RegionalState) -> bool:
 	if not r or r.well not in SCOPES or not r.recognized or r.kind!=RegionalState.Authority.GOVERNMENT:
@@ -99,7 +207,7 @@ func invite(s: UniverseState, actor: StringName, well: StringName) -> Dictionary
 	return _file(s,well,pair[1],pair[0],&"",PeerClaim.Kind.CLAIM,MIN_ACCEPT)
 
 func _file(s: UniverseState, well: StringName, from: StringName, to: StringName, represented: StringName,
-		kind: int, fee: int) -> Dictionary:
+		kind: int, fee: int, rack_step := RackStep.NONE) -> Dictionary:
 	var r := s.governance.region(well)
 	var previous := current(well)
 	if previous and previous.active():
@@ -108,7 +216,7 @@ func _file(s: UniverseState, well: StringName, from: StringName, to: StringName,
 		if not _neighbors(s,well,from) or from==r.holder or to!=r.holder or fee<0 or fee>2500 or not _money(s,_capital(s,from),fee):
 			return _result(false,"申请方须与该区相邻、有非负合法补偿预算且不是现任")
 	elif kind==PeerClaim.Kind.MEDIATION:
-		if relation(well)!=Relation.LOCAL_DISPUTE:
+		if relation(well)!=Relation.LOCAL_DISPUTE and rack_step!=RackStep.REFERRAL:
 			return _result(false,"只有公开的局部争议可提出调停")
 		fee = 0
 	elif kind==PeerClaim.Kind.PACT:
@@ -133,6 +241,12 @@ func _file(s: UniverseState, well: StringName, from: StringName, to: StringName,
 	item.answer_at = s.clock.cycle+2
 	item.deadline = s.clock.cycle+10
 	item.note = "发起公开会谈；未改变治权，未扣款。"
+	if rack_step==RackStep.HEARING:
+		rack_liaison.hearing = item.id
+		item.note = "本期联络员召开公开听证；对方条件待转送，无移交、付款或代签。"
+	elif rack_step==RackStep.REFERRAL:
+		rack_liaison.referral = item.id
+		item.note = "转送双方零补偿调停；仅能清理本区公开会谈，不移交治权或拨款。"
 	cases.push_front(item)
 	if cases.size()>LIMIT: cases.pop_back()
 	_mark(s,item,Relation.TALKS)
@@ -145,12 +259,18 @@ func _mark(s: UniverseState,item: PeerClaim,phase: int) -> void:
 
 func respond(s: UniverseState,actor: StringName,well: StringName,case_id: int,revision: int,reply: StringName,fee := 0) -> Dictionary:
 	var item := current(well)
-	if actor!=&"player" or not item or item.id!=case_id or item.revision!=revision or not item.active() 			or not qualified(s,item.awaiting) or qualified(s,item.claimant if item.awaiting==item.counterpart else item.counterpart):
+	if actor!=&"player" or not item or item.id!=case_id or item.revision!=revision or not item.active() or is_rack_case(item) 			or not qualified(s,item.awaiting) or qualified(s,item.claimant if item.awaiting==item.counterpart else item.counterpart):
 		return _result(false,"当前代表没有本版本答复权")
 	return _respond(s,item,reply,fee)
 
 func _valid(s: UniverseState,item: PeerClaim) -> bool:
 	var r := s.governance.region(item.well)
+	if is_rack_case(item):
+		var pair := _rack_pair(s,item.well,item.player_signatory)
+		var expected_kind := PeerClaim.Kind.CLAIM if item.id==rack_liaison.hearing else PeerClaim.Kind.MEDIATION
+		return not pair.is_empty() and _region_valid(s,r) and r.term==item.term and r.holder==item.incumbent \
+			and item.kind==expected_kind and (expected_kind==PeerClaim.Kind.CLAIM or item.amount==0) \
+			and item.claimant in pair and item.counterpart in pair
 	return _region_valid(s,r) and r.term==item.term and r.holder==item.incumbent 		and (item.player_signatory==&"" or qualified(s,item.player_signatory))
 
 func _finish(s: UniverseState,item: PeerClaim,status: int,state: int,msg: String) -> Dictionary:
@@ -186,12 +306,16 @@ func _respond(s: UniverseState,item: PeerClaim,reply: StringName,fee := 0) -> Di
 	return _result(false,"未知答复")
 
 func _execute(s: UniverseState,item: PeerClaim) -> Dictionary:
+	var rack_only := is_rack_case(item)
+	if rack_only and (item.kind!=PeerClaim.Kind.MEDIATION or item.amount!=0):
+		return _result(false,"联络员案卷不能签署治权或资金条款。")
 	var r := s.governance.region(item.well)
 	var left := _capital(s,item.claimant)
 	var right := _capital(s,item.counterpart)
 	var ref := item.case_ref()
-	var state := Relation.SETTLED
-	var reason := "双方签署调停，撤下局部争议；现任和资产不变。"
+	var state := Relation.ORDINARY if rack_only else Relation.SETTLED
+	var reason := "双方确认调停意见，原条件未签署；不进入移交或港务合作。" if rack_only \
+		else "双方签署调停，撤下局部争议；现任和资产不变。"
 	match item.kind:
 		PeerClaim.Kind.CLAIM:
 			if not _money(s,left,item.amount) or not right:
@@ -218,23 +342,30 @@ func _execute(s: UniverseState,item: PeerClaim) -> Dictionary:
 			r.activity.peer_received += 2*PACT_SHARE
 			state = Relation.COOPERATION
 			reason = "签署互惠港务合作，各 12 Cr 入试点地方金库；不转让治权。"
-	s.reputation.record(s,item.claimant,item.counterpart,5,"有归因的公开双边签署",ref)
-	s.reputation.record(s,item.counterpart,item.claimant,5,"有归因的公开双边签署",ref)
+	if not rack_only:
+		s.reputation.record(s,item.claimant,item.counterpart,5,"有归因的公开双边签署",ref)
+		s.reputation.record(s,item.counterpart,item.claimant,5,"有归因的公开双边签署",ref)
 	return _finish(s,item,PeerClaim.Status.AGREED,state,reason)
 
 func advance(s: UniverseState) -> void:
+	_review_rack(s)
 	for item: PeerClaim in cases:
 		if not item.active(): continue
 		if not _valid(s,item):
 			_finish(s,item,PeerClaim.Status.SUPERSEDED,Relation.ORDINARY,"任期或联络权已变；旧案失效，无付款。")
 		elif s.clock.cycle>=item.deadline:
-			_finish(s,item,PeerClaim.Status.EXPIRED,Relation.LOCAL_DISPUTE if item.kind!=PeerClaim.Kind.PACT else Relation.SETTLED,
-				"双方未签署；不发生移交，争议仅限该辖区。")
+			var expired_relation := Relation.ORDINARY if is_rack_case(item) else (Relation.LOCAL_DISPUTE if item.kind!=PeerClaim.Kind.PACT else Relation.SETTLED)
+			_finish(s,item,PeerClaim.Status.EXPIRED,expired_relation,
+				"听证或调停到期，原条件未签署；没有移交。" if is_rack_case(item) else "双方未签署；不发生移交，争议仅限该辖区。")
 		elif s.clock.cycle>=item.answer_at and not qualified(s,item.awaiting):
+			# A limited hearing waits only for a referral. Never convert the unsigned
+			# original terms into automatic agreement by an NPC.
+			if is_rack_case(item) and item.kind==PeerClaim.Kind.CLAIM: continue
 			if item.kind!=PeerClaim.Kind.CLAIM or item.amount>=MIN_ACCEPT:
 				var result := _respond(s,item,&"accept")
 				if not result.ok:
-					_finish(s,item,PeerClaim.Status.SUPERSEDED,Relation.LOCAL_DISPUTE if item.kind!=PeerClaim.Kind.PACT else Relation.SETTLED,result.reason)
+					var failed_relation := Relation.ORDINARY if is_rack_case(item) else (Relation.LOCAL_DISPUTE if item.kind!=PeerClaim.Kind.PACT else Relation.SETTLED)
+					_finish(s,item,PeerClaim.Status.SUPERSEDED,failed_relation,result.reason)
 			elif item.amount>=70 and item.revision<5:
 				_respond(s,item,&"counter",MIN_ACCEPT)
 			else:

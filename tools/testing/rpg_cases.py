@@ -72,6 +72,7 @@ SHORT = (
            ("write", "control", "deliver", "build", "reopen")),
     replay("public_forge_refit_guards", "public_forge_refit", "VOYAGER_PUBLIC_FORGE_STAGE", ("guards",)),
     replay("refit_handoff", "refit_handoff", "VOYAGER_REFIT_HANDOFF_STAGE", ("write", "resume", "reopen")),
+    replay("rack_liaison", "rack_liaison", "VOYAGER_RACK_LIAISON", ("write", "apply", "hear", "refer", "reopen")),
     replay("managed_dividend", "managed_dividend", "VOYAGER_MANAGED_DIVIDEND_STAGE", ("write", "resume", "reopen")),
     replay("managed_dividend_split", "managed_dividend", "VOYAGER_MANAGED_DIVIDEND_STAGE", ("split",)),
     replay("market_fact", "market_fact", "VOYAGER_MARKET_FACT_STAGE", ("write", "resume", "reopen")),
