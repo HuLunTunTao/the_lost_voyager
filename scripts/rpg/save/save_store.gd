@@ -308,12 +308,16 @@ static func write(s: UniverseState, path := SLOT) -> Dictionary:
 		return _fail("写入后的回读未通过；原存档未改动：" + String(verified.reason))
 	var dst := ProjectSettings.globalize_path(path)
 	var old := ProjectSettings.globalize_path(path+".bak")
+	var preserved := ""
 	if FileAccess.file_exists(path):
 		if _read(path).ok:
 			if DirAccess.rename_absolute(dst,old) != OK:
 				return _fail("无法保留上个有效存档；停止写入")
-		elif DirAccess.remove_absolute(dst) != OK:
-			return _fail("无法替换损坏的主存档")
+		else:
+			# 损坏主档是玩家证据，不应在修复写入时静默删除。
+			preserved = path+".corrupt-%d-%d" % [Time.get_unix_time_from_system(),Time.get_ticks_usec()]
+			if DirAccess.rename_absolute(dst,ProjectSettings.globalize_path(preserved)) != OK:
+				return _fail("无法保留损坏的主存档；停止写入")
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),dst) != OK:
 		return _fail("无法发布存档，旧备份仍可读取")
-	return {"ok":true,"reason":"已保存"}
+	return {"ok":true,"reason":("已保存；损坏主档保留为 %s" % preserved) if not preserved.is_empty() else "已保存","preserved_corrupt":preserved}
