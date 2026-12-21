@@ -253,12 +253,16 @@ func _route_plan(s: UniverseState,plan: CivicDutyPlan) -> void:
 		plan.note = "经理授权失效，已停止后续采购"
 		return
 	var ship := s.economy.fleet.ships.get(plan.ship) as ConvoyState
+	if ship and not ship.planned_destination.is_empty():
+		plan.note = "等待已排程靠泊或航次完成；未扣款"
+		return
 	if not ship or not s.civil_ops.can_start(s,"player",plan.company,plan.ship,CivilianOperations.FIELD_TASK).ok:
 		plan.note = "等待目的区域可用和本船真实靠泊；未扣款"
 		return
 	if plan.held>0 and plan.home!=ship.station:
 		plan.note = "已有电池在原补给站待领；不会重复买入"
 		return
+	var from_stock := plan.held>0
 	if plan.held==0:
 		var port := s.market_for(ship.station)
 		var offer := port.preview_trade(FUEL,1,true)
@@ -278,7 +282,10 @@ func _route_plan(s: UniverseState,plan: CivicDutyPlan) -> void:
 		plan.enabled = false
 		plan.note = "已购的电池留在本班名下，没有开航"
 		return
-	plan.held = 0
+	if from_stock:
+		plan.held -= 1
+	else:
+		plan.held = 0
 	plan.rounds += 1
 	plan.job = s.civil_ops.jobs[plan.ship].id
 	plan.note = "已耗用一组真实电池并出发，候补舰没有扣款"

@@ -38,6 +38,7 @@ var _manager_rows: VBoxContainer
 var _manager_pager: HBoxContainer
 var _meeting_focus_id := 0
 var _dividend_ref := ""
+var _berth_feedback := ""
 
 
 func _ready() -> void:
@@ -110,6 +111,7 @@ func _list_all() -> void:
 
 func _choose(key: String, tab: int = Section.OVERVIEW) -> void:
 	_dividend_ref = ""
+	_berth_feedback = ""
 	_clear_picker()
 	if key != selected:
 		alert_page = 0
@@ -550,6 +552,8 @@ func _assets(co: CompanyState, activity: Activity) -> void:
 			_note(stations,"%s   /   %s" % [_well_name(state.station_well(station.station_id)),station.display_name],18)
 	if not asset.is_empty():
 		_button(main,"查看企业全部资产",_choose.bind(selected,Section.ASSETS))
+	if not _berth_feedback.is_empty():
+		_note(main,_berth_feedback,18)
 	var recovery_context := {}
 	for ship: ConvoyState in fleet:
 		if not asset.is_empty() and asset != ship.id: continue
@@ -560,6 +564,16 @@ func _assets(co: CompanyState, activity: Activity) -> void:
 		_note(card,"船长：%s   ·   载量 %d / %d   ·   舰体 %d" % [
 			"未分配" if ship.captain.is_empty() else state.equity.title(ship.captain),ship.quantity,ship.capacity,ship.hp],18)
 		_button(card,"查看该船航次",_focus_voyages.bind(String(ship.id),-1))
+		if co.manager=="player" and ship.phase==ConvoyState.Phase.DOCKED \
+				and not state.civil_ops.excluded(ship.id):
+			var current_well := state.get_well(ship.well)
+			if current_well:
+				for station in current_well.stations:
+					if station.station_id==ship.station or not station.dockable or not state.market_for(station.station_id): continue
+					if not state.civil_ops.permits_berth(state,co.id,station.station_id): continue
+					var order := _button(card,"调往 %s · %d Cr" % [station.display_name,service.FARE],
+						_order_berth.bind(ship.id,station.station_id))
+					order.name = "OrderBerth_"+String(station.station_id).validate_node_name()
 	if fleet.is_empty():
 		_note(main,"企业尚无货船。由实际经理管理购船和运营。")
 	elif not asset.is_empty() and not fleet.any(func(s: ConvoyState) -> bool: return s.id==asset):
@@ -588,6 +602,12 @@ func _assets(co: CompanyState, activity: Activity) -> void:
 	if delivery==CivilianSupply.YARD_WELL and not state.supply.can_claim_hull(co.id):
 		buy.disabled = true
 		_note(purchase,"双潮工程尚待验收，或船体已登记给其他企业。请在双潮转运市场查看工程。",18)
+
+
+func _order_berth(ship_id: StringName, station_id: StringName) -> void:
+	var result := service.order_berth(state,"player",selected,ship_id,station_id)
+	_berth_feedback = result.get("reason","")
+	_queue()
 
 
 func _rebuild_status(card: VBoxContainer, co: CompanyState, ship: ConvoyState, context: Dictionary) -> bool:

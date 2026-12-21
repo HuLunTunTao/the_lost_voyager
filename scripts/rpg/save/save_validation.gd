@@ -74,7 +74,9 @@ static func check(s: UniverseState) -> String:
 					or (hold!=&"" and (stage!=&"delivery" or ship.phase!=ConvoyState.Phase.INBOUND)):
 				return "灰烬补料航次"
 		if ship.phase in [ConvoyState.Phase.OUTBOUND,ConvoyState.Phase.JUMPING,ConvoyState.Phase.INBOUND]:
-			if not s.get_well(ship.origin) or not s.get_well(ship.destination) or ship.origin==ship.destination 					or (ship.quantity>0 and not s.commodities.has(ship.commodity)):
+			var same_well := ship.origin==ship.destination
+			var valid_berth := same_well and ship.quantity==0 and not ship.origin_station.is_empty() 					and ship.origin_station!=ship.destination_station 					and s.station_in(ship.origin,ship.origin_station)!=null 					and s.station_in(ship.destination,ship.destination_station)!=null 					and s.get_station(ship.destination_station).dockable and s.market_for(ship.destination_station)!=null
+			if not s.get_well(ship.origin) or not s.get_well(ship.destination) 					or (same_well and not valid_berth) 					or (ship.quantity>0 and not s.commodities.has(ship.commodity)):
 				return "在途航次"
 			fares += ship.fee
 		elif ship.quantity!=0 or ship.fee!=0: return "靠泊航次"
@@ -209,7 +211,7 @@ static func check(s: UniverseState) -> String:
 		var plan := civic.plans[key] as CivicDutyPlan
 		var ship := s.economy.fleet.ships.get(plan.ship) as ConvoyState if plan else null
 		if not plan or plan.company!=key or plan.actor!=&"player" or not s.equity.companies.has(key) \
-				or not ship or ship.company!=key or plan.cap<1 or plan.cap>500 or plan.held<0 or plan.held>1 \
+				or not ship or ship.company!=key or plan.cap<1 or plan.cap>500 or plan.held<0 or plan.held>3 \
 				or plan.price_paid<0 or plan.price_paid>500 or plan.job<0 or plan.job>=s.civil_ops.next_id \
 				or plan.rounds<0 or plan.due<0 or plan.paid_job<0 or plan.paid_job>=s.civil_ops.next_id:
 			return "工作班表"

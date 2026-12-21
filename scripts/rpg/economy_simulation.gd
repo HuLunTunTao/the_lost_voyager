@@ -98,7 +98,14 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 	# 轮换调度优先级，避免同一艘船抢走所有高收益航线。
 	var all := fleet.ships.values()
 	for i in all.size():
-		fleet.dispatch(s, all[(i + now_cycle - 1) % all.size()])
+		var vessel := all[(i + now_cycle - 1) % all.size()] as ConvoyState
+		var reserved := false
+		for plan: CivicDutyPlan in s.civic_affairs.plans.values():
+			if plan.enabled and plan.ship==vessel.id:
+				reserved = true
+				break
+		if not reserved or not vessel.planned_destination.is_empty():
+			fleet.dispatch(s, vessel)
 	for station in INDUSTRY:
 		var market := s.market_for(station)
 		if not market:

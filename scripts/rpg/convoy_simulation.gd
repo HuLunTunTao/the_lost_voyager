@@ -38,11 +38,28 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	var risk := int(EnterpriseService.RISKS[co.policy])
 	var route := {}
 	var planned := not c.planned_destination.is_empty()
-	if planned:
+	var same_well_order := planned and c.planned_destination == c.well
+	if same_well_order:
+		var target := c.planned_station
+		c.planned_destination = &""
+		c.planned_station = &""
+		if target.is_empty() or target == c.station:
+			c.status = "待派单"
+			return
+		var berth := s.station_in(c.well,target)
+		if cash <= EnterpriseService.FARE:
+			c.status = "缺周转金"
+			return
+		if not berth or not berth.dockable or not s.market_for(target) or not s.civil_ops.permits_berth(s,c.company,target):
+			c.status = "目的泊位不可用"
+			return
+		# 同井转泊只付一次航费，不产生跨井贸易、采购或销售。
+		route = {"dest":c.well,"from_station":c.station,"to_station":target,"qty":0,"cost":0,"cid":&""}
+	elif planned:
 		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,c.planned_destination,c.station,c.planned_station,c.company)
 		c.planned_destination = &""
 		c.planned_station = &""
-	if route.is_empty():
+	if route.is_empty() and not same_well_order:
 		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,&"",c.station,&"",c.company)
 	# 显式既有航次优先；现有公共采购比日常通勤优先。
 	if not planned and String(route.get("contract","")).is_empty() and CivilianOreLift.entitled(s,c,co):

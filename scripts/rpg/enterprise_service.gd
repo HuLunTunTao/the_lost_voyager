@@ -243,6 +243,34 @@ func _purchase_ship(s: UniverseState, co: CompanyState, well: StringName, count:
 	co.status = "待派单"
 	return {"ok":true, "code":"ok", "id":key, "reason":"货船已交付"}
 
+func order_berth(s: UniverseState, actor: String, id: String, ship_id: StringName, station_id: StringName) -> Dictionary:
+	var co := company(s,id)
+	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
+	if actor!="player" or not co or co.manager!="player" or not ship or ship.company!=co.id:
+		return _fail("只有当值经理可调度本企业货船")
+	if ship.phase!=ConvoyState.Phase.DOCKED or s.civil_ops.excluded(ship.id):
+		return _fail("货船尚未靠泊就绪，不能转泊")
+	if station_id==ship.station:
+		return _fail("货船已在该站点")
+	var berth := s.station_in(ship.well,station_id)
+	if not berth or not berth.dockable or not s.market_for(station_id):
+		return _fail("只能调往同一重力井内可接入的站点")
+	if not s.civil_ops.permits_berth(s,co.id,station_id):
+		return _fail("目的站点当前不接受本企业靠泊")
+	if s.ledger.cash(co.id)<=FARE:
+		return _fail("企业余额不足以支付 %d Cr 航费" % FARE)
+	ship.planned_destination = ship.well
+	ship.planned_station = station_id
+	if ship.ready_cycle>s.clock.cycle:
+		ship.status = "待转泊 · "+berth.display_name
+		s.market_changed.emit()
+		return {"ok":true,"code":"ok","reason":"已预约同井转泊 %s，就绪后扣 %d Cr 航费" % [berth.display_name,FARE]}
+	s.economy.fleet.dispatch(s,ship)
+	if ship.phase==ConvoyState.Phase.DOCKED:
+		return _fail(ship.status if not ship.status.is_empty() else "靠泊调度未生效")
+	s.market_changed.emit()
+	return {"ok":true,"code":"ok","reason":"已排程同井转泊 %s，航费 %d Cr；不采购或销售货物" % [berth.display_name,FARE]}
+
 func top_up(s: UniverseState, actor: String, id: String, amount: int, q: Dictionary) -> Dictionary:
 	var co := company(s, id)
 	if not co or actor != "player" or not s.equity.owners[id].has(actor) or not _claim(s, actor, q):
