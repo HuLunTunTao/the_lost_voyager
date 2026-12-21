@@ -79,19 +79,16 @@ func _clean_ready() -> Dictionary:
 	return {"s":s,"firm":id,"ship":ship}
 
 
-func _deliver_inputs(s: UniverseState) -> void:
+func _load_inputs(s: UniverseState) -> void:
 	_dock(s, &"shepherd")
 	var feed := s.buy_commodity(&"shepherd", CivilianRefinery.FEED, 2)
 	_dock(s, &"red_iron_station")
 	var ore := s.buy_commodity(&"red_iron_station", CivilianRefinery.ORE, 1)
 	_dock(s, SITE)
-	var sell_feed := s.sell_commodity(SITE, CivilianRefinery.FEED, 2)
-	var sell_ore := s.sell_commodity(SITE, CivilianRefinery.ORE, 1)
 	check(feed.get("ok", false) and ore.get("ok", false)
-		and sell_feed.get("ok", false) and sell_ore.get("ok", false)
-		and s.market_for(SITE).stock_of(CivilianRefinery.FEED) >= 2
-		and s.market_for(SITE).stock_of(CivilianRefinery.ORE) >= 1,
-		"通过正常交易把实际到货的 2 组牧神原料和 1 组矿石送入银环")
+		and s.cargo_qty(CivilianRefinery.FEED) == 2 and s.cargo_qty(CivilianRefinery.ORE) == 1
+		and s.docked_station_id == SITE and s.current_well_id == &"mirror_sea",
+		"通过正常交易购入实际到货的 2 组牧神原料和 1 组矿石并停靠银环交付")
 
 
 func _rows(s: UniverseState, account: String, ref: String) -> Array:
@@ -114,7 +111,8 @@ func _buy_via_ui(s: UniverseState, firm: StringName, ship: ConvoyState) -> Dicti
 		"treasury":s.ledger.cash(region.treasury),"seq":s.ledger.sequence,
 		"private":int(region.activity.get("private_gross",0)),"tax":int(region.activity.tax),
 		"batches":s.refinery.batch.batches,"feed":market.stock_of(CivilianRefinery.FEED),
-		"ore":market.stock_of(CivilianRefinery.ORE),"fuel":market.stock_of(CivilianRefinery.FUEL)}
+		"ore":market.stock_of(CivilianRefinery.ORE),"fuel":market.stock_of(CivilianRefinery.FUEL),
+		"feed_cargo":s.cargo_qty(CivilianRefinery.FEED),"ore_cargo":s.cargo_qty(CivilianRefinery.ORE)}
 	var shell := load("res://scene/ui/component/tablet/tablet_shell.tscn").instantiate() as TabletShell
 	shell.setup(s)
 	root.add_child(shell)
@@ -163,8 +161,10 @@ func _verify_order(s: UniverseState, firm: StringName, info: Dictionary) -> bool
 	var trace_used: Array = s.supply.trace.filter(func(row: Dictionary) -> bool:
 		return row.action == &"materials" and row.ref == ref)
 	var ok: bool = ref.begins_with("refinery/private/") \
-		and market.stock_of(CivilianRefinery.FEED) == int(before.feed) - 2 \
-		and market.stock_of(CivilianRefinery.ORE) == int(before.ore) - 1 \
+		and s.cargo_qty(CivilianRefinery.FEED) == int(before.feed_cargo) - 2 \
+		and s.cargo_qty(CivilianRefinery.ORE) == int(before.ore_cargo) - 1 \
+		and market.stock_of(CivilianRefinery.FEED) == int(before.feed) \
+		and market.stock_of(CivilianRefinery.ORE) == int(before.ore) \
 		and market.stock_of(CivilianRefinery.FUEL) == int(before.fuel) \
 		and s.refinery.batch.batches == int(before.batches) \
 		and s.ledger.cash(firm) == int(before.company) - int(quote.gross) \
@@ -209,7 +209,9 @@ func _write() -> void:
 	var s: UniverseState = data.s
 	var firm: StringName = data.firm
 	var ship: ConvoyState = data.ship
-	_deliver_inputs(s)
+	check(not s.refinery.factory_quote(s, firm, ship.id).ok,
+		"未携实际到料或未停靠银环时，不能借公共旧库存凭空生成出厂批次")
+	_load_inputs(s)
 	var info := await _buy_via_ui(s, firm, ship)
 	if info.is_empty() or not _verify_order(s, firm, info):
 		return
@@ -257,7 +259,9 @@ func _resume() -> void:
 	if not _consume_three(s, plan, ship, 3):
 		return
 	# 第二笔必须使用同一存档、同一公司和同一值守船；重新到料后才生成新批次号。
-	_deliver_inputs(s)
+	check(not s.refinery.factory_quote(s, firm, ship.id).ok,
+		"第一笔后仅剩公共旧库存、无本人新到料时不能生成第二笔")
+	_load_inputs(s)
 	var info2 := await _buy_via_ui(s, firm, ship)
 	if info2.is_empty():
 		return

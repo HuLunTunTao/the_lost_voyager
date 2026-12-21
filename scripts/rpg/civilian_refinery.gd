@@ -43,8 +43,12 @@ func factory_quote(s: UniverseState, company: StringName, ship_id: StringName) -
 		return _reply(false,"须先为该船登记合法值守班表")
 	if plan.held!=0:
 		return _reply(false,"本班受控库存尚有 %d 组电池，先完成实耗再下新批次" % plan.held)
-	if not market or not market.has_commodity(FUEL) or market.stock_of(FEED)<2 or market.stock_of(ORE)<1:
-		return _reply(false,"银环现场须有实际到料的 2 组牧神原料和 1 组矿石")
+	if s.current_well_id!=s.station_well(DEST) or s.docked_station_id!=DEST:
+		return _reply(false,"须本人实际停靠银环交付原料，不能远程调用旧库存")
+	if s.cargo_qty(FEED)<2 or s.cargo_qty(ORE)<1:
+		return _reply(false,"本人货舱须有实际到货的 2 组牧神原料和 1 组矿石；公共旧库存不计")
+	if not market or not market.has_commodity(FUEL):
+		return _reply(false,"银环电池报价不可用")
 	if seller.is_empty() or seller==company:
 		return _reply(false,"买卖双方同账户不形成市场收入，不能按出厂销售结算")
 	var stock := market.stock_of(FUEL)
@@ -89,8 +93,13 @@ func buy_factory_batch(s: UniverseState, actor: StringName, company: StringName,
 	s.governance.append_payment(rows,quote,DEST,seller,ref,"银环电池出厂批次",s,seller_context,contexts,String(company))
 	if not s.ledger.batch(rows,"",contexts):
 		return _reply(false,"出厂付款未入账；原料、库存和产权未动")
-	market.entries[FEED].stock -= 2
-	market.entries[ORE].stock -= 1
+	var feed_left := s.cargo_qty(FEED)-2
+	if feed_left==0: s.cargo.erase(FEED)
+	else: s.cargo[FEED] = feed_left
+	var ore_left := s.cargo_qty(ORE)-1
+	if ore_left==0: s.cargo.erase(ORE)
+	else: s.cargo[ORE] = ore_left
+	s._sync_cargo_quests()
 	s.governance.record_private_tax(s,quote)
 	s.supply.note_private_refinery(s,ref,{FEED:2,ORE:1},FUEL,batch.quantity,company,seller,quote)
 	plan.held += batch.quantity
