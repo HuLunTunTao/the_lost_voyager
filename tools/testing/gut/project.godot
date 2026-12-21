@@ -1,0 +1,9 @@
+; Copied into the disposable unit-test sandbox. Not the game project.
+config_version=5
+
+[application]
+config/name="The Lost Voyager / unit tests"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

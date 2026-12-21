@@ -1,0 +1,23 @@
+# 民用生产 GUT 单元测试（R66）
+
+在仓库根目录运行，依赖 Python 3.10+ 和与游戏同版的 **Godot 4.8**：
+
+```sh
+python3 tools/testing/gut/run.py
+# 自选 Godot、使用离线 ZIP，或保留 JUnit XML：
+python3 tools/testing/gut/run.py --godot /path/to/godot --gut-archive /path/to/Gut.zip --junit /path/to/gut-results.xml
+```
+
+固定依赖为 [官方 GUT 9.7.1（MIT）](https://github.com/bitwes/Gut/releases/tag/v9.7.1)，Git 提交
+`aeb5d4f3f7f0a6c9b5e178876d6c99b791fda605`。未指定离线包时，每次从
+[固定提交 ZIP](https://codeload.github.com/bitwes/Gut/zip/aeb5d4f3f7f0a6c9b5e178876d6c99b791fda605)
+下载，也可提前保存同一个 ZIP 供离线运行。无论来源都检查完整包 SHA-256
+`840382c1f3170ad9f039f4bbbcf94c922547792ea290227ec09c7b509e899d58`，不会以标签或版本近似替代。
+只有上游 `addons/gut`（包括许可证）进入临时工程。
+
+- `IndustryOrder`：领料缺口、原料不可部分扣减、无库存/输出空间时不开始，建造/验收/交付的周期边界和同一批次不可重放。
+- `StationMarketState`：批量逐件报价、按库存夹紧、不修改库存、价格上下限与买卖点差；与实际成交复用同源代码。
+
+脚本从当前工作树复制这两个**真实生产脚本**到每次新建的临时 Godot 工程，不维护替代实现或测试影子代码。没有游戏 autoload、场景、原生扩展、存档和导入缓存依赖；XDG 位置也隔离。向临时工程添加生产代码依赖时须显式更新 `SOURCES`。游戏扫描跳过本目录，发包配置也显式排除。不把 GUT 安装进游戏的 `addons/`。
+
+进程非零、引擎错误、没有运行断言、挂起/跳过或失败，命令都报失败。此入口适合快速检查小逻辑，**不替代**既有的 [RPG 端到端与发布门禁](../README.md)；原端到端用例数量和调度方式不变。
