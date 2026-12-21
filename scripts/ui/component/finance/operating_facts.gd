@@ -13,9 +13,10 @@ func bind(s: UniverseState, id: StringName) -> void:
 	var co := s.equity.companies.get(id) as CompanyState
 	visible = co!=null
 	if not co: return
-	%Quote.text = "%d Cr / 股  ·  交易所行情" % s.exchange.prices[id] if s.exchange.prices.has(id) else "未上市 · 无实时行情"
-	%Profit.text = "%+d Cr  ·  %s" % [co.realized if co.managed else co.operating_result,
-		"累计已实现经营结果" if co.managed else "累计经营事件记录"]
+	%Quote.text = "%d Cr / 股  ·  模拟交易所行情  ·  %s" % [s.exchange.prices[id],GameCalendar.short_label(s.clock.cycle)] \
+		if s.exchange.prices.has(id) else "未上市 · 无模拟报价"
+	%Profit.text = "%+d Cr  ·  累计已实现结算" % co.realized
+	%SignalFacts.text = "本企业 %+d  ·  随持股传导 %+.1f" % [co.operating_result,co.consolidated_result]
 	%Cash.text = "%d Cr  ·  当前经营现金" % s.ledger.cash(id) if s.enterprise.authorized(s,id) else "未向当前查看方披露"
 	var list := s.enterprise.assets(s,id)
 	var deliveries := 0

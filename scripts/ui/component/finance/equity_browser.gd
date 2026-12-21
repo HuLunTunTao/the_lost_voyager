@@ -169,8 +169,11 @@ func refresh() -> void:
 	var firm := g.companies.get(subject) as CompanyState
 	detail.text = g.title(subject)
 	if firm != null:
-		detail.text += "   /   实控人 %s   ·   经营损益 %+d Cr   ·   合并损益 %+.1f Cr" % [
-			OrganizationAccess.controller_name(state,subject), firm.operating_result, firm.consolidated_result]
+		detail.text += "   /   实控人 %s   ·   已实现结算 %+d Cr" % [
+			OrganizationAccess.controller_name(state,subject),firm.realized]
+		detail.tooltip_text = "显示模拟经营的已结算记录，不是公司估值或合并财报。"
+	else:
+		detail.tooltip_text = ""
 	account.text = "按不同路径汇总有效持股，最多穿透 6 层，遇环停止。" if chart.indirect else "左侧为直接股东，右侧为直接投资。点击任一已披露主体可继续追踪。"
 	if not view.cycles.is_empty():
 		var names := PackedStringArray()

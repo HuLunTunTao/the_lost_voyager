@@ -12,7 +12,7 @@ from rpg_cases import ALL, COMPAT, FIXTURES, Group, LONG, SHORT, Stage
 
 class RunnerTests(unittest.TestCase):
     def test_exact_gate_inventory(self):
-        self.assertEqual(sum(len(g.stages) for g in SHORT), 96)
+        self.assertEqual(sum(len(g.stages) for g in SHORT), 99)
         self.assertEqual(len(LONG), 5)
         self.assertTrue(all(g.heavy for g in LONG))
         self.assertEqual(len(ALL), len(SHORT) + len(LONG) + 1)
@@ -31,6 +31,7 @@ class RunnerTests(unittest.TestCase):
             "refit_handoff": ("write", "resume", "reopen"),
             "managed_dividend": ("write", "resume", "reopen"),
             "managed_dividend_split": ("split",),
+            "market_fact": ("write", "resume", "reopen"),
             "civic_aid_occupied": ("write", "resume"),
             "civic_aid_unoccupied": ("write", "resume"),
         }

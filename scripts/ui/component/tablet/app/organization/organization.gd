@@ -440,9 +440,6 @@ func _company() -> void:
 		for region: RegionalState in _activity.direct + _activity.indirect:
 			_card(state.get_well(region.well).display_name,_activity.charter_note(state,region),
 					navigate.emit.bind(GovernanceMoney.request(region.well,region.term)))
-	if not co.managed:
-		_heading("企业概况")
-		_card("经营成果","营业损益 %+d Cr    合并损益 %+.2f Cr" % [co.operating_result,co.consolidated_result])
 	_investments(true)
 	_sources(_id)
 	if co.managed:

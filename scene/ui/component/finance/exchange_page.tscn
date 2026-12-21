@@ -52,7 +52,7 @@ size_flags_horizontal = 3
 autowrap_mode = 3
 theme_override_colors/font_color = Color(0.937, 0.733, 0.412, 1)
 theme_override_font_sizes/font_size = 22
-text = "行情   /   每周期一根 K 线 · 金点标记重大事件"
+text = "行情   /   每周期一根 K 线"
 
 [node name="Price" type="Label" parent="Columns/Quotes/Body"]
 unique_name_in_owner = true
@@ -62,6 +62,36 @@ autowrap_mode = 3
 theme_override_colors/font_color = Color(0.573, 0.796, 0.69, 1)
 theme_override_font_sizes/font_size = 28
 text = "—"
+
+[node name="QuoteTiming" type="Label" parent="Columns/Quotes/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.635, 0.725, 0.722, 1)
+theme_override_font_sizes/font_size = 17
+text = "模拟交易所报价"
+tooltip_text = "模拟行情是目前可成交参考，不是上一笔成交、企业的现金或估值。"
+mouse_filter = 1
+
+[node name="QuoteMove" type="Label" parent="Columns/Quotes/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.635, 0.725, 0.722, 1)
+theme_override_font_sizes/font_size = 17
+
+[node name="Signal" type="Label" parent="Columns/Quotes/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.635, 0.725, 0.722, 1)
+theme_override_font_sizes/font_size = 17
+text = "保留行情中暂无标记事件"
+tooltip_text = "金点是行情相关事件，不是成交；报价还受其他市场变化影响。"
+mouse_filter = 1
 
 [node name="Candles" parent="Columns/Quotes/Body" instance=ExtResource("2")]
 unique_name_in_owner = true
@@ -106,6 +136,17 @@ min_value = 1.0
 max_value = 10000.0
 value = 1.0
 suffix = "股"
+
+[node name="EstimateHeading" type="Label" parent="Columns/Order/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.635, 0.725, 0.722, 1)
+theme_override_font_sizes/font_size = 18
+text = "按当前报价试算 · 未成交"
+tooltip_text = "成交时用当时模拟报价。价差不含买卖手续费；现金变动含本笔实收手续费。"
+mouse_filter = 1
 
 [node name="Estimate" type="Label" parent="Columns/Order/Body"]
 unique_name_in_owner = true

@@ -69,6 +69,7 @@ SHORT = (
     replay("refit_handoff", "refit_handoff", "VOYAGER_REFIT_HANDOFF_STAGE", ("write", "resume", "reopen")),
     replay("managed_dividend", "managed_dividend", "VOYAGER_MANAGED_DIVIDEND_STAGE", ("write", "resume", "reopen")),
     replay("managed_dividend_split", "managed_dividend", "VOYAGER_MANAGED_DIVIDEND_STAGE", ("split",)),
+    replay("market_fact", "market_fact", "VOYAGER_MARKET_FACT_STAGE", ("write", "resume", "reopen")),
     replay("private_batch_shipyard", "private_batch_shipyard", "VOYAGER_PRIVATE_YARD_STAGE",
            ("inputs", "yard", "handover", "reopen")),
     replay("private_batch_early", "private_batch_shipyard", "VOYAGER_PRIVATE_YARD_STAGE", ("early",)),
@@ -119,7 +120,7 @@ ALL = {g.id: g for g in (*SHORT, COMPAT, *LONG)}
 PROFILES = {
     "smoke": tuple("funds tablet coherent_economy knowledge_index enterprise_ui governance_tax".split()),
     "economy": tuple(("coherent_economy rpg_economy rpg_company_trade rpg_enterprise_capacity governance_tax "
-                      "civilian_provisioning private_batch_shipyard private_batch_early public_forge_refit public_forge_refit_guards refit_handoff managed_dividend managed_dividend_split").split()),
+                      "civilian_provisioning private_batch_shipyard private_batch_early public_forge_refit public_forge_refit_guards refit_handoff managed_dividend managed_dividend_split market_fact").split()),
     "ui": tuple("tablet funds enterprise_ui governance_ui knowledge_content knowledge_refresh notification_interaction".split()),
     "story": tuple("person_identity person_identity_guards rpg_people_accounts public_security_scope enclave_encounter".split()),
     "world": tuple("world_scene world_catalog knowledge_index".split()),

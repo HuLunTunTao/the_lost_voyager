@@ -68,23 +68,27 @@ func _estimate(_value: float = 0) -> void:
 	var rows := PackedStringArray()
 	for action in ORDERS:
 		var quote := state.exchange.preview_order(state, ticker, action, int(quantity.value))
-		rows.append("%s：%s" % [ORDERS[action], str(quote.error) if quote.has("error") else _settlement_text(quote)])
+		rows.append("%s：%s" % [ORDERS[action], str(quote.error) if quote.has("error") else _settlement_text(quote,true)])
 	estimate.text = "\n".join(rows)
 
 
-func _settlement_text(quote: Dictionary) -> String:
-	var text := "现金 %+d Cr · 手续费 %d" % [quote.cash, quote.fee]
+func _settlement_text(quote: Dictionary, preview := false) -> String:
+	var text := "%s %+d Cr · 手续费 %d" % ["预计现金变动" if preview else "现金实记",quote.cash,quote.fee]
 	if quote.fee != quote.nominal_fee:
 		text += "/%d（实收/名义）" % quote.nominal_fee
-	match quote.action:
-		&"short":
-			text += " · 冻结 %d" % quote.locked
-		&"sell":
-			text += " · 已实现盈亏（未扣费）%+d" % quote.realized
-		&"cover":
-			text += " · 解冻 %d · 已实现盈亏（未扣费）%+d" % [quote.released, quote.realized]
-			if quote.shortfall > 0:
-				text += " · 不追缴 %d" % quote.shortfall
+	if quote.action==&"short":
+		return text + " · 冻结 %d" % quote.locked
+	if quote.action==&"cover":
+		text += " · 解冻 %d" % quote.released
+	if quote.action in [&"sell",&"cover"]:
+		# Both close directions retain the gross price spread before fees.
+		if not quote.has("realized"):
+			return text + " · 原价差资料不可用"
+		var prefix := "预计价差" if preview else "已成交价差"
+		text += " · %s（未扣手续费）%+d" % [prefix,int(quote.realized)]
+		if quote.has("basis"): text += " · 分摊开仓额 %d Cr" % int(quote.basis)
+		if quote.action==&"cover" and quote.shortfall>0:
+			text += " · 不追缴 %d" % quote.shortfall
 	return text
 
 
@@ -101,15 +105,31 @@ func _result(msg: String) -> void:
 	changed.emit(msg)
 	refresh()
 
+func _signal_label(bar: Dictionary, history: Array) -> void:
+	var event: String = bar.event
+	var number: int = state.clock.cycle+1
+	if event.is_empty():
+		for index in range(history.size()-1,-1,-1):
+			var marked: String = history[index].event
+			if marked.is_empty(): continue
+			event = marked
+			number = state.clock.cycle-history.size()+1+index
+			break
+	%Signal.text = "保留行情中暂无标记事件" if event.is_empty() else "最近行情事件 · K%d：%s" % [number,event]
+
+
 func refresh() -> void:
 	var ex := state.exchange
 	var bar: Dictionary = ex.current[ticker]
-	var reference: int = bar.open
-	if bar.event == "" and not ex.history[ticker].is_empty():
-		reference = ex.history[ticker][-1].open
+	var history: Array = ex.history[ticker]
+	var reference: int = bar.open if history.is_empty() else history.back().open
 	var move := (float(bar.close) / reference - 1.0) * 100
-	price.text = "%s    %d Cr    %+.2f%%" % [StockExchange.SYMBOL[ticker], bar.close, move]
+	price.text = "%s    %d Cr / 股" % [StockExchange.SYMBOL[ticker],bar.close]
 	price.add_theme_color_override("font_color", MINT if move >= 0 else RED)
+	%QuoteTiming.text = "模拟交易所报价  ·  星历 %s" % GameCalendar.short_label(state.clock.cycle)
+	var anchor := "开局参考价" if history.is_empty() else "相对上根 K 线开价"
+	%QuoteMove.text = "%s %d Cr / 股  ·  %+.2f%%" % [anchor,reference,move]
+	_signal_label(bar,history)
 	_sync_chart()
 	(%OperatingFacts as OperatingFacts).bind(state,ticker)
 	account.text = "可用 %d Cr  ·  未持仓" % state.credits

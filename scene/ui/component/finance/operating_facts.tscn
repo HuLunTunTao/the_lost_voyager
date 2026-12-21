@@ -33,11 +33,20 @@ layout_mode = 2
 autowrap_mode = 3
 [node name="ProfitLabel" type="Label" parent="Facts"]
 layout_mode = 2
-text = "累计经营"
+text = "已实现结果"
 [node name="Profit" type="Label" parent="Facts"]
 unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3
+[node name="SignalLabel" type="Label" parent="Facts"]
+layout_mode = 2
+text = "事件汇总"
+[node name="SignalFacts" type="Label" parent="Facts"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+mouse_filter = 1
+tooltip_text = "包括供需告警与实物交付等事件。持股传导数字是模拟事件记录，不是合并报表、现金或已实现收益。"
 [node name="RecentLabel" type="Label" parent="Facts"]
 layout_mode = 2
 text = "近期样本"
@@ -50,4 +59,4 @@ autowrap_mode = 3
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 autowrap_mode = 3
-text = "近期样本取每艘船最近五条记录中的载货航次。没有完整资产负债数据，不计算净资产；报价不等于估值。"
+text = "近期样本取每艘船最近五条记录中的载货航次。已实现结算与事件汇总均不是完整财报；不估算企业价值。"
