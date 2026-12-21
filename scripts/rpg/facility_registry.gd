@@ -59,10 +59,25 @@ func available(s: UniverseState, org: StringName) -> int:
 	var reserve := s.enterprise.reserve(s,company) if company else 30
 	return maxi(0,s.ledger.cash(_wallet(s,org))-reserve)
 
+## No title settlement may strand physical stock that belongs to the incumbent private producer.
+func title_transfer_block(s: UniverseState,site: StringName) -> String:
+	if site!=ForgeCommerce.STATION:
+		return ""
+	var manufacturing := s.forge_commerce
+	if manufacturing.owned_inputs.is_empty() and manufacturing.owned_output<=0:
+		return ""
+	if not manufacturing.authorized(s):
+		return "原企业已付款的批次因产权或运营条件不符而暂停。本登记不会改回产权、移交库存或退款。"
+	return "原企业仍持有已付款原料或未售成品。私有批次全部交付后，才可办理厂房过户。"
+
+
 func purchase_offer(s: UniverseState,actor: StringName,site: StringName,buyer: StringName,amount: int) -> Dictionary:
 	var title := titles.get(site) as FacilityTitle
 	if actor!=&"player" or not s.get_station(site) or not title or not buyers(s,site).has(buyer):
 		return _result(false,"只有可代表买方且无角色冲突者可以递交书面收购")
+	var blocked := title_transfer_block(s,site)
+	if not blocked.is_empty():
+		return _result(false,blocked)
 	var existing := current(site)
 	if existing and existing.active():
 		return _result(false,"还有未关闭的产权报价")
@@ -101,6 +116,9 @@ func respond(s: UniverseState,actor: StringName,site: StringName,id: int,revisio
 	return _transfer(s,item)
 
 func _transfer(s: UniverseState,item: FacilityOffer) -> Dictionary:
+	var blocked := title_transfer_block(s,item.station)
+	if not blocked.is_empty():
+		return _result(false,blocked)
 	var title := titles.get(item.station) as FacilityTitle
 	if not title or not s.get_station(item.station) or title.serial!=item.title_serial or title.owner!=item.seller 			or not can_sign(s,item.buyer) or can_sign(s,item.seller) or s.clock.cycle>=item.deadline 			or available(s,item.buyer)<item.compensation:
 		return _result(false,"产权版本、签署资格或补偿资金失效；未过户")
@@ -126,7 +144,9 @@ func advance(s: UniverseState) -> void:
 		var title := titles.get(item.station) as FacilityTitle
 		if s.clock.cycle>=item.deadline or not title or not s.get_station(item.station) or title.serial!=item.title_serial:
 			_close(s,item,FacilityOffer.Status.EXPIRED,"报价到期或站点不可登记，未过户")
-		elif s.clock.cycle>=item.answer_at and item.awaiting==item.seller and not can_sign(s,item.seller):
+		# Defer a pending NPC answer while the private stock is held; the original deadline still applies.
+		elif title_transfer_block(s,item.station).is_empty() and s.clock.cycle>=item.answer_at \
+				and item.awaiting==item.seller and not can_sign(s,item.seller):
 			var minimum := int(ASSETS[item.station].minimum)
 			if item.compensation>=minimum:
 				var result := _transfer(s,item)

@@ -47,12 +47,15 @@ func _refresh() -> void:
 	var case := _state.facilities.current(_station)
 	%CaseStatus.text = case.label() if case else "尚无产权报价"
 	%CaseAmount.text = "%d Cr" % case.compensation if case else "—"
-	%Reason.text = (case.note if case else "可递交自愿收购；产权不授予交易所经营权或治权。")
+	var blocked := _state.facilities.title_transfer_block(_state,_station)
+	%Reason.text = blocked if not blocked.is_empty() else (
+		case.note if case else "可递交自愿收购；产权不授予交易所经营权或治权。")
+	%TransferTerms.visible = _station==ForgeCommerce.STATION
 	var waiting := case!=null and case.active()
 	%Draft.visible = not waiting and not _buyer_ids.is_empty()
 	var can_reply := waiting and case.awaiting==case.buyer and _state.facilities.can_sign(_state,case.buyer)
 	%Decision.visible = can_reply
-	%Accept.disabled = not can_reply or _state.facilities.available(_state,case.buyer)<case.compensation
+	%Accept.disabled = not can_reply or not blocked.is_empty() or _state.facilities.available(_state,case.buyer)<case.compensation
 	_refresh_buttons()
 
 func _selected() -> StringName:
@@ -64,7 +67,7 @@ func _refresh_buttons() -> void:
 	var buyer := _selected()
 	var funds := _state.facilities.available(_state,buyer) if not buyer.is_empty() else 0
 	%Available.text = "%d Cr" % funds
-	%Offer.disabled = funds<int(%Amount.value)
+	%Offer.disabled = funds<int(%Amount.value) or not _state.facilities.title_transfer_block(_state,_station).is_empty()
 
 func _submit() -> void:
 	var reply := _state.facilities.purchase_offer(_state,&"player",_station,_selected(),int(%Amount.value))
