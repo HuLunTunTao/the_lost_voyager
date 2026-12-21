@@ -24,6 +24,44 @@ const Look := preload("res://scripts/ui/component/tablet/notification/notificati
 const STYLE_TYPES := [&"system", &"starmap", &"system", &"alert", &"trade", &"contacts"]
 const DEFAULT_ICON := preload("res://resource/ui/tablet/aviation_icons/mail.svg")
 
+
+## 克隆卡片只查找一次节点。外部主题变化使缓存失效，卡片自身覆写样式不反复失效。
+class CardParts:
+	var title: Label
+	var hint: Label
+	var key: Label
+	var close: Label
+	var tag: Label
+	var icon: TextureRect
+	var progress: ProgressBar
+	var row: HBoxContainer
+	var body: VBoxContainer
+	var headline: HBoxContainer
+	var text_box: VBoxContainer
+	var paint_key: Array
+	var painted_serial := -1
+	var theme_dirty := true
+	var painting := false
+
+	func _init(card: PanelContainer) -> void:
+		title = card.find_child("Title", true, false) as Label
+		hint = card.find_child("Hint", true, false) as Label
+		key = card.find_child("Action", true, false) as Label
+		close = card.find_child("Close", true, false) as Label
+		tag = card.find_child("Category", true, false) as Label
+		icon = card.find_child("Icon", true, false) as TextureRect
+		progress = card.find_child("Countdown", true, false) as ProgressBar
+		row = icon.get_parent() as HBoxContainer
+		body = row.get_parent() as VBoxContainer
+		headline = tag.get_parent() as HBoxContainer
+		text_box = headline.get_parent() as VBoxContainer
+		for control: Control in [card, title, hint, key, close, tag, icon, progress, row, body, headline, text_box]:
+			control.theme_changed.connect(invalidate_theme)
+
+	func invalidate_theme() -> void:
+		if not painting:
+			theme_dirty = true
+
 @onready var _reveal: Control = $Root/Reveal
 @onready var _panel: PanelContainer = $Root/Panel
 @onready var _title: Label = %Title
@@ -39,6 +77,7 @@ var _openness := 0.0
 var _plate: Callable
 var _show_prompts := false
 var _cards: Array[PanelContainer] = []
+var _parts: Dictionary[PanelContainer, CardParts] = {}
 var _visible: Array[Dictionary] = []
 var _queue: Array[Dictionary] = []
 var _layout_provider: Callable
@@ -58,6 +97,7 @@ func configure(layout_provider: Callable, can_route: Callable, route: Callable) 
 
 func _ready() -> void:
 	_template = _panel
+	_parts[_template] = CardParts.new(_template)
 	_template.hide()
 	_stack = VBoxContainer.new()
 	_stack.name = "Stack"
@@ -169,11 +209,14 @@ func _ensure_cards() -> void:
 	while _cards.size() < _visible.size():
 		var card: PanelContainer = _template.duplicate() as PanelContainer
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
-		(card.get_node("Body") as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+		var parts := CardParts.new(card)
+		parts.body.alignment = BoxContainer.ALIGNMENT_CENTER
 		_stack.add_child(card)
+		_parts[card] = parts
 		_cards.append(card)
 	while _cards.size() > _visible.size():
 		var extra: PanelContainer = _cards.pop_back()
+		_parts.erase(extra)
 		extra.hide()
 		extra.queue_free()
 	if _cards.is_empty():
@@ -184,6 +227,7 @@ func _ensure_cards() -> void:
 
 func _drop_cards() -> void:
 	for card in _cards:
+		_parts.erase(card)
 		card.hide()
 		card.queue_free()
 	_cards.clear()
@@ -191,12 +235,13 @@ func _drop_cards() -> void:
 
 func _bind(card: PanelContainer) -> void:
 	_panel = card
-	_title = card.find_child("Title", true, false) as Label
-	_hint = card.find_child("Hint", true, false) as Label
-	_key = card.find_child("Action", true, false) as Label
-	_tag = card.find_child("Category", true, false) as Label
-	_icon = card.find_child("Icon", true, false) as TextureRect
-	_progress = card.find_child("Countdown", true, false) as ProgressBar
+	var parts := _parts[card]
+	_title = parts.title
+	_hint = parts.hint
+	_key = parts.key
+	_tag = parts.tag
+	_icon = parts.icon
+	_progress = parts.progress
 
 
 ## 替换会写入队首，排队会追加到末尾，按到达顺序挑选。只收起旧浮层，不动消息中心。
@@ -244,13 +289,14 @@ func _layout_cards() -> bool:
 		var card := _cards[i]
 		var item: Dictionary = _visible[i]
 		var width := max_width
-		card.custom_minimum_size = Vector2.ZERO
-		_paint(card, item, i == 0, compact, width)
-		var height := region.size.y if compact else card.get_combined_minimum_size().y
-		var fits := width >= 160.0 and used + height <= region.size.y + 0.5
-		if compact:
-			var minimum := card.get_combined_minimum_size()
-			fits = fits and width >= minimum.x and height >= minimum.y
+		_update_paint(card, item, i == 0, compact, width)
+		# 使用内容本身的最小尺寸，不读上一帧分配的 custom_minimum_size。
+		var minimum := card.get_minimum_size()
+		var height := region.size.y if compact else minimum.y
+		var fits := (
+			width >= 160.0 and width + 0.5 >= minimum.x and height + 0.5 >= minimum.y
+			and used + height <= region.size.y + 0.5
+		)
 		if not fits and shown == 0:
 			_reset_reveal()
 			card.hide()
@@ -259,8 +305,9 @@ func _layout_cards() -> bool:
 		if not fits:
 			card.hide()
 			continue
-		card.size = Vector2(width, height)
-		card.custom_minimum_size = card.size
+		var assigned := Vector2(width, height)
+		card.custom_minimum_size = assigned
+		card.size = assigned
 		card.show()
 		if not compact:
 			card.modulate.a = 1.0 if i > 0 else minf(1.0, float(item.elapsed) / 0.11)
@@ -296,28 +343,53 @@ func _update_reveal(item: Dictionary, delta: float) -> void:
 		_plate.call(_reveal.size.x, tint.lightened(0.42 * pulse), Look.icon(item.kind), item.message_row.get("id", 0))
 
 
-func _paint(card: PanelContainer, item: Dictionary, active: bool, compact: bool, width: float) -> void:
-	var title := card.find_child("Title", true, false) as Label
-	var hint := card.find_child("Hint", true, false) as Label
-	var key := card.find_child("Action", true, false) as Label
-	var close := card.find_child("Close", true, false) as Label
-	var tag := card.find_child("Category", true, false) as Label
-	var icon := card.find_child("Icon", true, false) as TextureRect
-	var progress := card.find_child("Countdown", true, false) as ProgressBar
+func _update_paint(card: PanelContainer, item: Dictionary, active: bool, compact: bool, width: float) -> void:
+	var parts := _parts[card]
 	var actionable := active and _actionable(item) and (not compact or _show_prompts)
-	# 收回过程中保持原排版，点击仍由 _actionable 拦截。
-	if compact and (item.dismissing or (float(item.duration) > 0.0 and float(item.remaining) <= 0.0)):
-		actionable = key.visible
+	var closing := compact and (bool(item.dismissing) or (float(item.duration) > 0.0 and float(item.remaining) <= 0.0))
+	var open_text := ""
+	var dismiss_text := ""
+	# 收回时锁定这一条卡片的原提示，焦点/输入变化不能使正在消失的排版跳动。
+	if closing and parts.painted_serial == item.serial:
+		actionable = parts.key.visible
+		open_text = parts.key.text if actionable else ""
+		dismiss_text = parts.close.text if active else ""
+	else:
+		if actionable:
+			var prompt := InputPrompt.action_label(OPEN_ACTION)
+			open_text = "点击打开" if prompt.is_empty() else "[%s] 打开" % prompt
+		if active:
+			var prompt := InputPrompt.action_label(DISMISS_ACTION)
+			dismiss_text = "关闭" if prompt.is_empty() else "[%s] 关闭" % prompt
+			if compact:
+				dismiss_text = "[%s] ×" % prompt if _show_prompts and not prompt.is_empty() else "×"
+	var paint_key := [item.serial, item.title, item.hint, item.style, item.tint, item.icon,
+		item.duration, active, compact, width, InputPrompt.last_device, actionable, open_text, dismiss_text]
+	if not parts.theme_dirty and parts.paint_key == paint_key:
+		return
+	parts.paint_key = paint_key
+	parts.painted_serial = int(item.serial)
+	parts.theme_dirty = false
+	parts.painting = true
+	_paint(card, parts, item, active, compact, width, actionable, open_text, dismiss_text)
+	parts.painting = false
+
+
+func _paint(card: PanelContainer, parts: CardParts, item: Dictionary, active: bool, compact: bool,
+		width: float, actionable: bool, open_text: String, dismiss_text: String) -> void:
+	var title := parts.title
+	var hint := parts.hint
+	var key := parts.key
+	var close := parts.close
+	var tag := parts.tag
+	var icon := parts.icon
+	var progress := parts.progress
 	key.visible = actionable
 	if actionable:
-		var prompt := InputPrompt.action_label(OPEN_ACTION)
-		key.text = "点击打开" if prompt.is_empty() else "[%s] 打开" % prompt
+		key.text = open_text
 	close.visible = active
 	if active:
-		var dismiss_prompt := InputPrompt.action_label(DISMISS_ACTION)
-		close.text = "关闭" if dismiss_prompt.is_empty() else "[%s] 关闭" % dismiss_prompt
-		if compact:
-			close.text = "[%s] ×" % dismiss_prompt if _show_prompts and not dismiss_prompt.is_empty() else "×"
+		close.text = dismiss_text
 	close.custom_minimum_size.x = 40.0 if compact else 0.0
 	close.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.text = CATEGORY[int(item.style)]
@@ -328,22 +400,23 @@ func _paint(card: PanelContainer, item: Dictionary, active: bool, compact: bool,
 	icon.texture = item.icon if item.icon else DEFAULT_ICON
 	progress.visible = active and float(item.duration) > 0.0
 	progress.custom_minimum_size.y = 2.0 if compact else 3.0
-	var row := icon.get_parent() as HBoxContainer
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
-	(row.get_parent() as VBoxContainer).add_theme_constant_override("separation", 0 if compact else 4)
+	parts.row.size_flags_vertical = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
+	parts.body.add_theme_constant_override("separation", 0 if compact else 4)
 	if progress.visible:
-		progress.max_value = 1.0
-		progress.value = clampf(float(item.remaining) / float(item.duration), 0.0, 1.0)
-	var action_width := 0.0
-	if key.visible:
-		action_width += key.get_combined_minimum_size().x
-	if close.visible:
-		action_width += close.get_combined_minimum_size().x + 8.0
-	var column := maxf(120.0, width - 24.0 - 28.0 - 10.0 - action_width)
-	var headline := tag.get_parent() as HBoxContainer
-	headline.alignment = BoxContainer.ALIGNMENT_CENTER
+		# 重排同步条带的外观；只有实际计时推进才发 value_changed。
+		progress.set_value_no_signal(clampf(float(item.remaining) / float(item.duration), 0.0, 1.0))
+	_style(card, item.tint if compact else ACCENTS[int(item.style)], title, tag, key, progress, compact)
+	close.add_theme_color_override("font_color", Color("#a0bdbb") if compact else ACCENTS[int(item.style)])
+	# 从当下主题和容器拿实际边距。固定近似值会让窄区域里卡片宽过所分配的空间。
+	var occupied := card.get_theme_stylebox("panel").get_minimum_size().x
+	var gap := parts.row.get_theme_constant("separation")
+	for sibling: Control in [icon, key, close]:
+		if sibling.visible:
+			occupied += sibling.get_combined_minimum_size().x + gap
+	var column := maxf(120.0, width - occupied)
+	parts.headline.alignment = BoxContainer.ALIGNMENT_CENTER
 	var tag_width := tag.get_theme_font("font").get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size).x
-	var title_width := maxf(80.0, column - tag_width - 8.0)
+	var title_width := maxf(80.0, column - tag_width - parts.headline.get_theme_constant("separation"))
 	var line_h := tag.get_theme_font("font").get_height(title_size) + (2.0 if compact else 6.0)
 	var title_text := str(item.title)
 	var hint_text := str(item.hint)
@@ -356,7 +429,7 @@ func _paint(card: PanelContainer, item: Dictionary, active: bool, compact: bool,
 	tag.custom_minimum_size.y = line_h
 	title.custom_minimum_size.y = line_h
 	title.modulate.a = 1.0
-	(headline.get_parent() as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	parts.text_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
 	if compact:
 		title.custom_minimum_size.x = 0
@@ -370,8 +443,6 @@ func _paint(card: PanelContainer, item: Dictionary, active: bool, compact: bool,
 	_fit_label(hint, hint_text, column, HINT_SIZE, 1)
 	card.accessibility_name = title.text
 	card.accessibility_description = hint.text + (" · " + key.text if key.visible else "")
-	_style(card, item.tint if compact else ACCENTS[int(item.style)], title, tag, key, progress, compact)
-	close.add_theme_color_override("font_color", Color("#a0bdbb") if compact else ACCENTS[int(item.style)])
 
 
 func _fit_label(label: Label, text: String, width: float, font_size: int, max_lines: int) -> void:
@@ -487,7 +558,7 @@ func _typing() -> bool:
 func _close_hit(point: Vector2) -> bool:
 	if not is_showing():
 		return false
-	var close := _panel.find_child("Close", true, false) as Label
+	var close := _parts[_panel].close
 	return close != null and close.visible and close.get_global_rect().has_point(point)
 
 
