@@ -51,9 +51,29 @@ Linux 仍可使用同一工具运行 headless 门禁，但不再作为 macOS 发
 - 每个代表页面保存 PNG，并核对像素尺寸和实际显示后端；
 - 扫描可见界面文字中的像素字体缺字；
 - 使用独立 `HOME` 和用户目录，不读写日常存档；
-- `summary.json` 记录坐标尺寸、前台焦点、截图路径、断言数和失败原因。
+- 必须取得前台焦点后才发送输入；
+- `summary.json` 记录坐标尺寸、前台焦点、已连接手柄、截图路径、断言数和失败原因；手柄列表为空时只代表合成事件验收，不代表真实硬件验收。
 
 headless 门禁不替代该项。发布候选需要 **gate** 与 **window** 均通过。
+
+## macOS 导出包
+
+项目提供 `macOS` arm64 导出预设。arm64 导出要求启用 ETC2 ASTC 导入，且必须放入与提交原生输入相符的 release 扩展库：
+
+    /Applications/Godot/Godot.app/Contents/MacOS/Godot --headless --path . \
+        --export-release macOS /absolute/path/to/TheLostVoyager.app
+    codesign --force --sign - --deep /absolute/path/to/TheLostVoyager.app
+    codesign --verify --deep --strict /absolute/path/to/TheLostVoyager.app
+
+这里的临时签名只保证本机包可验证和启动。对外分发仍需开发者身份、正式签名和公证；没有身份时不得把临时签名产物标成发行包。
+
+导出后的本地冒烟应使用独立 `HOME`，避免读写开发版用户目录：
+
+    HOME=/absolute/path/to/clean-home TMPDIR=/absolute/path/to/tmp \
+        /absolute/path/to/TheLostVoyager.app/Contents/MacOS/<exported-binary> \
+        --quit-after 600 --log-file /absolute/path/to/export.log
+
+日志应出现 Godot 与 macOS Metal/Compatibility 初始化，且没有脚本、原生库或资源错误。
 
 可选的 [原生与项目双层快进](FAST_FORWARD.md) 提供原速／加速对照和独立读档、以及驻港 F10 操作；不更改发布门禁的正常帧速。门禁另在通常速度下运行快进专项（推进、独立读档）。
 

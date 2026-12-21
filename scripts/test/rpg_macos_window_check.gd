@@ -10,6 +10,13 @@ func _run() -> void:
 	var display := DisplayServer.get_name()
 	check(display != "headless", "macOS 窗口验收必须使用真实显示后端")
 	var expected := OS.get_environment(SIZE)
+	for attempt in 200:
+		if root.has_focus():
+			break
+		if attempt % 10 == 0:
+			DisplayServer.window_move_to_foreground(root.get_window_id())
+		await create_timer(0.05).timeout
+	check(root.has_focus(), "真实窗口取得前台焦点后再发送系统输入")
 	if not expected.is_empty():
 		var parts: Array[int] = [expected.get_slice("x", 0).to_int(), int(expected.get_slice("x", 1))]
 		root.size = Vector2i(parts[0], parts[1])
@@ -247,6 +254,7 @@ func _finish(output: String) -> void:
 				"display": DisplayServer.get_name(),
 				"size": [root.size.x, root.size.y],
 				"focused": root.has_focus(),
+				"connected_joypads": Input.get_connected_joypads(),
 				"screenshots": files,
 			}))
 			file.close()

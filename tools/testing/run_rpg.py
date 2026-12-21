@@ -376,7 +376,19 @@ def invoke_window(engine, project, env, size, output, run):
     command += ["--args", "--path", str(project), "--resolution", size, "--log-file", str(log),
                 "-s", DRIVER]
     started = time.monotonic()
-    process = subprocess.run(command, capture_output=True, timeout=900, check=False)
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        # open 本身会等待进程结束；期间把新实例显式激活，逼真实前台输入条件。
+        time.sleep(1.0)
+        subprocess.run(["osascript", "-e", f'tell application "{app.stem}" to activate'],
+                       capture_output=True, timeout=20, check=False)
+        subprocess.run(["open", "-a", str(app)], capture_output=True, timeout=20, check=False)
+        process.communicate(timeout=900)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["osascript", "-e", f'tell application "{app.stem}" to quit'],
+                       capture_output=True, timeout=20, check=False)
+        process.kill()
+        raise
     wall = round(time.monotonic() - started, 3)
     if not result.is_file():
         return {"status": "failed", "error": "window replay did not write its result",
@@ -386,14 +398,17 @@ def invoke_window(engine, project, env, size, output, run):
     screenshots = [Path(path) for path in report.get("screenshots", [])]
     bad = [str(path) for path in screenshots if not path.is_file() or list(png_size(path)) != expected]
     passed = (bool(report.get("ok")) and report.get("display") != "headless"
-              and report.get("size") == expected and len(screenshots) == 7 and not bad)
+              and bool(report.get("focused")) and report.get("size") == expected
+              and len(screenshots) == 7 and not bad)
     error = None
     if not passed:
         error = (f"window_result={report} screenshots={len(screenshots)} invalid={bad}")
     return {"status": "passed" if passed else "failed", "error": error,
             "exit_code": process.returncode, "wall_seconds": wall, "log": str(log),
-            "result": str(result), "counts": {"assertions": int(report.get("checks", 0)),
-                                               "failures": int(report.get("failures", 0))}}
+            "result": str(result), "focused": bool(report.get("focused")),
+            "hardware_joypads": report.get("connected_joypads", []),
+            "counts": {"assertions": int(report.get("checks", 0)),
+                       "failures": int(report.get("failures", 0))}}
 
 
 def run_window(args, engine, runtime, run, core_env):
