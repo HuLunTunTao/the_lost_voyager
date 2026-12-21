@@ -109,6 +109,7 @@ SHORT = (
     single("civilian_closure", fixture="v1"),
     single("government_peer_claims", fixture="v2"),
     replay("civic_dispute_access", "civic_dispute_access", "VOYAGER_R41_STEP", ("refuse", "counter", "resolve", "old-term")),
+    single("peer_authority"),
     replay("governance_read_only", "governance_read_only", "VOYAGER_GOV_READONLY_STAGE", ("write", "resume")),
     replay("facility_title_stock_guard", "facility_title_stock_guard", "VOYAGER_STOCK_GUARD_STAGE", ("write", "resume")),
     single("facility_title", fixture="v3"),

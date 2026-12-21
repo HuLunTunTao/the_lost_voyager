@@ -79,12 +79,43 @@ func qualified(s: UniverseState, gov: StringName) -> bool:
 		or leader.offices.get(&"administration",{}).get("holder","")=="player"
 		or (mandates.get(gov,false) and s.reputation.rating(gov,&"player")>=12))
 
+func _direct_representative(s: UniverseState, gov: StringName) -> bool:
+	var state := s.governance.governments.get(gov) as GovernmentState
+	return state!=null and (state.leader==&"player"
+		or state.offices.get(&"administration",{}).get("holder","")==&"player")
+
+func conflicting_party(s: UniverseState, gov: StringName) -> StringName:
+	for well in SCOPES:
+		var pair := available_pair(s,well)
+		if not pair.has(gov): continue
+		var other := pair[0] if pair[1]==gov else pair[1]
+		if qualified(s,other): return other
+	return &""
+
+func can_revoke_mandate(s: UniverseState, gov: StringName) -> bool:
+	return mandates.has(gov) and not _direct_representative(s,gov)
+
 func authorize(s: UniverseState, actor: StringName, gov: StringName) -> Dictionary:
 	if actor!=&"player" or not s.governance.governments.has(gov) or s.reputation.rating(gov,&"player")<12:
 		return _result(false,"此政府仅向已取得公开履约信誉的本人签发试点联络授权")
+	if not conflicting_party(s,gov).is_empty():
+		return _result(false,"同一人不能为双方签署")
 	mandates[gov] = true
 	s.market_changed.emit()
 	return _result(true,"已签发限于两个试点辖区的民事联络授权；不是政府首脑或军事任命")
+
+func revoke_mandate(s: UniverseState, actor: StringName, gov: StringName) -> Dictionary:
+	if actor!=&"player" or not s.governance.governments.has(gov) or not mandates.has(gov):
+		return _result(false,"没有可撤回的本方民事联络授权")
+	if _direct_representative(s,gov):
+		return _result(false,"现任政府首脑或官员身份不能通过撤回联络授权解除")
+	mandates.erase(gov)
+	for item: PeerClaim in cases:
+		if item.active() and not is_rack_case(item) and item.player_signatory==gov:
+			_finish(s,item,PeerClaim.Status.SUPERSEDED,Relation.ORDINARY,
+				"本方撤回民事联络授权；待决案失效，无付款或移交。")
+	s.market_changed.emit()
+	return _result(true,"已撤回本方民事联络授权；既有待决案失效，其他授权不受影响")
 
 func rack_offer(s: UniverseState, well: StringName, gov: StringName) -> Array[int]:
 	if well!=PublicForgeRefit.WELL or gov!=PublicForgeRefit.GOVERNMENT or qualified(s,gov) or not s.reputation.permits(gov,&"player"):

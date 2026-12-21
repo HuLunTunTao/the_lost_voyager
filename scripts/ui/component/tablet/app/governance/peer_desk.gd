@@ -13,6 +13,7 @@ var _rack_case_revision := 0
 func _ready() -> void:
 	%Principal.item_selected.connect(func(_index: int) -> void: _choices())
 	%Authorize.pressed.connect(_authorize)
+	%Revoke.pressed.connect(_revoke)
 	%Claim.pressed.connect(_file.bind(PeerClaim.Kind.CLAIM))
 	%Mediate.pressed.connect(_file.bind(PeerClaim.Kind.MEDIATION))
 	%Pact.pressed.connect(_file.bind(PeerClaim.Kind.PACT))
@@ -72,7 +73,9 @@ func _choices() -> void:
 	var r := s.governance.region(_well)
 	var stage := s.peer_claims.relation(_well)
 	%Authorize.visible = not qualified and party!=&""
-	%Authorize.disabled = s.reputation.rating(party,&"player")<12
+	%Authorize.disabled = s.reputation.rating(party,&"player")<12 \
+		or not s.peer_claims.conflicting_party(s,party).is_empty()
+	%Revoke.visible = s.peer_claims.can_revoke_mandate(s,party)
 	%Claim.visible = not active and qualified and r.holder!=party
 	%Invite.visible = not active and qualified and r.holder==party
 	var pair := s.peer_claims.available_pair(s,_well)
@@ -85,7 +88,9 @@ func _choices() -> void:
 	%Counter.disabled = can_reply and item.revision>=5
 	%Reject.visible = can_reply
 	%Terms.visible = %Claim.visible or %Counter.visible
-	%Rights.text = "本方有本案有效联络权" if qualified else "可凭至少 +12 的本地具名履约信誉申请民事联络权。"
+	var conflict := s.peer_claims.conflicting_party(s,party)
+	%Rights.text = ("同一人不能为双方签署；请先撤回另一方联络权。" if not conflict.is_empty()
+		else ("本方有本案有效联络权" if qualified else "可凭至少 +12 的本地具名履约信誉申请民事联络权。"))
 
 	_rack_choices(s,party,item)
 
@@ -161,6 +166,10 @@ func _rack_action() -> void:
 
 func _authorize() -> void:
 	%Feedback.text = _state.peer_claims.authorize(_state,&"player",_principal()).reason
+
+
+func _revoke() -> void:
+	%Feedback.text = _state.peer_claims.revoke_mandate(_state,&"player",_principal()).reason
 
 func _file(kind: int) -> void:
 	%Feedback.text = _state.peer_claims.propose(_state,&"player",_principal(),_well,kind,int(%Fee.value)).reason

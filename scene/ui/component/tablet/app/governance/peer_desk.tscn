@@ -118,6 +118,10 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 text = "申请民事联络权"
+[node name="Revoke" type="Button" parent="Body/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "撤回本方联络权"
 [node name="Claim" type="Button" parent="Body/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
