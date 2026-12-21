@@ -161,10 +161,7 @@ var feed := SpaceNetFeed.new()
 var net_tab := 0
 
 func advance_time(delta: float) -> void:
-	var previous := clock.cycle
 	clock.advance(delta)
-	if previous != clock.cycle:
-		tablet.messages.sync(self)
 
 
 func _on_clock_second_elapsed() -> void:
@@ -177,6 +174,9 @@ func _on_clock_cycle_ending() -> void:
 
 func _on_clock_cycle_started(now_cycle: int) -> void:
 	economy.begin_cycle(self, now_cycle)
+	# 每个周期都要记录结算后的待办；一次大步不能只看最后一个周期。
+	# 不按帧或秒额外扫描；浮层折叠与队列容量仍由通知界面负责。
+	tablet.messages.sync(self)
 
 
 func record_event(event: EconomyEvent) -> void:

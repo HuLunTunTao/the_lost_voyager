@@ -58,4 +58,49 @@ func _run() -> void:
 	s.advance_time(6.0)
 	check(s.clock.cycle == 1 and s.ledger.cycle == 1, "时钟周期边界仍驱动经济系统")
 	check(s.clock.cycle == 1, "经济系统不另行推进周期")
+	_check_receipt_at_publication(s)
+	var small_steps := _offer_transitions(false)
+	var large_step := _offer_transitions(true)
+	check(small_steps == [[1, true, &"900001"], [2, false, &""]], "短时待办保留产生与过期两次通知")
+	check(large_step == small_steps, "跨周期大步与逐秒推进产生相同的待办记录")
 	done("game_clock")
+
+
+func _check_receipt_at_publication(s: UniverseState) -> void:
+	var store := s.tablet.messages
+	var first := store.entries.size()
+	var changed_refs: Array[String] = []
+	var posted_refs: Array[String] = []
+	var read_ref := func() -> void: changed_refs.append(str(store.entries[0].get("economic_ref", "")))
+	var on_post := func(row: Dictionary) -> void: posted_refs.append(str(row.get("economic_ref", "")))
+	store.changed.connect(read_ref)
+	store.posted.connect(on_post)
+	store.economy_receipt(s, "check/cycle/receipt", "民用结算回执", "真实回执的单次推送")
+	store.economy_receipt(s, "check/cycle/receipt", "重复回执", "不重复推送")
+	store.changed.disconnect(read_ref)
+	store.posted.disconnect(on_post)
+	check(changed_refs == ["check/cycle/receipt"], "changed 首次发布已有引用，且重复回执不再发信号")
+	check(posted_refs == changed_refs, "posted 首次发布同一个完整引用")
+	check(store.entries.size() == first + 1, "相同引用只写入一条回执")
+
+
+func _offer_transitions(batched: bool) -> Array[Array]:
+	var s := UniverseState.create_new()
+	# 两个世界注入同一个可过期的真实企业报价；到期仍由正式周期结算处理。
+	var offer := {"id": 900001, "status": "待答复", "until": 2}
+	s.enterprise.offer = offer
+	s.enterprise.inbox.append(offer)
+	var seen: Array[Array] = []
+	s.tablet.messages.posted.connect(func(row: Dictionary) -> void:
+		if row.title == "合伙邀请 #900001":
+			seen.append([row.cycle, row.pending, row.target.page])
+	)
+	if batched:
+		s.advance_time(3.0 * GameClock.PERIOD)
+	else:
+		for second in 3 * GameClock.PERIOD:
+			s.advance_time(1.0)
+	var rows := s.tablet.messages.entries.filter(func(row: Dictionary) -> bool: return row.title == "合伙邀请 #900001")
+	check(rows.size() == 2 and rows.all(func(row: Dictionary) -> bool: return not row.pending),
+		"快进后历史保留两项，已过期待办不可重复执行")
+	return seen

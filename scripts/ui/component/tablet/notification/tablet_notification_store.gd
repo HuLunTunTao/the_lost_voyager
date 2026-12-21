@@ -15,6 +15,7 @@ var _serial := 0
 func _add(
 	cycle: int, text: String, target: TabletOpenRequest, pending: bool, direct: bool = false,
 	kind: StringName = &"", source: String = "", title: String = "", summary: String = "",
+	metadata: Dictionary = {},
 ) -> Dictionary:
 	_serial += 1
 	var row := {
@@ -23,6 +24,8 @@ func _add(
 		"kind": kind if not kind.is_empty() else target.app,
 		"source": source, "title": title if not title.is_empty() else text, "summary": summary,
 	}
+	# 订阅者同步收到完整记录；额外数据不能覆盖通知的身份或状态。
+	row.merge(metadata, false)
 	entries.push_front(row)
 	changed.emit()
 	posted.emit(row)
@@ -44,9 +47,8 @@ func economy_receipt(s: UniverseState, ref: String, title: String, summary: Stri
 	if entries.any(func(entry: Dictionary) -> bool: return entry.get("economic_ref","") == ref):
 		return
 	var actual := target if target else TabletOpenRequest.new(&"",&"message")
-	var row := _add(s.clock.cycle,title,actual,false,false,
-		target.app if target else &"system","自动结算",title,summary)
-	row.economic_ref = ref
+	_add(s.clock.cycle,title,actual,false,false,
+		target.app if target else &"system","自动结算",title,summary,{"economic_ref": ref})
 	_trim()
 
 
