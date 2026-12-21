@@ -65,8 +65,9 @@ func _factory_preview(plan: CivicDutyPlan) -> void:
 		%Factory.text = "预览银环出厂批次"
 		%Factory.disabled = true
 		return
-	%FactoryNote.text = "银环出厂批次：2 组牧神原料 + 1 组矿石 → 3 组电池；支付 %d Cr（税 %d，生产方实收 %d），进入本班受控库存，不进入公共库存。" % [
-		quote.gross,quote.tax,quote.net]
+	%FactoryNote.text = "银环出厂批次：2 组牧神原料 + 1 组矿石 → 3 组电池；支付 %d Cr（税 %d，生产方实收 %d），进入本班受控库存，不进入公共库存。下批 2+1 原料按公开现价约 %d Cr，加 %d Cr 周转需 %d Cr：%s。" % [
+		quote.gross,quote.tax,quote.net,quote.next_inputs,quote.turnover,quote.next_required,
+		("实收可覆盖，余 %d Cr" % quote.margin) if quote.covers_next else ("实收不足，缺 %d Cr" % -quote.margin)]
 	%Factory.disabled = false
 	%Factory.text = "确认支付 %d Cr 购买出厂批次" % quote.gross if _factory_armed else "预览银环出厂批次"
 

@@ -103,6 +103,10 @@ func _buy_via_ui(s: UniverseState, firm: StringName, ship: ConvoyState) -> Dicti
 	check(quote.ok, "银环出厂报价在支付前可核对：" + String(quote.get("reason", "")))
 	if not quote.ok:
 		return {}
+	check(quote.covers_next and int(quote.next_required) == int(quote.next_inputs) + int(quote.turnover)
+		and int(quote.margin) == int(quote.net) - int(quote.next_required)
+		and int(quote.next_inputs) == int(quote.next_feed_unit)*2 + int(quote.next_ore_unit),
+		"按公开现价另算：本批实收覆盖下一批 2+1 原料与一次周转费用")
 	var seller := StringName(quote.seller)
 	var region := s.governance.region(&"mirror_sea")
 	var market := s.market_for(SITE)
@@ -131,8 +135,9 @@ func _buy_via_ui(s: UniverseState, firm: StringName, ship: ConvoyState) -> Dicti
 	button.pressed.emit()
 	await process_frame
 	check(s.ledger.sequence == before.seq and s.ledger.cash(firm) == before.company
-		and String(button.text).begins_with("确认支付") and String(desk.get_node("%Feedback").text).contains("尚未付款"),
-		"首次点击只展示出厂价格、税、实收和受控库存，不扣款或出货")
+		and String(button.text).begins_with("确认支付") and String(desk.get_node("%Feedback").text).contains("尚未付款")
+		and String(desk.get_node("%FactoryNote").text).contains("实收可覆盖"),
+		"首次点击只展示出厂价格、税、实收、下批投入覆盖和受控库存，不扣款或出货")
 	button.pressed.emit()
 	await process_frame
 	var plan := s.civic_affairs.plans.get(firm) as CivicDutyPlan
@@ -208,6 +213,11 @@ func _write() -> void:
 	var info := await _buy_via_ui(s, firm, ship)
 	if info.is_empty() or not _verify_order(s, firm, info):
 		return
+	print("P2 EVIDENCE order=1 ref=", info.ref, " buyer=player_managed_company demand=player_confirmed_not_autonomous ",
+		"gross=", info.quote.gross, " tax=", info.quote.tax, " net=", info.quote.net,
+		" next_inputs=", info.quote.next_inputs, " turnover=", info.quote.turnover,
+		" next_required=", info.quote.next_required, " margin=", info.quote.margin,
+		" covers_next=", info.quote.covers_next)
 	var expected := {"ref":info.ref,"gross":int(info.quote.gross),"tax":int(info.quote.tax),
 		"net":int(info.quote.net),"company":s.ledger.cash(firm),"seller":s.ledger.cash(info.seller),
 		"treasury":s.ledger.cash(info.region.treasury),"seq":s.ledger.sequence}
@@ -254,6 +264,11 @@ func _resume() -> void:
 	check(String(info2.ref) != ref1, "第二笔出厂结算生成独立批次编号")
 	if not _verify_order(s, firm, info2):
 		return
+	print("P2 EVIDENCE order=2 ref=", info2.ref, " buyer=player_managed_company demand=player_confirmed_not_autonomous ",
+		"gross=", info2.quote.gross, " tax=", info2.quote.tax, " net=", info2.quote.net,
+		" next_inputs=", info2.quote.next_inputs, " turnover=", info2.quote.turnover,
+		" next_required=", info2.quote.next_required, " margin=", info2.quote.margin,
+		" covers_next=", info2.quote.covers_next)
 	var private_trace := s.supply.trace.filter(func(row: Dictionary) -> bool:
 		return row.action == &"production" and String(row.ref).begins_with("refinery/private/"))
 	check(_rows(s, String(firm), ref1).size() == 2

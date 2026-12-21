@@ -17,6 +17,17 @@ var last_cycle := 0
 func _reply(ok: bool,reason: String) -> Dictionary:
 	return {"ok":ok,"reason":reason}
 
+## 下一批原料按牧神与赤铁公开买入价估算，再加一次真实航费作为周转下限。
+func replenishment(s: UniverseState) -> Dictionary:
+	var feed_market := s.market_for(SOURCE)
+	var ore_market := s.market_for(&"red_iron_station")
+	var feed_unit := feed_market.buy_price(FEED) if feed_market and feed_market.has_commodity(FEED) else 0
+	var ore_unit := ore_market.buy_price(ORE) if ore_market and ore_market.has_commodity(ORE) else 0
+	var inputs := feed_unit*2 + ore_unit
+	var turnover := EnterpriseService.FARE
+	return {"feed_unit":feed_unit,"ore_unit":ore_unit,"inputs":inputs,"turnover":turnover,
+		"required":inputs+turnover}
+
 ## 银环出厂批次只接受实际到料、具名买方与在站值守船；报价不改库存、账本或产权。
 func factory_quote(s: UniverseState, company: StringName, ship_id: StringName) -> Dictionary:
 	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
@@ -49,10 +60,15 @@ func factory_quote(s: UniverseState, company: StringName, ship_id: StringName) -
 	var reserve := s.enterprise.reserve(s,co)
 	if s.ledger.cash(company)-gross<reserve:
 		return _reply(false,"付款后不足经营准备金 %d Cr" % reserve)
+	var next := replenishment(s)
+	var margin := quote.net-int(next.required)
 	return {"ok":true,"reason":"报价有效：%d 组电池，毛额 %d Cr，税 %d Cr，实收 %d Cr" % [
 		batch.quantity,quote.gross,quote.tax,quote.net],"quote":quote,"gross":quote.gross,
 		"tax":quote.tax,"net":quote.net,"unit":unit,"reserve":reserve,
-		"available":s.ledger.cash(company)-reserve,"seller":seller}
+		"available":s.ledger.cash(company)-reserve,"seller":seller,
+		"next_feed_unit":next.feed_unit,"next_ore_unit":next.ore_unit,
+		"next_inputs":next.inputs,"turnover":next.turnover,"next_required":next.required,
+		"margin":margin,"covers_next":margin>=0}
 
 func buy_factory_batch(s: UniverseState, actor: StringName, company: StringName, ship_id: StringName) -> Dictionary:
 	if actor!=&"player":
@@ -84,7 +100,9 @@ func buy_factory_batch(s: UniverseState, actor: StringName, company: StringName,
 		ref,batch.quantity,quote.gross]
 	s.market_changed.emit()
 	return {"ok":true,"reason":plan.note,"ref":ref,"gross":quote.gross,"tax":quote.tax,
-		"net":quote.net,"quantity":batch.quantity,"held":plan.held}
+		"net":quote.net,"quantity":batch.quantity,"held":plan.held,
+		"next_inputs":q.next_inputs,"turnover":q.turnover,"next_required":q.next_required,
+		"margin":q.margin,"covers_next":q.covers_next}
 
 func configure(s: UniverseState) -> void:
 	var source := s.market_for(SOURCE)
