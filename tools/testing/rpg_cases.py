@@ -51,7 +51,7 @@ rpg_people_accounts rpg_company_trade coherent_economy rpg_founder rpg_enterpris
 governance_world rpg_management governance_tax rpg_mvp governance_budget governance_office
 governance_charter rpg_economy governance_ui enterprise_ui tablet funds shareholder_meeting
 company_activity shareholder_meeting_ui knowledge_content knowledge_index world_scene organization
-developer_test_points knowledge_refresh notification_interaction space_net world_catalog
+developer_test_points civic_developer_bench knowledge_refresh notification_interaction space_net world_catalog
 """.split()
 
 SHORT = (

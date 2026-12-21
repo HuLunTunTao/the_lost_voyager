@@ -7,31 +7,41 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 10
 script = ExtResource("1")
 
-[node name="Hint" type="Label" parent="."]
-theme_override_colors/font_color = Color(0.96,0.78,0.47,1)
-autowrap_mode = 3
-text = "测试点会直接改写当前会话的数据，不能撤销；调试企业固定使用「远星控股」「远星物流」和「远星港务」。选择后点「应用测试点」。"
+[node name="CivilLab" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0,40)
+text = "民事沙盘 · 不改当前会话"
+visible = false
 
-[node name="PickerRow" type="VBoxContainer" parent="."]
+[node name="Legacy" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
 theme_override_constants/separation = 10
 
-[node name="Point" type="OptionButton" parent="PickerRow"]
+[node name="Hint" type="Label" parent="Legacy"]
+theme_override_colors/font_color = Color(0.96,0.78,0.47,1)
+autowrap_mode = 3
+text = "以下既有测试点会直接改写当前会话的数据，不能撤销；调试企业固定使用「远星控股」「远星物流」和「远星港务」。选择后点「应用测试点」。"
+
+[node name="PickerRow" type="VBoxContainer" parent="Legacy"]
+theme_override_constants/separation = 10
+
+[node name="Point" type="OptionButton" parent="Legacy/PickerRow"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
 fit_to_longest_item = false
 
-[node name="Apply" type="Button" parent="PickerRow"]
+[node name="Apply" type="Button" parent="Legacy/PickerRow"]
 unique_name_in_owner = true
 text = "应用测试点"
 
-[node name="Detail" type="Label" parent="."]
+[node name="Detail" type="Label" parent="Legacy"]
 unique_name_in_owner = true
 autowrap_mode = 3
 theme_override_font_sizes/font_size = 17
 
-[node name="Rule" type="HSeparator" parent="."]
+[node name="Rule" type="HSeparator" parent="Legacy"]
 
-[node name="Result" type="Label" parent="."]
+[node name="Result" type="Label" parent="Legacy"]
 unique_name_in_owner = true
 autowrap_mode = 3
 theme_override_colors/font_color = Color(0.59,0.87,0.82,1)

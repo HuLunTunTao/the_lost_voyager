@@ -174,7 +174,14 @@ const POINTS: Array[Dictionary] = [
 	},
 ]
 
+# This scene path is intentionally loaded only in a debug station. It is excluded
+# with its scripts by the maintained desktop release preset.
+const CIVIC_BENCH_SCENE := "res://scene/debug/civic_bench/bench.tscn"
 var state: UniverseState
+var offer_civil_bench := false
+var _civil_panel: Control
+@onready var _legacy: VBoxContainer = %Legacy
+@onready var _civil_entry: Button = %CivilLab
 @onready var _point: OptionButton = %Point
 @onready var _detail: Label = %Detail
 @onready var _result: Label = %Result
@@ -182,12 +189,39 @@ var state: UniverseState
 
 
 func _ready() -> void:
+	_civil_entry.visible = OS.is_debug_build() and offer_civil_bench
+	_civil_entry.pressed.connect(_open_civil_bench)
 	for point in POINTS:
 		_point.add_item(String(point.title))
 	_point.item_selected.connect(_on_point_selected)
 	_apply_button.pressed.connect(_apply_selected)
 	_point.select(0)
 	_on_point_selected(0)
+
+
+func _open_civil_bench() -> void:
+	if not OS.is_debug_build() or not offer_civil_bench or not is_visible_in_tree() or _civil_panel 			or not RpgSession.can_debug_time() or RpgSession.state!=state:
+		return
+	var scene := load(CIVIC_BENCH_SCENE) as PackedScene
+	if not scene:
+		status_changed.emit("临时民事沙盘不可用")
+		return
+	_civil_panel = scene.instantiate() as Control
+	_civil_panel.call("setup",state)
+	_civil_panel.connect(&"closed",_close_civil_bench)
+	_legacy.hide()
+	_civil_entry.hide()
+	add_child(_civil_panel)
+
+
+func _close_civil_bench() -> void:
+	if not is_instance_valid(_civil_panel): return
+	var panel := _civil_panel
+	_civil_panel = null
+	panel.queue_free()
+	_legacy.show()
+	_civil_entry.show()
+	if _civil_entry.is_visible_in_tree(): _civil_entry.grab_focus()
 
 
 func _on_point_selected(index: int) -> void:

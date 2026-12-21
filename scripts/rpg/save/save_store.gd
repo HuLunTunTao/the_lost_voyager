@@ -2,6 +2,7 @@ class_name RpgSaveStore
 extends RefCounted
 
 const SLOT := "user://voyager_rpg_v1.sav"
+const CIVIC_BENCH_EPHEMERAL := &"debug_civic_bench_ephemeral"
 const MAGIC := 0x56524731
 # v11 uses the existing voyage graph, but v10 cannot honor waiting-to-unload.
 ## 12 / 13 are archived, incompatible side experiments and never official save formats.
@@ -63,6 +64,8 @@ static func _restore_refs(messages: TabletNotificationStore, refs: Dictionary) -
 	return true
 
 static func snapshot(s: UniverseState) -> Dictionary:
+	if s.has_meta(CIVIC_BENCH_EPHEMERAL):
+		return _fail("民事沙盘仅在内存中，不能写入任何存档。")
 	var codec := RpgSaveGraph.new()
 	var value: Variant = codec.encode(s)
 	var world := RpgSaveWorld.capture(s)

@@ -252,6 +252,7 @@ func _build_ui() -> void:
 	var test_points := _tab(tabs,"测试点")
 	var test_points_panel := preload("res://scene/debug/developer_test_points.tscn").instantiate() as RpgDeveloperTestPoints
 	test_points_panel.state = state
+	test_points_panel.offer_civil_bench = not _flight and state!=null and not state.docked_station_id.is_empty()
 	test_points_panel.status_changed.connect(_set_status)
 	test_points.add_child(test_points_panel)
 	if not _flight:
