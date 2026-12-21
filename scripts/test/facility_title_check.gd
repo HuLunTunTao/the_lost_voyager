@@ -2,8 +2,9 @@ extends "res://scripts/test/governance_test_kit.gd"
 
 const SITE := &"forge_station"
 const REGION := &"amber_forge"
-const TEMP := "user://facility_title_replay_v4.sav"
+const TEMP := "user://facility_title_policy_v4.sav"
 const GOV := &"qiming_civil"
+
 
 func _run() -> void:
 	var path := OS.get_environment("VOYAGER_AUTHENTIC_V3")
@@ -35,69 +36,67 @@ func _run() -> void:
 		done("facility_title")
 		return
 	var buyer := desk.get_node("%Buyer") as OptionButton
-	for idx in buyer.item_count:
-		if buyer.get_item_metadata(idx)==company:
-			buyer.select(idx)
-			buyer.item_selected.emit(idx)
-			break
-	check(buyer.get_selected_metadata()==company,"真实买方切换到本次投资主体")
-	var open := desk.get_node("%Expand") as Button
-	open.button_pressed = true
-	var form := desk.get_node("%Amount") as SpinBox
-	form.value = 30
-	check(not s.facilities.purchase_offer(s,&"xingjian",SITE,company,500).ok,"其他角色不能冒签")
-	(desk.get_node("%Offer") as Button).pressed.emit()
-	advance(s,2)
-	check(s.facilities.current(SITE).status==FacilityOffer.Status.REJECTED and seed_title.owner==seller,
-		"卖方拒绝独立发生，不改产权")
-	form.value = 500
-	(desk.get_node("%Offer") as Button).pressed.emit()
-	advance(s,2)
-	var latest := s.facilities.current(SITE)
-	check(latest.status==FacilityOffer.Status.COUNTER and latest.compensation==800 and seed_title.owner==seller
-		and (desk.get_node("%Accept") as Button).visible,"卖方还价未付款，实际面板呈现等待买方决定")
-	check(not s.facilities.respond(s,&"player",SITE,latest.id,latest.revised-1,true).ok,"旧版本报价不可接受")
-	check(RpgSaveStore.write(s,TEMP).ok,"将等待授权补偿的中间状态保存")
+	(desk.get_node("%Expand") as Button).button_pressed = true
+	check(buyer.item_count==0 and not (desk.get_node("%Draft") as Control).is_visible_in_tree()
+		and not (desk.get_node("%Decision") as Control).is_visible_in_tree()
+		and String(desk.get_node("%Reason").text).contains("不开放该资产产权过户")
+		and String(desk.get_node("%TransferTerms").text).contains("不可逆停用"),
+		"真实产权登记只读，并明确当前 MVP 不开放过户及其原因")
+	var before := [seed_title.owner,seed_title.serial,s.ledger.sequence,s.ledger.cash(String(company)),
+		s.ledger.cash(String(seller)),s.get_station_operator(SITE),s.governance.region(REGION).holder]
+	var direct := s.facilities.purchase_offer(s,&"player",SITE,company,800)
+	check(not direct.ok and String(direct.reason).contains("不开放")
+		and not s.facilities.purchase_offer(s,&"xingjian",SITE,company,500).ok
+		and s.facilities.current(SITE)==null and before==[seed_title.owner,seed_title.serial,s.ledger.sequence,
+			s.ledger.cash(String(company)),s.ledger.cash(String(seller)),s.get_station_operator(SITE),s.governance.region(REGION).holder],
+		"即使买方资金和签署资格充分，也不能发起会进入不可逆停用的新过户")
+
+	# 兼容已经存在的在途旧报价：存档保留，到期处理时无付款、无过户地关闭。
+	var item := FacilityOffer.new()
+	item.id = s.facilities.next_id
+	s.facilities.next_id += 1
+	item.station = SITE
+	item.seller = seller
+	item.buyer = company
+	item.awaiting = seller
+	item.title_serial = seed_title.serial
+	item.compensation = 800
+	item.answer_at = s.clock.cycle+2
+	item.deadline = s.clock.cycle+10
+	item.note = "测试旧格式在途产权报价"
+	s.facilities.offers.push_front(item)
+	check(RpgSaveStore.write(s,TEMP).ok,"旧格式在途报价可随当前存档保留")
 	var second := RpgSaveStore.read(TEMP)
-	check(second.ok and second.state.facilities.current(SITE).revised==latest.revised,"v4 还价状态和签署顺序可恢复")
+	check(second.ok and second.state.facilities.current(SITE).id==item.id,
+		"独立读回保留在途旧报价及其产权版本")
 	await _close(view)
 	if not second.ok:
 		done("facility_title")
 		return
 	s = second.state
-	view = await _trade(s)
-	desk = view._title_desk
-	(desk.get_node("%Expand") as Button).button_pressed = true
+	var loaded_item := s.facilities.current(SITE)
+	var loaded_title := s.facilities.titles[SITE] as FacilityTitle
 	var money_b := s.ledger.cash(String(company))
 	var money_s := s.ledger.cash(String(seller))
-	var stock := s.market_for(SITE).entries.duplicate(true)
-	var shares := s.equity.owners.duplicate(true)
-	latest = s.facilities.current(SITE)
-	var accepted_revision := latest.revised
-	(desk.get_node("%Accept") as Button).pressed.emit()
-	var deed: FacilityTitle = s.facilities.titles[SITE]
-	check(latest.status==FacilityOffer.Status.TRANSFERRED and deed.owner==company and deed.serial==2 and deed.source==latest.case_ref(),
-		"实际 UI 书面接受后才登记新产权、产权来源和版次")
-	check(s.ledger.cash(String(company))==money_b-800 and s.ledger.cash(String(seller))==money_s+800 and same_accounts(s),
-		"同一游戏总账支付 800 Cr，余额守恒")
-	var rows := s.ledger.journal.history(String(company)).filter(func(row: Dictionary) -> bool: return row.ref==latest.case_ref())
-	check(rows.size()==1 and rows[0].amount==800 and s.reputation.rating(seller,company)>0,"单笔可核对补偿及归因信誉")
-	check(s.get_station_operator(SITE)==operator_before and s.governance.region(REGION).holder==region_before
-		and s.market_for(SITE).entries==stock and s.equity.owners==shares,"过户不接管站点、治权、货物或股权")
+	s.facilities.advance(s)
+	check(loaded_item.status==FacilityOffer.Status.EXPIRED and loaded_title.owner==seller
+		and loaded_title.serial==int(before[1]) and s.ledger.cash(String(company))==money_b
+		and s.ledger.cash(String(seller))==money_s
+		and not s.ledger.journal.history(String(company)).any(func(row: Dictionary) -> bool: return row.ref==loaded_item.case_ref()),
+		"旧格式在途报价到期只关闭，不付款、不改产权、运营或治权")
 	var alternate := GOV if region_before != GOV else &"iron_civil"
 	check(s.governance.force_transfer(s,REGION,alternate) and s.governance.region(REGION).holder==alternate
-		and s.facilities.titles[SITE].owner==company,"另行法定交接不会没收私人产权")
-	check(RpgSaveStore.write(s,TEMP).ok,"落盘已完成的合法产权转让")
+		and s.facilities.titles[SITE].owner==seller,
+		"另行法定交接不会改变原登记产权，也不会因此开放过户")
+	check(RpgSaveStore.write(s,TEMP).ok,"关闭旧报价后的状态可保存")
 	var third := RpgSaveStore.read(TEMP)
-	check(third.ok and third.state.facilities.titles[SITE].owner==company,"产权可再次跨读盘保留")
-	if third.ok:
-		var resumed: UniverseState = third.state
-		check(not resumed.facilities.respond(resumed,&"player",SITE,latest.id,accepted_revision,true).ok
-			and resumed.ledger.cash(String(company))==money_b-800 and same_accounts(resumed),"重放旧答复不重复扣款")
-	await _close(view)
+	check(third.ok and third.state.facilities.titles[SITE].owner==seller
+		and third.state.facilities.current(SITE).status==FacilityOffer.Status.EXPIRED,
+		"读档后仍保持只读产权和已关闭旧报价，不恢复交易")
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEMP+suffix))
 	done("facility_title")
+
 
 func _trade(s: UniverseState) -> TradePanel:
 	s.current_well_id = s.station_well(SITE)
@@ -108,6 +107,7 @@ func _trade(s: UniverseState) -> TradePanel:
 	shell.select_app(&"trade")
 	await process_frame
 	return shell.get_active_app_node() as TradePanel
+
 
 func _close(_panel: TradePanel) -> void:
 	for node in root.get_children():

@@ -50,10 +50,12 @@ func _refresh() -> void:
 	var blocked := _state.facilities.title_transfer_block(_state,_station)
 	%Reason.text = blocked if not blocked.is_empty() else (
 		case.note if case else "可递交自愿收购；产权不授予交易所经营权或治权。")
+	var transfer_open := _state.facilities.transfer_open(_station)
 	%TransferTerms.visible = _station==ForgeCommerce.STATION
+	%TransferTerms.text = ("厂房产权与站点运营、辖区治权相互独立。当前 MVP 不开放产权过户，避免在再出售、经营授权和柜台终止规则齐备前进入不可逆停用。" if not transfer_open else "厂房产权不再归原企业时，三叉私有制造柜台暂停；过户本身不会移交站点运营或辖区治权。买方目前不能在本登记主动挂牌转售。")
 	var waiting := case!=null and case.active()
-	%Draft.visible = not waiting and not _buyer_ids.is_empty()
-	var can_reply := waiting and case.awaiting==case.buyer and _state.facilities.can_sign(_state,case.buyer)
+	%Draft.visible = transfer_open and not waiting and not _buyer_ids.is_empty()
+	var can_reply := transfer_open and waiting and case.awaiting==case.buyer and _state.facilities.can_sign(_state,case.buyer)
 	%Decision.visible = can_reply
 	%Accept.disabled = not can_reply or not blocked.is_empty() or _state.facilities.available(_state,case.buyer)<case.compensation
 	_refresh_buttons()
