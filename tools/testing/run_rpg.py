@@ -179,7 +179,37 @@ def assert_imported(project):
         raise GateError("No complete Godot imports; run prepare first")
 
 
-def invoke(engine, project, env, args, log, timeout, marker=None):
+# Match the identities emitted by the existing Godot scripts. Replay summaries
+# must name the actual phase, not merely the script or a different phase.
+REPORT_NAMES = {
+    "company_activity": "COMPANY_ACTIVITY",
+    "organization": "ORGANIZATION",
+    "rpg_economy": "rpg_economy_check",
+    "civic_dispute_access": "r41",
+    "parts_delivery_intent": "parts_delivery",
+    "rpg_enterprise_partition": "rpg_enterprise_long",
+    "supply_route_playthrough": "supply_route",
+}
+PHASED_REPORTS = frozenset("""
+civic_aid_accord civic_dispute_access civilian_fabrication civilian_ore_lift
+enclave_encounter facility_relief facility_title_stock_guard forge_commerce
+frontier_arrival governance_consent governance_read_only managed_dividend market_fact
+parts_delivery_intent person_identity person_posting private_batch_shipyard
+public_forge_refit public_security_scope rack_liaison refit_handoff
+rpg_enterprise_partition rpg_save_restart silver_ring_orders stationless_civilian
+supply_route_playthrough
+""".split())
+
+
+def report_identity(stage):
+    script = stage.script.removesuffix("_check")
+    label = REPORT_NAMES.get(script, script)
+    if script in PHASED_REPORTS or (script == "rpg_fast_forward" and stage.label == "reopen"):
+        return f"{label}/{stage.label}"
+    return label
+
+
+def invoke(engine, project, env, args, log, timeout, marker=None, expected_report=None):
     start = time.monotonic()
     status, error, code, counts = "passed", None, None, None
     stderr = log.with_suffix(".stderr.log")
@@ -220,10 +250,15 @@ def invoke(engine, project, env, args, log, timeout, marker=None):
             counts = {"reported_as": label, "assertions": int(checks), "failures": int(failures)}
         if status == "passed" and (counts is None or counts["assertions"] < 1 or counts["failures"]):
             status, error = "failed", "missing, ambiguous, empty, or failing COMPLETE assertion summary"
+        elif status == "passed" and counts["reported_as"] != expected_report:
+            status, error = "failed", (f"unexpected COMPLETE identity {counts['reported_as']!r}; "
+                                       f"expected {expected_report!r}")
+    if marker not in (None, "complete", "catalog", *LEGACY_OK) and status == "passed":
+        status, error = "failed", f"unknown report contract {marker!r}"
     if marker in LEGACY_OK and status == "passed" and output.splitlines().count(LEGACY_OK[marker]) != 1:
         status, error = "failed", f"missing or ambiguous legacy {marker} success marker"
-    if marker == "catalog" and status == "passed" and "World catalog current" not in output.splitlines():
-        status, error = "failed", "missing generated catalog verification marker"
+    if marker == "catalog" and status == "passed" and output.splitlines().count("World catalog current") != 1:
+        status, error = "failed", "missing or ambiguous generated catalog verification marker"
     return {"status": status, "error": error, "exit_code": code, "wall_seconds": round(wall, 3),
             "log": str(log), "stderr_log": str(stderr) if err_text else None, "counts": counts}
 
@@ -269,7 +304,7 @@ def execute_group(group, project, engine, run, fixture_paths):
         scoped = {**env, **dict(stage.env), **{name: str(fixture_paths[key]) for name, key in stage.fixtures}}
         scoped["CPP_DRAW_TEST_SCRIPT"] = f"res://scripts/test/{stage.script}.gd"
         row = invoke(engine, project, scoped, ["-s", DRIVER], directory / f"{i:02}-{stage.label}.log",
-                     stage.timeout, stage.marker)
+                     stage.timeout, stage.marker, report_identity(stage))
         row["stage"] = stage.label
         rows.append(row)
         failed = row["status"] != "passed"
@@ -391,6 +426,32 @@ def png_size(path):
     return struct.unpack(">II", header[16:24])
 
 
+def window_report_error(report, expected, output):
+    if not isinstance(report, dict):
+        return "expected a window report object"
+    display = report.get("display")
+    checks, failures = report.get("checks"), report.get("failures")
+    size = report.get("size")
+    if (report.get("ok") is not True or report.get("focused") is not True
+            or not isinstance(display, str) or not display.strip()
+            or display.strip().lower() == "headless"
+            or type(checks) is not int or checks < 1
+            or type(failures) is not int or failures != 0
+            or not isinstance(size, list) or any(type(part) is not int for part in size)
+            or size != expected):
+        return "invalid window status, display, size, or assertion counts"
+    files = report.get("screenshots")
+    if not isinstance(files, list) or len(files) != 7 or any(not isinstance(p, str) or not p for p in files):
+        return "expected seven window screenshots"
+    paths = [Path(p).resolve() for p in files]
+    if len(set(paths)) != 7:
+        return "duplicate window screenshots"
+    for path in paths:
+        if not path.is_relative_to(output.resolve()) or not path.is_file() or list(png_size(path)) != expected:
+            return f"invalid window screenshot: {path}"
+    return None
+
+
 def invoke_window(engine, project, env, size, output, run):
     app = mac_app(engine["path"])
     directory = run / f"window-{size}"
@@ -427,22 +488,22 @@ def invoke_window(engine, project, env, size, output, run):
     if not result.is_file():
         return {"status": "failed", "error": "window replay did not write its result",
                 "exit_code": process.returncode, "wall_seconds": wall, "log": str(log)}
-    report = json.loads(result.read_text())
-    expected = [int(size.split("x")[0]), int(size.split("x")[1])]
-    screenshots = [Path(path) for path in report.get("screenshots", [])]
-    bad = [str(path) for path in screenshots if not path.is_file() or list(png_size(path)) != expected]
-    passed = (bool(report.get("ok")) and report.get("display") != "headless"
-              and bool(report.get("focused")) and report.get("size") == expected
-              and len(screenshots) == 7 and not bad)
-    error = None
-    if not passed:
-        error = (f"window_result={report} screenshots={len(screenshots)} invalid={bad}")
+    try:
+        report = json.loads(result.read_text())
+        expected = [int(part) for part in size.split("x")]
+        error = window_report_error(report, expected, output)
+        if process.returncode != 0:
+            error = f"LaunchServices exit {process.returncode}"
+    except (OSError, ValueError, RuntimeError, struct.error) as problem:
+        report, error = {}, f"invalid window report: {problem}"
+    passed = error is None
+    if not isinstance(report, dict):
+        report = {}
     return {"status": "passed" if passed else "failed", "error": error,
             "exit_code": process.returncode, "wall_seconds": wall, "log": str(log),
-            "result": str(result), "focused": bool(report.get("focused")),
+            "result": str(result), "focused": report.get("focused") is True,
             "hardware_joypads": report.get("connected_joypads", []),
-            "counts": {"assertions": int(report.get("checks", 0)),
-                       "failures": int(report.get("failures", 0))}}
+            "counts": {"assertions": report["checks"], "failures": report["failures"]} if passed else {}}
 
 
 def run_window(args, engine, runtime, run, core_env):

@@ -32,6 +32,14 @@ SOURCES = (
 )
 
 
+# Only contract-critical coverage belongs here; additional tests need no registry.
+REQUIRED_CASES = {
+    ("tests/test_industry_order.gd", "test_no_partial_withdrawal_when_one_input_is_short"),
+    ("tests/test_industry_order.gd", "test_inspection_and_handover_require_their_cycle_and_commit_once"),
+    ("tests/test_station_market_state.gd", "test_paired_buy_sell_respects_spread_and_restores_quantity"),
+}
+
+
 def install_gut(project: Path, local_archive: Path | None) -> None:
     if local_archive is None:
         print(f"Downloading official GUT {GUT_VERSION} ({GUT_COMMIT})", flush=True)
@@ -80,6 +88,14 @@ def verified_results(report: Path, expected: set[str]) -> tuple[int, int]:
                    or any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))
                    for case in cases)):
         raise ValueError("GUT did not report a nonempty, fully passing unit suite")
+    ids = [(suite.get("name"), case.get("name"))
+           for suite in suites for case in suite.findall("testcase")]
+    if any(not name for _, name in ids) or len(ids) != len(set(ids)):
+        raise ValueError("GUT reported missing or duplicate case IDs")
+    missing = REQUIRED_CASES.difference(ids)
+    if missing:
+        raise ValueError("GUT missing critical cases: "
+                         + ", ".join(f"{suite}::{name}" for suite, name in sorted(missing)))
     return len(cases), sum(int(case.attrib["assertions"]) for case in cases)
 
 

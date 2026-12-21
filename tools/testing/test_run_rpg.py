@@ -282,9 +282,44 @@ class RunnerTests(unittest.TestCase):
                     self.assertEqual(result["status"], expected)
                     self.assertIsNone(result["counts"])
 
+    def test_window_contract_rejects_truthy_missing_or_duplicate_evidence(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            files = []
+            for i in range(7):
+                path = root / f"{i}.png"
+                path.touch()
+                files.append(str(path))
+            good = {"ok": True, "focused": True, "display": "macOS",
+                    "checks": 9, "failures": 0, "size": [1280, 720], "screenshots": files}
+            with patch.object(runner, "png_size", return_value=(1280, 720)):
+                self.assertIsNone(runner.window_report_error(good, [1280, 720], root))
+                for changes in ({"ok": "false"}, {"focused": 1}, {"checks": 0}, {"failures": 1},
+                                {"display": "headless"}, {"screenshots": [files[0]] * 7},
+                                {"size": [1280.0, 720]}):
+                    with self.subTest(changes=changes):
+                        self.assertIsNotNone(runner.window_report_error(good | changes, [1280, 720], root))
+
+    def test_completion_identity_follows_emitted_legacy_and_replay_names(self):
+        expected = {
+            "rpg_economy": ["rpg_economy_check"],
+            "company_activity": ["COMPANY_ACTIVITY"],
+            "organization": ["ORGANIZATION"],
+            "rpg_fast_forward": ["rpg_fast_forward", "rpg_fast_forward/reopen"],
+            "parts_delivery_intent": ["parts_delivery/race", "parts_delivery/complete", "parts_delivery/reopen"],
+            "enterprise_long_fixed": ["rpg_enterprise_long/fixed"],
+            "civic_dispute_access": ["r41/refuse", "r41/counter", "r41/resolve", "r41/old-term"],
+            "historical_saves": ["rpg_saved_versions_gate"],
+        }
+        for group, identities in expected.items():
+            with self.subTest(group=group):
+                self.assertEqual([runner.report_identity(s) for s in ALL[group].stages], identities)
+
     def test_process_and_report_failures(self):
         checks = [
             ("ok", "case COMPLETE checks=2 failures=0", "", 0, 0, "passed"),
+            ("wrong_identity", "other COMPLETE checks=2 failures=0", "", 0, 0, "failed"),
+            ("wrong_phase", "case/resume COMPLETE checks=2 failures=0", "", 0, 0, "failed"),
             ("no", "finished", "", 0, 0, "failed"),
             ("zero", "case COMPLETE checks=0 failures=0", "", 0, 0, "failed"),
             ("bad", "case COMPLETE checks=2 failures=1", "", 0, 0, "failed"),
@@ -301,7 +336,7 @@ class RunnerTests(unittest.TestCase):
                 fake.write_text(f"#!/bin/sh\nsleep {delay}\nprintf '%s\\n' '{out}'\nprintf '%s' '{err}' >&2\nexit {exit_code}\n")
                 fake.chmod(0o755)
                 result = runner.invoke({"path": str(fake)}, root, os.environ, [], root / (name+".log"),
-                                       0.1 if delay else 2, "complete")
+                                       0.1 if delay else 2, "complete", "case")
                 self.assertEqual(result["status"], expected, name)
 
 

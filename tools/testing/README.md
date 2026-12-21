@@ -80,3 +80,13 @@ headless 门禁不替代该项。发布候选需要 **gate** 与 **window** 均�
 可选的 [原生与项目双层快进](FAST_FORWARD.md) 提供原速／加速对照和独立读档、以及驻港 F10 操作；不更改发布门禁的正常帧速。门禁另在通常速度下运行快进专项（推进、独立读档）。
 
 公共交货的单独热跑：`python3 tools/testing/run_rpg.py warm --case parts_delivery_intent`。同一组验证已托管订单竞争、真成交及独立续档；对照普通交易，不会借公共托管结算现货。
+
+## 门禁契约 v1
+
+| 层级 | 入口 | 通过意味着 |
+|---|---|---|
+| 隔离快检 | `python3 tools/testing/gut/run.py`、`python3 tools/testing/test_run_rpg.py` | 固定版本 GUT 实际执行有断言的关键用例；Python 验证报告及调度拒错，不启动游戏。 |
+| 日常热跑 | `prepare` 后执行 `warm` | 当前工作树所选阶段通过，不是发布证明。 |
+| macOS 发布 | 对同一提交运行 `gate` 和 `window` | 完整冷跑、真实历史存档、长测与窗口输入均通过；不得用前两层替代。 |
+
+GUT 用例 ID 是「测试文件相对路径 + 函数名」；调整关键契约时同步更新 `gut/run.py` 的 `REQUIRED_CASES`，普通测试不必登记。RPG 运行器同时核对退出状态和当前阶段的成功报告：非旧式阶段须恰有一条带非零断言、零失败且身份匹配的 `COMPLETE`。旧式 MVP 与空间网络仍认各自精确标记；目录检查仍认自己的校验标记。
