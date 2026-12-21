@@ -786,10 +786,16 @@ func _voyage_card(item: Dictionary, highlighted := false) -> void:
 	else:
 		_note(card,"进行中 · "+ship.route(state))
 		_note(card,"采购 %d + 已记航费 %d Cr · 尚未结算" % [ship.cost,ship.fee],18)
-		var co := service.company(state,ship.company)
-		if co and co.manager=="player" and ship.contract==CivilianSupply.CONTRACT_ID:
-			_button(card,"撤回公共订单",_confirm.bind("公开撤回将损害本公司履约信誉；继续？",
-				service.withdraw_public_contract.bind(state,"player",co.id,ship.id,ship.trip)))
+		if ship.contract==CivilianSupply.CONTRACT_ID:
+			var ref := "%s/%d" % [ship.id,ship.trip]
+			if state.supply.has_active_manifest(state,ref):
+				_note(card,"已承接公共采购 · 尚未验收",18)
+				var co := service.company(state,ship.company)
+				if co and co.manager=="player":
+					_button(card,"撤回公共订单",_confirm.bind("公开撤回将损害本公司履约信誉；继续？",
+						service.withdraw_public_contract.bind(state,"player",co.id,ship.id,ship.trip)))
+			else:
+				_note(card,"原公共订单失效 · 货物仍随船，未按该订单结算",18)
 
 
 func _people(co: CompanyState) -> void:

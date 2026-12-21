@@ -576,8 +576,10 @@ func withdraw_public_contract(s: UniverseState, actor: String, id: String, ship_
 	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
 	var r := s.governance.region(CivilianSupply.YARD_WELL)
 	var ref := "%s/%d" % [ship_id,trip]
-	if actor!="player" or not co or co.manager!=actor or not ship or ship.company!=co.id or ship.trip!=trip 			or ship.contract!=CivilianSupply.CONTRACT_ID or s.supply.shipment_ref!=ref or not r:
-		return _fail("经理权限或在途公共订单已失效")
+	if actor!="player" or not co or co.manager!=actor or not ship or ship.company!=co.id or ship.trip!=trip:
+		return _fail("经理权限或航次已失效")
+	if not r or ship.contract!=CivilianSupply.CONTRACT_ID or not s.supply.has_active_manifest(s,ref):
+		return _fail("公共订单已失效，不再需要撤回；未记信誉扣分")
 	s.supply.release_manifest(ref)
 	ship.contract = ""
 	s.reputation.public_contract(s,r.holder,ship.company,false,CivilianSupply.CONTRACT_ID+"/withdraw/"+ref)

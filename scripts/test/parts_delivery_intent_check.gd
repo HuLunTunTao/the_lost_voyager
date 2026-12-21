@@ -107,6 +107,42 @@ func _race() -> void:
 		and s.cargo_qty(PART)==0 and s.ledger.cash(CivilianSupply.CONTRACT_ACCOUNT)==before[4] and s.supply.shipment_ref==ship_label,
 		"用户明确选择六件现货，库存正常变化而托管和 NPC 运单不变")
 	print("PARTS_RACE T",s.clock.cycle," occupied=",ship_label," spot_received=",sale.receipt.net," unchanged_on_refusal=",before)
+	await _stale_manager_order(s,ship_label)
+
+
+func _stale_manager_order(s: UniverseState, ref: String) -> void:
+	var c := s.economy.fleet.ships.get(ref.get_slice("/",0)) as ConvoyState
+	if not c:
+		check(false,"正式发运必须有真实承运船")
+		return
+	var co := s.equity.companies.get(c.company) as CompanyState
+	# 只在测试中模拟新任经理与 ISA 民事交接；货、资金和运单都由真实玩法产生。
+	co.managed = true
+	co.manager = "player"
+	var cid := CivilianSupply.CONTRACT_ID
+	var escrow := CivilianSupply.CONTRACT_ACCOUNT
+	var event := cid+"/withdraw/"+ref
+	var r := s.governance.region(CivilianSupply.YARD_WELL)
+	var term := r.term
+	var incoming := &"iron_civil"
+	var before := [s.ledger.sequence,s.ledger.cash(escrow),c.quantity,s.reputation.events.size()]
+	check(not s.enterprise.withdraw_public_contract(s,"xiaohu",co.id,c.id,c.trip).ok
+		and not s.enterprise.withdraw_public_contract(s,"player",co.id,c.id,c.trip+1).ok
+		and before==[s.ledger.sequence,s.ledger.cash(escrow),c.quantity,s.reputation.events.size()]
+		and s.supply.shipment_ref==ref,"未授权人及不匹配航次不能撤回真实有效的公共订单")
+	check(s.supply.has_active_manifest(s,ref) and r.holder!=incoming
+		and s.governance.force_transfer(s,CivilianSupply.YARD_WELL,incoming) and r.term==term+1,
+		"已真实装运的公共订单在隔离民事交接中失去原任期")
+	var outcome := s.enterprise.withdraw_public_contract(s,"player",co.id,c.id,c.trip)
+	check(not outcome.ok and outcome.reason.contains("订单已失效") and c.contract==cid
+		and s.supply.shipment_ref==ref and before==[s.ledger.sequence,s.ledger.cash(escrow),c.quantity,s.reputation.events.size()]
+		and not s.reputation.events.any(func(row: Dictionary) -> bool: return row.ref==event),
+		"过期确认不能主动撤回、释放在途占用或向新/旧机构假记信誉扣分")
+	advance(s,1)
+	check(s.supply.procurement==CivilianSupply.Procurement.EXPIRED and s.supply.shipment_ref.is_empty()
+		and s.ledger.cash(escrow)==0 and c.quantity==before[2],
+		"正常财务周期退款并释放占用，承运人自己的货物不跟着托管一起消失")
+
 
 func _complete() -> void:
 	var yard := await _fresh_parts(true)

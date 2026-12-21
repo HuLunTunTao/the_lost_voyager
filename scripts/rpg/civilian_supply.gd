@@ -203,6 +203,11 @@ func tender_state(s: UniverseState, seller: StringName = &"", claimant := "") ->
 		return TenderState.RESTRICTED
 	return TenderState.READY
 
+## Match the live obligation, not the historical intent on a ship still at sea.
+func has_active_manifest(s: UniverseState, ref: String) -> bool:
+	return not ref.is_empty() and shipment_ref == ref and tender_state(s,&"",ref) == TenderState.READY
+
+
 func contract_quote(s: UniverseState, station: StringName, item: StringName, quantity: int, claimant := "", seller: StringName = &"") -> RegionalSaleQuote:
 	if station != YARD or item != COMPONENT or quantity != CONTRACT_QTY or tender_state(s,seller,claimant) != TenderState.READY:
 		return null
