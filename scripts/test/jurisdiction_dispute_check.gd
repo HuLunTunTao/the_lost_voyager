@@ -33,6 +33,12 @@ func _desk_flow() -> void:
 	var old_control := r.term
 	var old_owners := s.equity.owners.duplicate(true)
 	var facility := s.get_station_operator(&"shattered_outpost")
+	var preview := String(desk.get_node("%SubmitPreview").text)
+	check((desk.get_node("%SubmitPreview") as Control).is_visible_in_tree()
+		and preview.contains(s.disputes.account(s,firm)) and preview.contains("160 Cr")
+		and preview.contains("6 期") and preview.contains("不扣款")
+		and preview.contains("产权或运营权"),
+		"提交前展示真实付款账户、自动接受门槛和三类权利不变")
 	(desk.get_node("%Start") as Button).pressed.emit()
 	var item := s.disputes.current(r.well)
 	check(item!=null and item.awaiting==incumbent and s.ledger.cash(firm)==cash and r.holder==incumbent,"申请只发主张，不扣款或转移")

@@ -16,6 +16,7 @@ func _ready() -> void:
 	%Principal.item_selected.connect(func(_index: int) -> void:
 		_confirming = false
 		_choices())
+	%Fee.value_changed.connect(func(_value: float) -> void: _choices())
 	%Authorize.pressed.connect(_authorize)
 	%Revoke.pressed.connect(_revoke)
 	%Claim.pressed.connect(_file.bind(PeerClaim.Kind.CLAIM))
@@ -95,6 +96,8 @@ func _choices() -> void:
 	var other := (pair[1] if pair[0]==party else pair[0]) if pair.size()==2 else &""
 	%Mediate.visible = not active and qualified and s.peer_claims.can_mediate_civilian_dispute(s,_well,party,other)
 	%Pact.visible = not active and qualified and stage==GovernmentPeerService.Relation.SETTLED
+	%Pact.text = "提出港务合作（各 %d Cr）" % GovernmentPeerService.PACT_SHARE
+	_submit_preview(s,party,other,item,active,invitation,r)
 	var can_reply := active and qualified and item.awaiting==party and not s.peer_claims.is_rack_case(item)
 	%Accept.visible = can_reply and not invitation and not _confirming
 	%ConfirmBox.visible = can_reply and not invitation and _confirming
@@ -186,6 +189,30 @@ func _rack_action() -> void:
 		&"refer": result = s.peer_claims.refer_rack(s,&"player",_well,party,_rack_case_id,_rack_case_revision)
 		_: return
 	%Feedback.text = result.reason
+
+
+func _submit_preview(s: UniverseState, party: StringName, other: StringName, item: PeerClaim,
+		active: bool, invitation: bool, region: RegionalState) -> void:
+	var lines := PackedStringArray()
+	if %Claim.visible:
+		var payer := s.peer_claims.capital_account(s,party)
+		lines.append("提交前：%s 将向现任 %s 发出移交主张。付款账户 %s；补偿 %d Cr。NPC 第 %d 周期答复：达到 %d Cr 自动接受并进入签署结算，达到 %d Cr 可还价到 %d Cr，否则拒绝。提交时不扣款、不改治权、产权或运营权。" % [
+			s.governance.polity_name(s,party),s.governance.polity_name(s,region.holder),payer,
+			int(%Fee.value),GovernmentPeerService.ANSWER_DELAY,GovernmentPeerService.MIN_ACCEPT,
+			GovernmentPeerService.MIN_COUNTER,GovernmentPeerService.MIN_ACCEPT])
+	if %Invite.visible:
+		lines.append("邀请前：现任 %s 只向 %s 发出请求。对方第 %d 周期独立决定是否提出 %d Cr 条件；邀请不生成主张、不授权、不扣款。" % [
+			s.governance.polity_name(s,party),s.governance.polity_name(s,other),
+			GovernmentPeerService.ANSWER_DELAY,GovernmentPeerService.MIN_ACCEPT])
+	if %Mediate.visible:
+		lines.append("调停前：零补偿；接受后只撤下当前局部争议，不移交治权、产权或运营权。")
+	if %Pact.visible:
+		lines.append("合作前：双方首府账户各向 %s 支付 %d Cr；签署后不转移治权、产权或运营权。" % [
+			region.treasury,GovernmentPeerService.PACT_SHARE])
+	if active and not invitation and item and item.awaiting==party:
+		lines.append("答复前：拒绝只登记局部争议；还价使旧条款失效；同意仍须在独立确认框核对治权去向、付款账户和金额。")
+	%SubmitPreview.visible = not lines.is_empty()
+	%SubmitPreview.text = "\n".join(lines)
 
 
 func _show_accept_terms(s: UniverseState,item: PeerClaim) -> void:

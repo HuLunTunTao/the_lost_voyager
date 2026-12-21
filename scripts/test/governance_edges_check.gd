@@ -8,7 +8,17 @@ const FIRST := &"qiming_civil"
 func _run() -> void:
 	await _receipt_without_target()
 	_save_validation_representatives()
+	_influence_copy()
 	done("governance_edges")
+
+
+func _influence_copy() -> void:
+	var sheet := load("res://scene/ui/component/tablet/app/governance/influence_sheet.tscn").instantiate() as InfluenceSheet
+	root.add_child(sheet)
+	var hint := sheet.get_node("%Hint") as Label
+	check(hint.text.contains("当前不开放强制接管") and not hint.text.contains("120 Cr"),
+		"影响力说明不再宣传已经关闭的强制接管")
+	sheet.queue_free()
 
 
 func _receipt_without_target() -> void:

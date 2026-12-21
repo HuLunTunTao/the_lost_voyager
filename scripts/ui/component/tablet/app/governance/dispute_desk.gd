@@ -89,6 +89,15 @@ func _funds() -> void:
 	var due := int(%Fee.value)+int(%Service.value)*JurisdictionDisputes.CIVIC_FARE
 	var cash := _state.disputes.headroom(_state,id)
 	%Funds.text = "新条款需 %d Cr · 扣除留存后可支 %d Cr" % [due,cash]
+	var can_submit: bool = %Start.is_visible_in_tree() and id!=&""
+	%SubmitPreview.visible = can_submit
+	if can_submit:
+		%SubmitPreview.text = "提交前：申请人 %s 将从账户 %s 承诺补偿 %d Cr，并托管 %d 期港务资金 %d Cr。NPC 第 %d 周期答复：补偿达到 %d Cr 且保障达到 %d 期才会自动接受并移交；补偿达到 %d Cr 会还价，否则拒绝。提交时不扣款、不改治权、产权或运营权。" % [
+			_state.governance.polity_name(_state,id),_state.disputes.account(_state,id),int(%Fee.value),
+			int(%Service.value),int(%Service.value)*JurisdictionDisputes.CIVIC_FARE,JurisdictionDisputes.ANSWER_DELAY,
+			JurisdictionDisputes.NPC_ACCEPT_MIN,JurisdictionDisputes.NPC_ACCEPT_SUPPORT,JurisdictionDisputes.NPC_COUNTER_MIN]
+	else:
+		%SubmitPreview.text = ""
 	%Start.disabled = id==&"" or cash<due
 	%Counter.disabled = not item or item.revision>=5
 

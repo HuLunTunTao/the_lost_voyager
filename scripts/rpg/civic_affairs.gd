@@ -86,11 +86,17 @@ func _capital(s: UniverseState, id: StringName) -> RegionalState:
 	var capital := s.governance.region(g.capital) if g else null
 	return capital if capital and capital.holder==id and capital.kind==RegionalState.Authority.GOVERNMENT else null
 
-func _share(grade: int) -> int:
+func share(grade: int) -> int:
 	return 36 if grade==CivicAccord.Grade.MUTUAL_AID_ALLIANCE else 24
 
-func _fee(grade: int) -> int:
+func fee(grade: int) -> int:
 	return 20 if grade==CivicAccord.Grade.MUTUAL_AID_ALLIANCE else 12
+
+func _share(grade: int) -> int:
+	return share(grade)
+
+func _fee(grade: int) -> int:
+	return fee(grade)
 
 func propose(s: UniverseState,actor: StringName,gov: StringName,grade: int,term: int) -> Dictionary:
 	if not _side(s,actor,gov) or current.pending() or current.phase==CivicAccord.Phase.ACTIVE \

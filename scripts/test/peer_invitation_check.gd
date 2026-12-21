@@ -41,6 +41,11 @@ func _desk_invitation() -> void:
 	if not desk:
 		return
 	_choose(desk, RIGHT)
+	var preview := String(desk.get_node("%SubmitPreview").text)
+	check((desk.get_node("%SubmitPreview") as Control).is_visible_in_tree()
+		and preview.contains("不生成主张") and preview.contains("不授权")
+		and preview.contains(str(GovernmentPeerService.MIN_ACCEPT)),
+		"邀请前明确只发请求、对方独立提条件且不授权")
 	var before_seq := s.ledger.sequence
 	(desk.get_node("%Invite") as Button).pressed.emit()
 	var invite := service.current(WELL)

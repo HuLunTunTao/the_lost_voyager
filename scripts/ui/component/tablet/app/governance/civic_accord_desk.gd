@@ -57,7 +57,7 @@ func _draw_actions() -> void:
 	var state := affairs.posture(_state)
 	%OfferTerms.visible = citizen and not live and not pending and state in [CivicAffairs.Posture.NEUTRAL,CivicAffairs.Posture.COOPERATION]
 	%TermRow.visible = %OfferTerms.visible or (pending and citizen and pact.awaiting==principal)
-	%Cost.text = "每方签署时托管 %d Cr" % (36 if grade==CivicAccord.Grade.MUTUAL_AID_ALLIANCE else 24)
+	%Cost.text = "每方签署时托管 %d Cr" % affairs.share(grade)
 	%Authorize.visible = not citizen
 	%Authorize.disabled = _state.reputation.rating(principal,&"player")<12
 	%Send.visible = %OfferTerms.visible

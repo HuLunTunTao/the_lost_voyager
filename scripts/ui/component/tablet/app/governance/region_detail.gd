@@ -171,7 +171,7 @@ func refresh() -> void:
 	var limited := _region != null and _region.deadline >= 0
 	if enterprise:
 		%Authority.text = (
-			"企业治权  /  强制接管  ·  未获承认"
+			"企业治权  /  历史强制接管记录  ·  未获承认"
 			if _region.authority_source == &"conquest" else "ISA  /  企业授权"
 		)
 	else:

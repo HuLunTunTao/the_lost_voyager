@@ -5,6 +5,8 @@ extends RefCounted
 const SCOPES := [&"amber_forge",&"twin_tide"]
 const LIMIT := 30
 const MIN_ACCEPT := 180
+const MIN_COUNTER := 70
+const ANSWER_DELAY := 2
 const PACT_SHARE := 12
 const MIN_RESERVE := 30
 
@@ -260,6 +262,10 @@ func _capital(s: UniverseState, gov: StringName) -> RegionalState:
 	var r := s.governance.region(entity.capital)
 	return r if r and r.holder==gov and r.kind==RegionalState.Authority.GOVERNMENT else null
 
+func capital_account(s: UniverseState, gov: StringName) -> String:
+	var capital := _capital(s,gov)
+	return capital.treasury if capital else ""
+
 func _money(s: UniverseState, r: RegionalState, fee: int) -> bool:
 	return r!=null and s.ledger.cash(r.treasury)>=fee+MIN_RESERVE
 
@@ -301,7 +307,7 @@ func invite(s: UniverseState, actor: StringName, well: StringName) -> Dictionary
 	item.kind = PeerClaim.Kind.INVITE
 	item.amount = 0
 	item.opened = s.clock.cycle
-	item.answer_at = s.clock.cycle+2
+	item.answer_at = s.clock.cycle+ANSWER_DELAY
 	item.deadline = s.clock.cycle+10
 	item.note = "已请对方独立提出正式条件；邀请不是主张、授权或同意，尚未立案、无付款或移交。"
 	cases.push_front(item)
@@ -349,7 +355,7 @@ func _file(s: UniverseState, well: StringName, from: StringName, to: StringName,
 	item.kind = kind
 	item.amount = fee
 	item.opened = s.clock.cycle
-	item.answer_at = s.clock.cycle+2
+	item.answer_at = s.clock.cycle+ANSWER_DELAY
 	item.deadline = s.clock.cycle+10
 	item.note = "发起公开会谈；未改变治权，未扣款。"
 	if rack_step==RackStep.HEARING:
@@ -433,7 +439,7 @@ func _respond(s: UniverseState,item: PeerClaim,reply: StringName,fee := 0) -> Di
 			item.amount = fee
 			item.awaiting = item.claimant if item.awaiting==item.counterpart else item.counterpart
 			item.revision += 1
-			item.answer_at = s.clock.cycle+2
+			item.answer_at = s.clock.cycle+ANSWER_DELAY
 			item.status = PeerClaim.Status.COUNTERED
 			item.note = "新补偿条件已公开，旧报价失效。"
 			s.market_changed.emit()
@@ -523,7 +529,7 @@ func advance(s: UniverseState) -> void:
 				if not result.ok:
 					var failed_relation := Relation.ORDINARY if is_rack_case(item) else (Relation.LOCAL_DISPUTE if item.kind!=PeerClaim.Kind.PACT else Relation.SETTLED)
 					_finish(s,item,PeerClaim.Status.SUPERSEDED,failed_relation,result.reason)
-			elif item.amount>=70 and item.revision<5:
+			elif item.amount>=MIN_COUNTER and item.revision<5:
 				_respond(s,item,&"counter",MIN_ACCEPT)
 			else:
 				_respond(s,item,&"reject")

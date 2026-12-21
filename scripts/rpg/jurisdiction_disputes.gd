@@ -7,6 +7,10 @@ const MAX_FEE := 3000
 const MIN_SERVICE := 3
 const MAX_SERVICE := 20
 const CIVIC_FARE := 2
+const NPC_ACCEPT_MIN := 160
+const NPC_ACCEPT_SUPPORT := 6
+const NPC_COUNTER_MIN := 60
+const ANSWER_DELAY := 2
 const WINDOW := 10
 const ACCOUNT := "escrow:civilian_handover"
 const LIMIT := 20
@@ -81,7 +85,7 @@ func propose(s: UniverseState, actor: StringName, well: StringName, applicant: S
 	item.awaiting = r.holder
 	item.term = r.term
 	item.opened = s.clock.cycle
-	item.reply_after = s.clock.cycle+2
+	item.reply_after = s.clock.cycle+ANSWER_DELAY
 	item.expires = s.clock.cycle+WINDOW if r.deadline<0 else mini(r.deadline-1,s.clock.cycle+WINDOW)
 	item.compensation = fee
 	item.service_periods = cycles
@@ -129,7 +133,7 @@ func _respond(s: UniverseState, item: JurisdictionCase, decision: StringName, fe
 			item.compensation = fee
 			item.service_periods = cycles
 			item.awaiting = item.incumbent if item.awaiting==item.applicant else item.applicant
-			item.reply_after = s.clock.cycle+2
+			item.reply_after = s.clock.cycle+ANSWER_DELAY
 			item.revision += 1
 			item.status = JurisdictionCase.Status.COUNTERED
 			item.reason = "已发新条款；原条款失效，尚未交接"
@@ -181,13 +185,13 @@ func advance(s: UniverseState) -> void:
 		_close(s,item,JurisdictionCase.Status.EXPIRED,"双方未同意；无强制移交或冲突")
 		return
 	if s.clock.cycle<item.reply_after or represents(s,item.awaiting): return
-	var minimum := 160
-	var support := 6
+	var minimum := NPC_ACCEPT_MIN
+	var support := NPC_ACCEPT_SUPPORT
 	if item.compensation>=minimum and item.service_periods>=support:
 		var result := _respond(s,item,&"accept")
 		if not result.ok:
 			_close(s,item,JurisdictionCase.Status.SUPERSEDED,result.reason)
-	elif item.compensation>=60 and item.revision<5:
+	elif item.compensation>=NPC_COUNTER_MIN and item.revision<5:
 		_respond(s,item,&"counter",maxi(minimum,item.compensation),maxi(support,item.service_periods))
 	else:
 		_respond(s,item,&"reject")

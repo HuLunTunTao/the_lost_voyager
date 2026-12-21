@@ -80,7 +80,7 @@ custom_minimum_size = Vector2(0, 42)
 [node name="Hint" type="Label" parent="Top/Details"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "每点影响力花费 5 Cr。强制接管需要足够的企业影响力、至少 1 艘可出动货船与 120 Cr；接管后为未获 ISA 承认的企业治权。"
+text = "每点影响力花费 5 Cr。影响力只影响公开排序；当前不开放强制接管或即时取得治权。企业特许与民事交接必须走各自流程。"
 theme_override_font_sizes/font_size = 18
 theme_override_colors/font_color = Color(0.5608, 0.6706, 0.7294, 1)
 autowrap_mode = 3
