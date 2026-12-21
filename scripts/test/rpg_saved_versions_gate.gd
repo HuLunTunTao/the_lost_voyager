@@ -35,6 +35,7 @@ func _run() -> void:
 	var now := RpgSaveStore.snapshot(UniverseState.create_new())
 	check(now.ok and not RpgSaveStore.from_snapshot(now.data.duplicate(true),12).ok
 		and not RpgSaveStore.from_snapshot(now.data.duplicate(true),13).ok,"继续拒绝未发布 v12/v13")
+	_check_ordinary_growth()
 	done("rpg_saved_versions_gate")
 
 ## Read the payload of the already verified historical fixture, not a reconstructed old schema.
@@ -57,3 +58,42 @@ func _check_payload_retry(path: String) -> void:
 	var retried := RpgSaveStore.from_snapshot(invalid, 2)
 	check(not rejected.ok and not retried.ok and rejected.reason == retried.reason
 		and var_to_bytes(invalid) == invalid_original, "升级中途失败可以重试且不污染原载荷")
+
+## Synthetic content-growth boundary: treat a currently authored ordinary well as
+## newly shipped. This is separate from the official historical binary fixtures.
+func _check_ordinary_growth() -> void:
+	var original := UniverseState.create_new()
+	original.docked_station_id = &"qiming_station"
+	original.cargo[&"red_iron_ore"] = 2
+	var account_before := original.ledger.balances.duplicate(true)
+	var archive := RpgSaveStore.snapshot(original)
+	if not archive.ok:
+		check(false,"普通目录扩展应能从当前快照开始")
+		return
+	var before: Dictionary = archive.data
+	var arriving := &"silt_haven"
+	before.catalog[0].erase(String(arriving))
+	before.world.erase(arriving)
+	for row: Dictionary in before.world.values():
+		row.connected_wells = row.connected_wells.duplicate()
+		row.connected_wells.erase(arriving)
+	before.world[&"qiming_hub"].display_name = "玩家旧档名称"
+	var untouched := var_to_bytes(before)
+	var loaded := RpgSaveStore.from_snapshot(before)
+	check(loaded.ok and var_to_bytes(before) == untouched,"普通新增井读入时不修改原始载荷")
+	if not loaded.ok:
+		return
+	var grown: UniverseState = loaded.state
+	check(grown.get_well(arriving) != null and grown.get_well(&"glass_shoal").connected_wells.has(arriving)
+		and grown.get_well(&"qiming_hub").display_name == "玩家旧档名称",
+		"新增井与新连边来自作者目录，保留旧井记录")
+	check(grown.docked_station_id == &"qiming_station" and grown.cargo_qty(&"red_iron_ore") == 2
+		and grown.ledger.balances == account_before and same_accounts(grown),
+		"新增井不改变旧泊位、货舱与任何账户余额")
+	var upgraded := RpgSaveStore.snapshot(grown)
+	var replay := RpgSaveStore.from_snapshot(upgraded.get("data"))
+	check(upgraded.ok and replay.ok and replay.state.ledger.balances == account_before,
+		"保存新增井后按完整目录重读，不重复初始化")
+	var renamed := before.duplicate(true)
+	renamed.catalog[0].append("retired_or_renamed_well")
+	check(not RpgSaveStore.from_snapshot(renamed).ok,"删除或重命名已有井仍应拒绝")

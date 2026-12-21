@@ -31,6 +31,7 @@ SOURCES = (
     "scripts/rpg/funds_journal.gd",
     "scripts/rpg/regional_state.gd",
     "scripts/rpg/industry_order.gd",
+    "scripts/rpg/save/save_catalog_growth.gd",
     "scripts/rpg/station_market_state.gd",
 )
 

@@ -94,8 +94,25 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	if version<PROVISION_VERSION:
 		known[0].erase(String(CivilianOperations.FIELD))
 		known[1].erase(String(CivilianProvisioning.FOOD))
-	if data.get("universe") != candidate.universe_key or not RpgSaveWorld.compatible_config(known,data.get("catalog")):
+	if data.get("universe") != candidate.universe_key:
 		return _fail("存档地图或配置版本不兼容")
+	var world: Dictionary = data.world
+	var new_wells: Array[StringName] = []
+	var new_markets: Dictionary = {}
+	if not RpgSaveWorld.compatible_config(known,data.get("catalog")):
+		# 历史格式先走各自的封存迁移；本通道不接受旧格式与新目录同时变动。
+		var growth := RpgSaveCatalogGrowth.plan(known,data.get("catalog"))
+		if version != VERSION or growth.is_empty() or growth.wells.is_empty() \
+				or not growth.commodities.is_empty() or not growth.ship_models.is_empty():
+			return _fail("存档地图或配置版本不兼容")
+		new_wells.assign(growth.wells)
+		world = RpgSaveCatalogGrowth.reconcile_world(world,RpgSaveWorld.capture(candidate),new_wells)
+		if world.is_empty():
+			return _fail("无法安全合并新增重力井")
+		var defaults := RpgSaveWorld.ordinary_well_defaults(candidate,new_wells)
+		if not defaults.ok:
+			return _fail("新增重力井包含需要专门存档迁移的规则")
+		new_markets = defaults.markets
 	if legacy:
 		var old: Variant = data.state.get("fields")
 		if not old is Dictionary or old.has("reputation") or old.has("civil_ops") or old.has("refinery"):
@@ -235,8 +252,12 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 			var vessel := loaded_ship as ConvoyState
 			if vessel and vessel.forecast.get("civil_lift",&"")==CivilianOreLift.ID:
 				return _fail("旧版档案夹带只有新版能处理的待卸航次")
-	if not RpgSaveWorld.restore(candidate,data.world) or not RpgSaveWorld.restore_assets(candidate,data.fitting):
+	if candidate.current_well_id in new_wells:
+		return _fail("存档当前位置不属于原目录")
+	if not RpgSaveWorld.restore(candidate,world) or not RpgSaveWorld.restore_assets(candidate,data.fitting):
 		return _fail("存档不含有效的地图或舰船配置")
+	if not RpgSaveWorld.attach_new_well_markets(candidate,new_markets):
+		return _fail("新增重力井的市场或运营方与存档不兼容")
 	if legacy: candidate.refinery.configure(candidate)
 	if version<FACILITY_VERSION: candidate.fabrication.configure(candidate)
 	if version<PROVISION_VERSION: candidate.provisioning.configure(candidate)

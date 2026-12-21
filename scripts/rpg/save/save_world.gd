@@ -98,6 +98,34 @@ static func restore(s: UniverseState, world: Dictionary) -> bool:
 		well.stations = stations
 	return s.reindex_world().is_empty()
 
+## 只初始化普通内容。新治权、产权或矿储拥有自己的迁移与资金规则；
+## 不用新游戏的金库、公司、船队或账本覆盖玩家原有进度。
+static func ordinary_well_defaults(s: UniverseState, ids: Array[StringName]) -> Dictionary:
+	var markets := {}
+	for id in ids:
+		if s.governance.regions.has(id):
+			return {"ok":false}
+		var well := s.get_well(id)
+		if not well:
+			return {"ok":false}
+		for site: WellStationDef in well.stations:
+			if s.facilities.titles.has(site.station_id) or s.economy.raw_reserves.has(String(site.station_id)):
+				return {"ok":false}
+			if s.markets.has(site.station_id):
+				markets[site.station_id] = s.markets[site.station_id]
+	return {"ok":true,"markets":markets}
+
+static func attach_new_well_markets(s: UniverseState, markets: Dictionary) -> bool:
+	for id in markets:
+		var market := markets[id] as StationMarketState
+		if not market or not s.get_station(id) or s.markets.has(id) or s.equity.operates.has(id) \
+				or not s.equity.companies.has(market.company_id):
+			return false
+	for id in markets:
+		s.markets[id] = markets[id]
+		s.equity.operates[id] = markets[id].company_id
+	return true
+
 ## 始终从本地可信配置重建装配；只储存本地配置的键，不把场景或数值脚本放入存档。
 static func _templates(s: UniverseState) -> Dictionary:
 	var out := {}
