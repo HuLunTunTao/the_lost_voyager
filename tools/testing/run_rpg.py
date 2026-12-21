@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Linux RPG test runner: warm feedback or an immutable release replay."""
+"""macOS-first RPG test runner: warm feedback or an immutable release replay."""
 
 import argparse
 import contextlib
@@ -27,6 +27,7 @@ STAMP = Path(".godot/rpg-test-ready.json")
 EXTENSION = Path("native/combat/combat.gdextension")
 DRIVER = "res://scripts/test/deferred_check_runner.gd"
 CATALOG = "res://tools/knowledge/build_catalog.gd"
+WINDOW_SCRIPT = "rpg_macos_window_check"
 MARKER = re.compile(r"^(\S+) COMPLETE checks=(\d+) failures=(\d+)(?:[\t ].*)?$", re.MULTILINE)
 LEGACY_OK = {
     "mvp": "rpg_mvp_check: OK",
@@ -83,6 +84,12 @@ def isolated_env(base, root):
     env["TMPDIR"] = str(root / "tmp")
     env["AUTOMATED_TEST_MUTE_AUDIO"] = "1"
     env["GODOT_SILENCE_ROOT_WARNING"] = "1"
+    if platform.system() == "Darwin":
+        # macOS Godot ignores XDG for user data and follows HOME. An isolated HOME
+        # keeps every replay away from the regular Library/Application Support saves.
+        home = root / "home"
+        home.mkdir(exist_ok=True)
+        env["HOME"] = str(home)
     return env
 
 
@@ -103,11 +110,15 @@ def godot_identity(executable, project, env):
 
 
 def native_path(project):
-    arch = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "arm64"}.get(platform.machine())
+    system = platform.system()
+    family = {"Linux": "linux", "Darwin": "macos"}.get(system)
+    arch = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine())
+    if family is None or arch is None:
+        raise GateError(f"Unsupported release host: {system} {platform.machine()}")
     descriptor = (project / EXTENSION).read_text()
-    match = re.search(rf'(?m)^linux\.debug\.{arch}\s*=\s*"res://([^"]+)"', descriptor)
+    match = re.search(rf'(?m)^{family}\.debug\.{arch}\s*=\s*"res://([^"]+)"', descriptor)
     if not match:
-        raise GateError(f"No supported Linux debug runtime for {platform.machine()}; see native/combat/README.md")
+        raise GateError(f"No supported {family} debug runtime for {platform.machine()}; see native/combat/README.md")
     relative = Path(match[1])
     if relative.is_absolute() or ".." in relative.parts:
         raise GateError("Invalid native runtime path in the project descriptor")
@@ -330,6 +341,84 @@ def immutable_project(run, commit, runtime):
     return project, {"commit": revision, "tree": checksum, "copy_seconds": round(time.monotonic()-started, 3)}
 
 
+def mac_app(executable):
+    path = Path(executable)
+    for parent in path.parents:
+        if parent.suffix == ".app":
+            return parent
+    raise GateError(f"macOS window replay requires a Godot .app bundle, found {executable}")
+
+
+def png_size(path):
+    with path.open("rb") as handle:
+        header = handle.read(24)
+    if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise GateError(f"Window replay did not produce a valid PNG: {path}")
+    return struct.unpack(">II", header[16:24])
+
+
+def invoke_window(engine, project, env, size, output, run):
+    app = mac_app(engine["path"])
+    directory = run / f"window-{size}"
+    directory.mkdir()
+    log = directory / "window.log"
+    result = directory / "result.json"
+    scoped = {**env,
+              "CPP_DRAW_TEST_SCRIPT": f"res://scripts/test/{WINDOW_SCRIPT}.gd",
+              "VOYAGER_WINDOW_SIZE": size,
+              "VOYAGER_WINDOW_OUTPUT": str(output),
+              "VOYAGER_WINDOW_RESULT": str(result)}
+    command = ["open", "-n", "-W", "-a", str(app)]
+    for key in ("HOME", "TMPDIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+                "AUTOMATED_TEST_MUTE_AUDIO", "GODOT_SILENCE_ROOT_WARNING", "CPP_DRAW_TEST_SCRIPT",
+                "VOYAGER_WINDOW_SIZE", "VOYAGER_WINDOW_OUTPUT", "VOYAGER_WINDOW_RESULT"):
+        command += ["--env", f"{key}={scoped[key]}"]
+    command += ["--args", "--path", str(project), "--resolution", size, "--log-file", str(log),
+                "-s", DRIVER]
+    started = time.monotonic()
+    process = subprocess.run(command, capture_output=True, timeout=900, check=False)
+    wall = round(time.monotonic() - started, 3)
+    if not result.is_file():
+        return {"status": "failed", "error": "window replay did not write its result",
+                "exit_code": process.returncode, "wall_seconds": wall, "log": str(log)}
+    report = json.loads(result.read_text())
+    expected = [int(size.split("x")[0]), int(size.split("x")[1])]
+    screenshots = [Path(path) for path in report.get("screenshots", [])]
+    bad = [str(path) for path in screenshots if not path.is_file() or list(png_size(path)) != expected]
+    passed = (bool(report.get("ok")) and report.get("display") != "headless"
+              and report.get("size") == expected and len(screenshots) == 7 and not bad)
+    error = None
+    if not passed:
+        error = (f"window_result={report} screenshots={len(screenshots)} invalid={bad}")
+    return {"status": "passed" if passed else "failed", "error": error,
+            "exit_code": process.returncode, "wall_seconds": wall, "log": str(log),
+            "result": str(result), "counts": {"assertions": int(report.get("checks", 0)),
+                                               "failures": int(report.get("failures", 0))}}
+
+
+def run_window(args, engine, runtime, run, core_env):
+    if platform.system() != "Darwin":
+        raise GateError("Window replay is the macOS release check")
+    with checkout_lock(False):
+        project, frozen = immutable_project(run, args.commit, runtime)
+    godot_identity(engine["path"], project, core_env)
+    meta = {"frozen": frozen, "sizes": args.size, "windows": []}
+    prepare(project, engine, runtime, run, core_env, meta, True)
+    for size in args.size:
+        if "x" not in size or any(not part.isdigit() or int(part) < 1 for part in size.split("x")):
+            raise GateError(f"Invalid window size: {size}")
+        output = (args.screenshots or run / "screenshots") / size
+        output.mkdir(parents=True, exist_ok=True)
+        isolated = isolated_env(os.environ, run / f"isolated-{size}")
+        row = invoke_window(engine, project, isolated, size, output, run)
+        row["size"] = size
+        meta["windows"].append(row)
+        print(f"{row['status'].upper():<6} window {size} {row['wall_seconds']:6.2f}s",
+              f"{row.get('counts', {}).get('assertions', 0)} reported assertions", flush=True)
+    meta["status"] = "passed" if all(row["status"] == "passed" for row in meta["windows"]) else "failed"
+    return meta
+
+
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -351,6 +440,12 @@ def arguments():
             cmd.add_argument("--case", action="append", default=[], help="fixed group id; repeat or separate by commas")
         if name == "gate":
             cmd.add_argument("--commit", required=True, help="exact commit or ref to archive, not working-tree files")
+    window = commands.add_parser("window", help="macOS real-window and input replay")
+    window.add_argument("--godot", default="/Applications/Godot/Godot.app/Contents/MacOS/Godot")
+    window.add_argument("--report-dir", type=Path, default=ROOT / ".godot/rpg-test-runs")
+    window.add_argument("--commit", required=True, help="exact commit or ref to archive, not working-tree files")
+    window.add_argument("--size", action="append", default=[], help="window size such as 2200x1200")
+    window.add_argument("--screenshots", type=Path)
     return parser.parse_args()
 
 
@@ -378,10 +473,10 @@ def main():
             profiles.add("story")
         print(f"Suggested warm profiles: {', '.join(sorted(profiles))}. Release always uses the full gate.")
         return 0
-    if sys.platform != "linux":
-        raise GateError("This runner requires Linux so XDG isolation cannot touch regular saves on other platforms")
-    if sys.version_info < (3, 12):
-        raise GateError("Python 3.12 or newer is required for safe archive extraction")
+    if sys.platform not in ("linux", "darwin"):
+        raise GateError("This runner supports macOS and Linux release hosts only")
+    if sys.version_info < (3, 11):
+        raise GateError("Python 3.11 or newer is required for safe archive extraction")
 
     args.report_dir.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix=args.command+"-", dir=args.report_dir.resolve()))
@@ -395,6 +490,18 @@ def main():
         meta["engine"] = engine
         meta["runtime_sha256"] = digest(ROOT / runtime)
         meta["native_inputs_sha256"] = native_inputs(ROOT)
+        if args.command == "window":
+            if not args.size:
+                args.size = ["2200x1200", "1280x720"]
+            report = run_window(args, engine, runtime, run, core_env)
+            meta["window"] = report
+            meta["status"] = report["status"]
+            totals = [row.get("counts", {}) for row in report["windows"]]
+            meta["totals"] = {"assertions_reported": sum(int(row.get("assertions", 0)) for row in totals),
+                              "assertion_failures_reported": sum(int(row.get("failures", 0)) for row in totals)}
+            print(f"{meta['status'].upper()} macOS window replay {meta['totals']} in "
+                  f"{time.monotonic()-start:.2f}s (see summary.json)", flush=True)
+            return 0 if meta["status"] == "passed" else 1
         if args.command == "prepare":
             with checkout_lock(True):
                 prepare(ROOT, engine, runtime, run, core_env, meta, args.check_catalog)
@@ -402,7 +509,7 @@ def main():
             print("Prepared warm imports." if not args.check_catalog else "Prepared imports; world catalog verified.")
             return 0
         if not 1 <= args.jobs <= cpu_budget():
-            raise GateError(f"--jobs must be 1..{cpu_budget()} on this Linux host")
+            raise GateError(f"--jobs must be 1..{cpu_budget()} on this {platform.system()} host")
         meta["jobs"] = args.jobs
         if args.command == "gate":
             # Always the complete release set. No path filter or case flag for this command.

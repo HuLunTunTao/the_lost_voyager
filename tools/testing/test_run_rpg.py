@@ -12,7 +12,7 @@ from rpg_cases import ALL, COMPAT, FIXTURES, Group, LONG, SHORT, Stage
 
 class RunnerTests(unittest.TestCase):
     def test_exact_gate_inventory(self):
-        self.assertEqual(sum(len(g.stages) for g in SHORT), 111)
+        self.assertEqual(sum(len(g.stages) for g in SHORT), 129)
         self.assertEqual(len(LONG), 5)
         self.assertTrue(all(g.heavy for g in LONG))
         self.assertEqual(len(ALL), len(SHORT) + len(LONG) + 1)
@@ -37,6 +37,10 @@ class RunnerTests(unittest.TestCase):
             "market_fact": ("write", "resume", "reopen"),
             "civic_aid_occupied": ("write", "resume"),
             "civic_aid_unoccupied": ("write", "resume"),
+            "silver_ring_orders": ("write", "resume"),
+            "governance_consent": ("write", "resume"),
+            "governance_read_only": ("write", "resume"),
+            "facility_title_stock_guard": ("write", "resume"),
         }
         for group, phases in lifecycles.items():
             self.assertEqual(tuple(stage.label for stage in ALL[group].stages), phases)
@@ -66,6 +70,8 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("CPP_DRAW_OLD", data[0])
         self.assertTrue(data[0]["XDG_DATA_HOME"].endswith("/same-replay/isolated/data"))
         self.assertTrue(data[0]["XDG_CACHE_HOME"].endswith("/same-replay/isolated/cache"))
+        if runner.platform.system() == "Darwin":
+            self.assertTrue(data[0]["HOME"].endswith("/same-replay/isolated/home"))
         self.assertEqual(len(data), 1)
         self.assertEqual(report["stages"][1]["status"], "blocked")
 
@@ -86,6 +92,24 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(rows[0][0], rows[1][0])
         self.assertNotEqual(rows[0][0], rows[2][0])
         self.assertEqual([r[1] for r in rows], ["write", "resume", "write", "resume"])
+
+    def test_native_runtime_follows_release_platform(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            descriptor = root / runner.EXTENSION
+            descriptor.parent.mkdir(parents=True)
+            descriptor.write_text('[libraries]\n'
+                                  'linux.debug.x86_64 = "res://native/bin/linux.so"\n'
+                                  'macos.debug.arm64 = "res://native/bin/macos.dylib"\n')
+            (root / "native/bin").mkdir(parents=True)
+            (root / "native/bin/linux.so").write_bytes(b"linux")
+            (root / "native/bin/macos.dylib").write_bytes(b"macos")
+            with patch.object(runner.platform, "system", return_value="Darwin"), \
+                    patch.object(runner.platform, "machine", return_value="arm64"):
+                self.assertEqual(runner.native_path(root), Path("native/bin/macos.dylib"))
+            with patch.object(runner.platform, "system", return_value="Linux"), \
+                    patch.object(runner.platform, "machine", return_value="x86_64"):
+                self.assertEqual(runner.native_path(root), Path("native/bin/linux.so"))
 
     def test_fixture_copy_and_header(self):
         required = Group("fake", (Stage("fixture", "read", fixtures=(("VOYAGER_TEST", "v3"),)),))
