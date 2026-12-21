@@ -6,6 +6,92 @@ func _contains_label(node: Node, value: String) -> bool:
 			return true
 	return false
 
+func _funding_sheet(app: Control, company: String, amount: int) -> Control:
+	app._choose(company,EnterprisePanel.Section.MONEY)
+	var opened := false
+	for button: Button in app.main.find_children("*","Button",true,false):
+		if button.text=="同比补资":
+			button.pressed.emit()
+			opened = true
+			break
+	if not opened: return null
+	var inputs: Array[Node] = app.main.find_children("*","SpinBox",true,false)
+	if inputs.size()!=1: return null
+	(inputs[0] as SpinBox).value = amount
+	for button: Button in app.main.find_children("*","Button",true,false):
+		if button.text=="预览":
+			button.pressed.emit()
+			break
+	return app.get_node("Confirm") as Control if app.pending else null
+
+
+func _receipt_value(sheet: Control, key: String) -> String:
+	if not sheet or not sheet.is_visible_in_tree(): return ""
+	for node in sheet.get_node("Sheet/Lines").get_children():
+		if node is HBoxContainer and node.get_child(0).get_child(0).text==key:
+			return node.get_child(1).text
+	return ""
+
+
+func _funding_rebuild_preflight(state: UniverseState, app: Control, company: String, ship: ConvoyState) -> void:
+	var co := state.enterprise.company(state,company)
+	var actor := co.manager
+	var initial_cash := state.ledger.cash(company)
+	var second_id := &"fixture_rebuild_preview_second"
+	check(state.ledger.external(company,398-initial_cash,"待修资金预览专用夹具"),"准备公司资金预览边界，不运行修复")
+	var seq := state.ledger.sequence
+	var personal := state.credits
+	var sheet := _funding_sheet(app,company,1)
+	check(_receipt_value(sheet,"距首笔自动重建费还差")=="1 Cr"
+		and _receipt_value(sheet,"预计自动扣重建费").is_empty(),"399 预览只提示距首笔重建尚差 1")
+	sheet = _funding_sheet(app,company,2)
+	check(_receipt_value(sheet,"入资后企业余额")=="398 Cr → 400 Cr"
+		and _receipt_value(sheet,"预计自动扣重建费")=="-400 Cr"
+		and _receipt_value(sheet,"扣重建费后预计余额")=="0 Cr"
+		and _contains_label(sheet,"不预留开航资金"),"400 预览展示本次入资和随后自动扣费，而不是保证能派单")
+	sheet = _funding_sheet(app,company,9)
+	check(_receipt_value(sheet,"扣重建费后预计余额")=="7 Cr","正余额照实估算，不把余款说成开航储备")
+	co.manager = ""
+	sheet = _funding_sheet(app,company,402)
+	check(sheet and _receipt_value(sheet,"预计自动扣重建费").is_empty()
+		and _receipt_value(sheet,"距首笔自动重建费还差").is_empty(),"需经理却缺位，不虚报可扣")
+	co.manager = "ajiu"
+	sheet = _funding_sheet(app,company,2)
+	check(_receipt_value(sheet,"预计自动扣重建费")=="-400 Cr","已有受托经理仍呈现同一自动扣款风险")
+	co.manager = actor
+	ship.waiting_repair = false
+	ship.remaining = 43.0
+	sheet = _funding_sheet(app,company,402)
+	check(sheet and _receipt_value(sheet,"预计自动扣重建费").is_empty(),"已扣款的倒计时不再纳入预览")
+	ship.phase = ConvoyState.Phase.DOCKED
+	sheet = _funding_sheet(app,company,402)
+	check(sheet and _receipt_value(sheet,"预计自动扣重建费").is_empty() and _receipt_value(sheet,"距首笔自动重建费还差").is_empty(),
+		"普通船况不加重建行")
+	ship.phase = ConvoyState.Phase.REBUILD
+	ship.waiting_repair = true
+	state.economy.fleet.add(state,second_id,"第二艘待重建夹具",co.id,&"qiming_hub",8)
+	var second := state.economy.fleet.ships[second_id] as ConvoyState
+	second.phase = ConvoyState.Phase.REBUILD
+	second.waiting_repair = true
+	sheet = _funding_sheet(app,company,401)
+	check(_receipt_value(sheet,"预计自动扣重建费")=="-400 Cr" and _receipt_value(sheet,"扣重建费后预计余额")=="399 Cr"
+		and _contains_label(sheet,"预计处理 1 / 2 艘"),"两艘候办但余额 799 只估净支出一份")
+	sheet = _funding_sheet(app,company,402)
+	check(_receipt_value(sheet,"预计自动扣重建费")=="-800 Cr" and _receipt_value(sheet,"扣重建费后预计余额")=="0 Cr"
+		and _contains_label(sheet,"预计处理 2 / 2 艘"),"两艘候办且余额足够才估两笔")
+	second.physical = true
+	sheet = _funding_sheet(app,company,402)
+	check(_receipt_value(sheet,"预计自动扣重建费")=="-400 Cr" and _receipt_value(sheet,"扣重建费后预计余额")=="400 Cr"
+		and _contains_label(sheet,"预计处理 1 / 1 艘"),"不把当前跳过后台推进的船算入本次估算")
+	app.get_node("Confirm/Actions/No").pressed.emit()
+	check(state.ledger.cash(company)==398 and state.credits==personal and state.ledger.sequence==seq
+		and ship.waiting_repair and second.waiting_repair,"从真实财务入口看完并取消不扣钱、不改变两艘船")
+	state.economy.fleet.ships.erase(second_id)
+	state.equity.operates.erase(second_id)
+	state.equity.invalidate()
+	state.ledger.external(company,initial_cash-398,"撤销资金预览夹具")
+
+
 func _picker(state: UniverseState) -> void:
 	var paths := ["res://scene/world/wells/qiming_hub.tscn","res://scene/world/wells/red_iron_belt.tscn","res://scene/world/wells/shattered_rim.tscn"]
 	for i in 200:
@@ -165,6 +251,7 @@ func _run() -> void:
 		check(wait and _contains_label(wait,"等待后台处理") and _contains_label(wait,"尚未扣款")
 			and state.ledger.cash(id)==original_cash and state.ledger.sequence==original_sequence,
 			"经理与资金条件满足仍只显示候办，不从资产页收费")
+		_funding_rebuild_preflight(state,app,id,ship)
 		ship.waiting_repair = false
 		ship.remaining = 43.0
 		app._choose(id,EnterprisePanel.Section.ASSETS)

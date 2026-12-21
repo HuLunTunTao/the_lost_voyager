@@ -1611,6 +1611,18 @@ func _show_top_up(co: CompanyState) -> void:
 	_button(row,"取消",_choose.bind(selected,section))
 
 
+func _pending_automatic_rebuilds(co: CompanyState) -> int:
+	if co.managed and co.manager.is_empty(): return 0
+	var count := 0
+	for ship: ConvoyState in service.assets(state,co.id):
+		# Match the unpaid candidates processed by the background fleet step.
+		# A paid rebuild countdown must not be charged a second time in this estimate.
+		if ship.phase==ConvoyState.Phase.REBUILD and ship.waiting_repair and not ship.physical \
+				and not CivilianOreLift.waiting_for_market(ship):
+			count += 1
+	return count
+
+
 func _top_up(co: CompanyState, amount: SpinBox) -> void:
 	var total := int(amount.value)
 	var share := roundi(total*state.equity.owners[co.id].player/EquityGraph.TOTAL)
@@ -1622,13 +1634,30 @@ func _top_up(co: CompanyState, amount: SpinBox) -> void:
 	]
 	if partner > 0:
 		rows.append({"rule": true, "label": "合伙人出资", "value": TabletReceipt.credits(partner)})
-	rows.append({"label": "企业余额", "value": "%s → %s" % [
-		TabletReceipt.credits(company_cash), TabletReceipt.credits(company_cash + total)], "tone": "in"})
+	var funded_cash := company_cash + total
+	rows.append({"label": "入资后企业余额", "value": "%s → %s" % [
+			TabletReceipt.credits(company_cash), TabletReceipt.credits(funded_cash)], "tone": "in"})
+	var lead := "按当前持股比例补资。"
+	var waiting := _pending_automatic_rebuilds(co)
+	if waiting > 0:
+		# Cr are whole units: estimate only whole rebuilds payable after this top-up.
+		@warning_ignore("integer_division")
+		var affordable := mini(waiting, funded_cash / service.REPAIR)
+		if affordable > 0:
+			var charge := affordable * service.REPAIR
+			rows.append({"rule": true, "label": "预计自动扣重建费", "detail": "预计处理 %d / %d 艘" % [affordable,waiting],
+				"value": TabletReceipt.credits(-charge), "tone": "out"})
+			rows.append({"label": "扣重建费后预计余额", "value": TabletReceipt.credits(funded_cash - charge)})
+			lead = "按当前持股比例补资。重建由后台自动扣费；本单不预留开航资金。"
+		else:
+			rows.append({"rule": true, "label": "距首笔自动重建费还差", "value": TabletReceipt.credits(service.REPAIR - funded_cash)})
+			lead = "按当前持股比例补资。本次入资后预计仍不能支付首笔重建费。"
 	_confirm(co.title, service.top_up.bind(state,"player",co.id,total,service.quote(state)), {
 		"kicker": "确认出资",
-		"lead": "按当前持股比例补资。",
+		"lead": lead,
 		"rows": rows,
 	})
+
 
 func _amount_row(host: Container, title: String, amount: int) -> void:
 	var row := _row(host)
