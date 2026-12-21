@@ -879,7 +879,9 @@ func _read(row: Dictionary) -> void:
 	row.read = true
 	_refresh()
 	_filter(_category)
-	_navigate(row.target)
+	var target := row.target as TabletOpenRequest
+	if target and not target.app.is_empty():
+		_navigate(target)
 
 
 func _prompts(device: InputPrompt.Device, _style: InputPrompt.JoyStyle) -> void:

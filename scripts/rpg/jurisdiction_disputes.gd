@@ -155,6 +155,12 @@ func _execute(s: UniverseState, item: JurisdictionCase) -> Dictionary:
 	for i in rows.size(): contexts.append(context)
 	if not s.ledger.batch(rows,"",contexts):
 		return _result(false,"托管或补偿入账失败；未交接")
+	# 只按真实出资和收款账户记入对应辖区财政，公司出资不冒充地方财政支出。
+	for region: RegionalState in s.governance.regions.values():
+		if region.treasury == payer:
+			region.activity["handover_paid"] = int(region.activity.get("handover_paid",0)) + item.compensation + bond
+		if region.treasury == receiver:
+			region.activity["handover_received"] = int(region.activity.get("handover_received",0)) + item.compensation
 	# 改任期前锁定回应；不同于一键占领，账本与状态只在双方同意后写入一次。
 	item.status = JurisdictionCase.Status.ACCEPTED
 	r.handover_service_remaining = item.service_periods
@@ -192,4 +198,4 @@ func close_service_period(s: UniverseState,r: RegionalState) -> void:
 			s.actor_context("","按双方协议自动结算")):
 		r.handover_service_remaining -= 1
 		r.handover_service_periods += 1
-		r.activity.handover_service_cost += CIVIC_FARE
+		# 港务费从原签署时已托管的资金逐期支付；这里不再是辖区金库的新支出。

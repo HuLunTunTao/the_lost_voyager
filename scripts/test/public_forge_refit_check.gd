@@ -128,12 +128,32 @@ func _petition_and_reserve() -> void:
 	check(p.phase==PublicForgeRefit.Phase.FUNDED and bill==490 and s.ledger.cash(PublicForgeRefit.ESCROW)==bill \
 		and balance>=PublicForgeRefit.FISCAL_RESERVE and cashflows.size()==1 and cashflows[0].actor==PublicForgeRefit.SIGNER,
 		"真实政府授权人按现有财政拨 490 Cr，留足至少 60 Cr，且未把申请人冒充授权人")
+	check(_fiscal_identity(s) and int(s.governance.region(PILOT_WELL).activity.get("rack_refit_reserved",0))==bill,
+		"公共堆架托管实际进入辖区周期财政恒等式")
 	check(not desk.get_node("%Funding").is_visible_in_tree(),
 		"正式托管后撤下申请快照，避免把已经预留的钱误读为新缺口")
 	check(p.capacity(s)==16 and s.cargo_qty(ORE)==2 and s.cargo_qty(PART)==1 and p.held.is_empty(),
 		"批准不是完工或接收实物，资金与材料独立")
 	var saved := RpgSession.save_game(APPROVED)
 	check(saved.ok,"正式游戏保存已批准、尚未收料："+saved.get("reason",""))
+
+func _fiscal_identity(s: UniverseState) -> bool:
+	var region := s.governance.region(PILOT_WELL)
+	var rows: Array = region.periods.duplicate()
+	rows.append(region.activity)
+	for index in rows.size():
+		var row: Dictionary = rows[index]
+		var expected: int = int(row.opening) + int(row.get("retained",0)) - int(row.get("cost",0)) \
+			- int(row.get("procurement_reserved",0)) + int(row.get("procurement_refund",0)) \
+			- int(row.get("peer_paid",0)) + int(row.get("peer_received",0)) \
+			- int(row.get("facility_paid",0)) + int(row.get("facility_received",0)) \
+			- int(row.get("aid_paid",0)) + int(row.get("aid_refunded",0)) \
+			- int(row.get("handover_paid",0)) + int(row.get("handover_received",0)) \
+			- int(row.get("rack_refit_reserved",0)) + int(row.get("rack_refit_refunded",0))
+		var actual := int(row.closing) if index < rows.size()-1 else s.ledger.cash(region.treasury)
+		if expected != actual: return false
+	return true
+
 
 func _without_racks() -> void:
 	var loaded := RpgSession.continue_saved_game(CONTROL)
@@ -213,6 +233,12 @@ func _inspect_and_sell() -> void:
 		check(refund.size()==1 and refund[0].amount==150 and refund[0].src==PublicForgeRefit.ESCROW
 			and _journal(test,String(PublicForgeRefit.OPERATOR),project.project_ref()+"/work").is_empty(),
 			"只退尚未支付的 150 工费，不能既退又发施工款")
+		var refunded := false
+		var test_region := test.governance.region(PILOT_WELL)
+		for row: Dictionary in test_region.periods + [test_region.activity]:
+			if int(row.get("rack_refit_refunded",0))>=150: refunded = true
+		check(_fiscal_identity(test) and refunded,
+			"未使用堆架托管退款回到原金库并计入财政恒等式")
 		var dark := "user://voyager_r17_custody.sav"
 		check(RpgSaveStore.write(test,dark).ok,"付款后失效的案卷可带完整保管存盘")
 		var paused_file := RpgSaveStore.read(dark)

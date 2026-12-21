@@ -82,11 +82,26 @@ func _desk_flow() -> void:
 	check(s.ledger.cash(incumbent)==prior+item.compensation and s.ledger.cash(firm)==before-item.compensation-bond
 		and s.ledger.cash(JurisdictionDisputes.ACCOUNT)==bond,"补偿、公共资金托管原子入账")
 	check(s.get_station_operator(&"shattered_outpost")==facility and s.equity.owners==old_owners,"不同于资产没收：站点和股权均不变")
+	var books := r.activity
+	var received := item.compensation if s.disputes.account(s,item.incumbent)==r.treasury else 0
+	check(int(books.get("handover_received",0))==received
+		and int(books.get("handover_service_cost",0))==0
+		and int(books.get("handover_paid",0))==0
+		and int(books.opening)+int(books.retained)-int(books.cost)-int(books.procurement_reserved) \
+			+int(books.procurement_refund)-int(books.peer_paid)+int(books.peer_received) \
+			-int(books.facility_paid)+int(books.facility_received)-int(books.aid_paid)+int(books.aid_refunded) \
+			-int(books.get("handover_paid",0))+int(books.get("handover_received",0)) \
+			-int(books.get("rack_refit_reserved",0))+int(books.get("rack_refit_refunded",0))==int(books.closing),
+		"公司出资的交接只把真实入账记到收款辖区，不把托管港务费冒充该区财政支出")
 	var seq := s.ledger.sequence
 	check(not s.disputes.respond(s,&"player",item.id,revision,&"accept").ok and s.ledger.sequence==seq,"旧回应与双击不能重复付款")
 	advance(s,item.service_periods)
 	check(r.handover_service_periods==item.service_periods and r.handover_service_remaining==0
-		and s.ledger.cash(JurisdictionDisputes.ACCOUNT)==0 and same_accounts(s),"预付服务逐周期结算完毕")
+		and s.ledger.cash(JurisdictionDisputes.ACCOUNT)==0 and same_accounts(s)
+		and int(r.activity.get("handover_service_cost",0))==0
+		and not r.periods.any(func(row: Dictionary) -> bool:
+			return int(row.get("handover_service_cost",0))!=0),
+		"预付服务逐周期结算完毕，托管支出不重复记成该辖区财政成本")
 	shell.restore_time()
 	shell.queue_free()
 	await process_frame

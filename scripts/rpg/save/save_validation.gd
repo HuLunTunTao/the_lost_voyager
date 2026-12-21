@@ -93,7 +93,7 @@ static func check(s: UniverseState) -> String:
 	var last := s.disputes.next_id
 	var unresolved := 0
 	for item: JurisdictionCase in s.disputes.cases:
-		if item.id<1 or item.id>=last or item.well!=JurisdictionDisputes.WELL or item.status<0 				or item.status>JurisdictionCase.Status.SUPERSEDED or item.revision<1 or item.revision>6 				or item.compensation<0 or item.compensation>JurisdictionDisputes.MAX_FEE 				or item.service_periods<JurisdictionDisputes.MIN_SERVICE or item.service_periods>JurisdictionDisputes.MAX_SERVICE 				or item.applicant==item.incumbent or item.awaiting not in [item.applicant,item.incumbent]:
+		if item.id<1 or item.id>=last or item.well!=JurisdictionDisputes.WELL or item.status<0 				or item.status>JurisdictionCase.Status.SUPERSEDED or item.revision<1 or item.revision>6 				or item.compensation<0 or item.compensation>JurisdictionDisputes.MAX_FEE 				or item.service_periods<JurisdictionDisputes.MIN_SERVICE or item.service_periods>JurisdictionDisputes.MAX_SERVICE 				or not _organization(s,item.applicant) or not _organization(s,item.incumbent) 				or item.applicant==item.incumbent or item.awaiting not in [item.applicant,item.incumbent]:
 			return "民事争议记录"
 		unresolved += int(item.active())
 		last = item.id
@@ -106,7 +106,7 @@ static func check(s: UniverseState) -> String:
 	var peer_id := peer.next_id
 	var active_scopes := {}
 	for event: PeerClaim in peer.cases:
-		if event.id<=0 or event.id>=peer_id or event.kind<0 or event.kind>PeerClaim.Kind.INVITE 				or event.status<0 or event.status>PeerClaim.Status.SUPERSEDED or event.well not in GovernmentPeerService.SCOPES 				or event.claimant==event.counterpart or not s.governance.governments.has(event.claimant) 				or not s.governance.governments.has(event.counterpart) or event.awaiting not in [event.claimant,event.counterpart] 				or event.incumbent not in [event.claimant,event.counterpart] or event.amount<0 or event.amount>2500 				or (event.kind==PeerClaim.Kind.INVITE and (event.amount!=0 or event.awaiting!=event.counterpart)):
+		if event.id<=0 or event.id>=peer_id or event.kind<0 or event.kind>PeerClaim.Kind.INVITE 				or event.status<0 or event.status>PeerClaim.Status.SUPERSEDED or event.well not in GovernmentPeerService.SCOPES 				or event.claimant==event.counterpart or not s.governance.governments.has(event.claimant) 				or not s.governance.governments.has(event.counterpart) or event.awaiting not in [event.claimant,event.counterpart] 				or event.incumbent not in [event.claimant,event.counterpart] or event.amount<0 or event.amount>2500 				or (event.player_signatory!=&"" and event.player_signatory not in [event.claimant,event.counterpart]) 				or (event.kind==PeerClaim.Kind.INVITE and (event.amount!=0 or event.awaiting!=event.counterpart 					or event.player_signatory!=event.claimant)):
 			return "双边案件或主体"
 		if event.active():
 			if active_scopes.has(event.well): return "同辖区存在两个待决案"
@@ -334,6 +334,7 @@ static func _accord_valid(entry: CivicAccord, next: int) -> bool:
 	if entry.id==0: return entry.phase==CivicAccord.Phase.ENDED and entry.first_left==0 and entry.other_left==0
 	if not CivicAffairs.PARTIES.has(entry.first) or not CivicAffairs.PARTIES.has(entry.other) or entry.first==entry.other \
 			or entry.awaiting not in [entry.first,entry.other] or entry.representative not in [entry.first,entry.other] \
+			or (entry.pending() and entry.representative!=entry.first) \
 			or entry.grade<0 or entry.grade>CivicAccord.Grade.MUTUAL_AID_ALLIANCE or entry.term<12 or entry.term>CivicAffairs.MAX_TERM:
 		return false
 	if entry.phase==CivicAccord.Phase.ACTIVE: return entry.starts>=0 and entry.ends==entry.starts+entry.term
