@@ -57,6 +57,7 @@ developer_test_points civic_developer_bench knowledge_refresh notification_inter
 SHORT = (
     replay("rpg_save_restart", "rpg_save_restart", "VOYAGER_SAVE_STAGE", ("write", "resume")),
     replay("rpg_fast_forward", "rpg_fast_forward", "VOYAGER_TIME_PROBE", ("layer", "reopen")),
+    single("game_clock"),
     replay("parts_delivery_intent", "parts_delivery_intent", "VOYAGER_PARTS_DELIVERY", ("race", "complete", "reopen")),
     replay("person_identity", "person_identity", "VOYAGER_IDENTITY_STAGE", ("write", "resume")),
     replay("person_identity_guards", "person_identity", "VOYAGER_IDENTITY_STAGE", ("guards",)),

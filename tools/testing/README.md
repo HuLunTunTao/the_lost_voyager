@@ -79,6 +79,17 @@ headless 门禁不替代该项。发布候选需要 **gate** 与 **window** 均�
 
 可选的 [原生与项目双层快进](FAST_FORWARD.md) 提供原速／加速对照和独立读档、以及驻港 F10 操作；不更改发布门禁的正常帧速。门禁另在通常速度下运行快进专项（推进、独立读档）。
 
+### 时钟与通知回归
+
+有现成游戏测试环境时，执行 `python3 tools/testing/run_rpg.py warm --case game_clock`；发布门禁也会执行同组。
+只验证民用时钟、回执与跨周期通知时，在仓库根目录执行：
+
+    python3 tools/testing/run_notice_clock_isolated.py
+
+这个入口只需 Godot 4.8 和 Python 3，不会导入游戏工程或读取原生扩展。它在临时工程执行与门禁相同的断言，
+使用真实世界时钟、通知库及世界时钟回调，经济等外层服务用民用测试替身；不能替代完整游戏门禁。
+
+
 公共交货的单独热跑：`python3 tools/testing/run_rpg.py warm --case parts_delivery_intent`。同一组验证已托管订单竞争、真成交及独立续档；对照普通交易，不会借公共托管结算现货。
 
 ## 门禁契约 v1

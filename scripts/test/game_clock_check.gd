@@ -80,7 +80,7 @@ func _check_receipt_at_publication(s: UniverseState) -> void:
 	store.changed.disconnect(read_ref)
 	store.posted.disconnect(on_post)
 	check(changed_refs == ["check/cycle/receipt"], "changed 首次发布已有引用，且重复回执不再发信号")
-	check(posted_refs == changed_refs, "posted 首次发布同一个完整引用")
+	check(posted_refs == ["check/cycle/receipt"], "posted 首次发布同一个完整引用")
 	check(store.entries.size() == first + 1, "相同引用只写入一条回执")
 
 
