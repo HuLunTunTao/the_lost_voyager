@@ -108,6 +108,14 @@ func _choices() -> void:
 	%Rights.text = ("同一人不能为双方签署；请先撤回另一方联络权。" if not conflict.is_empty()
 		else ("本方有本案有效联络权" if qualified else "可凭至少 +12 的本地具名履约信誉申请民事联络权。"))
 
+	var history: PackedStringArray = []
+	for past: PeerClaim in s.peer_claims.cases:
+		if past.well!=_well: continue
+		if history.size()>=5: break
+		history.append("#%03d %s · %s ↔ %s · %s · 任期 %d" % [past.id,past.label(),
+			s.governance.polity_name(s,past.claimant),s.governance.polity_name(s,past.counterpart),
+			past.status_label(),past.term])
+	%History.text = "历史案卷（只读）\n" + ("\n".join(history) if not history.is_empty() else "暂无")
 	_rack_choices(s,party,item)
 
 

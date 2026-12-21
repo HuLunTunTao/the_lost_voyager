@@ -564,6 +564,16 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
+[node name="CaseArchive" type="PanelContainer" parent="Scroll/Main/Columns/Right/Work"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="ArchiveText" type="Label" parent="Scroll/Main/Columns/Right/Work/CaseArchive"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
 [node name="Sheet" type="PanelContainer" parent="Scroll/Main"]
 unique_name_in_owner = true
 layout_mode = 2

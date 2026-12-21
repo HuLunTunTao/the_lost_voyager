@@ -70,6 +70,12 @@ func bind(s: UniverseState, well: StringName) -> void:
 			%Fee.set_value_no_signal(item.compensation)
 			%Service.set_value_no_signal(item.service_periods)
 	%Delivery.text = "已结算港务 %d 期  ·  尚有 %d 期已预付" % [hub.handover_service_periods,hub.handover_service_remaining]
+	var history: PackedStringArray = []
+	for past: JurisdictionCase in s.disputes.cases:
+		if history.size()>=5: break
+		history.append("#%03d %s · %s → %s · 任期 %d" % [past.id,past.title(),
+			s.governance.polity_name(s,past.applicant),s.governance.polity_name(s,past.incumbent),past.term])
+	%History.text = "历史案卷（只读）\n" + ("\n".join(history) if not history.is_empty() else "暂无")
 	_funds()
 
 func _selected() -> StringName:

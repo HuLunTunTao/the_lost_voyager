@@ -108,7 +108,8 @@ func _close(s: UniverseState, item: JurisdictionCase, status: int, reason: Strin
 	item.reason = reason
 	item.revision += 1
 	var r := s.governance.region(item.well)
-	s.tablet.messages.region_event(s.clock.cycle,item.well,item.applicant,r.term if r else 0,"民事治权协商 · "+item.title())
+	s.tablet.messages.region_event(s.clock.cycle,item.well,item.applicant,r.term if r else 0,
+		"民事治权协商 · "+item.title(),item.case_ref())
 	s.market_changed.emit()
 	return _result(status==JurisdictionCase.Status.ACCEPTED or status==JurisdictionCase.Status.REJECTED,reason)
 

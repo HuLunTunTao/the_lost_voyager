@@ -112,6 +112,7 @@ SHORT = (
     single("peer_authority"),
     single("peer_invitation"),
     single("governance_edges"),
+    single("governance_archive"),
     replay("governance_consent", "governance_consent", "VOYAGER_CONSENT_STAGE", ("write", "resume")),
     replay("governance_read_only", "governance_read_only", "VOYAGER_GOV_READONLY_STAGE", ("write", "resume")),
     replay("facility_title_stock_guard", "facility_title_stock_guard", "VOYAGER_STOCK_GUARD_STAGE", ("write", "resume")),

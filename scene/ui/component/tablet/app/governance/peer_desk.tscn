@@ -173,6 +173,11 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "返回核对"
 
+[node name="History" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
 [node name="Feedback" type="Label" parent="Body"]
 unique_name_in_owner = true
 layout_mode = 2

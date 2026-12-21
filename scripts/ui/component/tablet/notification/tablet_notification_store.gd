@@ -186,10 +186,14 @@ func unread(app: StringName = &"") -> int:
 			count += 1
 	return count
 
-func region_event(cycle: int, well: StringName, company: StringName, term: int, title: String) -> void:
+func region_event(cycle: int, well: StringName, company: StringName, term: int, title: String,
+		case_ref: String = "") -> void:
 	var target := TabletOpenRequest.new(&"governance",&"message",String(well))
 	target.well_id = well
 	target.company_id = company
 	target.term_id = term
-	_add(cycle,title,target,false,false,&"governance","ISA 区域管理",title,"查看当前地区与有效任期")
+	# 沿用既有请求字段保存案号，旧档无需新增序列化列；空案号只回地区公开概况。
+	target.vessel = case_ref
+	_add(cycle,title,target,false,false,&"governance","ISA 区域管理",title,
+		"查看对应历史案卷" if not case_ref.is_empty() else "查看当前地区与有效任期")
 	_trim()

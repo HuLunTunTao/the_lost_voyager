@@ -15,6 +15,7 @@ var _region_browser_open := false
 var _region_page := 0
 var _region_matches: Array[GravityWellDef] = []
 var _focused_term := 0
+var _focused_case := ""
 var _show_stale := false
 var _offer: Dictionary = {}
 var _candidate_company: StringName
@@ -81,6 +82,7 @@ func open_request(req: TabletOpenRequest) -> void:
 	if state.get_well(next):
 		well_id = next
 		_focused_term = req.term_id
+		_focused_case = req.vessel if _is_case_ref(req.vessel) else ""
 		_show_stale = _is_historical_entry()
 		%Feedback.text = ""
 		if not req.company_id.is_empty(): _candidate_company = req.company_id
@@ -96,11 +98,34 @@ func open_request(req: TabletOpenRequest) -> void:
 		_focus_sheet.call_deferred()
 		_reveal_sheet.call_deferred()
 
+func _is_case_ref(ref: String) -> bool:
+	return ref.begins_with("civilian-dispute/") or ref.begins_with("peer/") \
+		or ref.begins_with("aid-accord/")
+
 func _is_historical_entry() -> bool:
+	if not _focused_case.is_empty():
+		return true
 	if _focused_term <= 0:
 		return false
 	var region := state.governance.region(well_id)
 	return not region or region.term > _focused_term
+
+func _archive_text() -> String:
+	if _focused_case.begins_with("civilian-dispute/"):
+		for item: JurisdictionCase in state.disputes.cases:
+			if item.case_ref() != _focused_case: continue
+			return "历史案卷 %s\n%s → %s · %s · 任期 %d\n补偿 %d Cr · 港务保障 %d 期\n%s" % [
+				item.case_ref(),state.governance.polity_name(state,item.applicant),
+				state.governance.polity_name(state,item.incumbent),item.title(),item.term,
+				item.compensation,item.service_periods,item.reason]
+	elif _focused_case.begins_with("peer/"):
+		for item: PeerClaim in state.peer_claims.cases:
+			if item.case_ref() != _focused_case: continue
+			return "历史案卷 %s\n%s · %s ↔ %s · 任期 %d\n%s · %s" % [
+				item.case_ref(),item.label(),state.governance.polity_name(state,item.claimant),
+				state.governance.polity_name(state,item.counterpart),item.term,
+				item.status_label(),item.note]
+	return "案号 %s 不在本档保留范围；仅显示当前公开概况，不推断当前待决案。" % _focused_case
 
 
 func refresh() -> void:
@@ -117,6 +142,9 @@ func refresh() -> void:
 	_show_stale = _is_historical_entry()
 	%CurrentActions.visible = not _show_stale
 	%CurrentActions.process_mode = Node.PROCESS_MODE_DISABLED if _show_stale else Node.PROCESS_MODE_INHERIT
+	%CaseArchive.visible = not _focused_case.is_empty()
+	if %CaseArchive.visible:
+		%ArchiveText.text = _archive_text()
 	if _show_stale:
 		pane = &""
 		_offer.clear()
@@ -282,6 +310,7 @@ func _choose_region(id: StringName) -> void:
 		_close_region_browser()
 	well_id = id
 	_focused_term = 0
+	_focused_case = ""
 	_show_stale = false
 	_treasury_cache = ""
 	_ledger_page = 0

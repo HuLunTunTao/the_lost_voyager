@@ -412,7 +412,8 @@ func _finish(s: UniverseState,item: PeerClaim,status: int,state: int,msg: String
 	item.closed = s.clock.cycle
 	item.note = msg
 	_mark(s,item,state)
-	s.tablet.messages.region_event(s.clock.cycle,item.well,&"",s.governance.region(item.well).term,"政府双边 · "+item.status_label())
+	s.tablet.messages.region_event(s.clock.cycle,item.well,&"",s.governance.region(item.well).term,
+		"政府双边 · "+item.status_label(),item.case_ref())
 	s.market_changed.emit()
 	return _result(status in [PeerClaim.Status.AGREED,PeerClaim.Status.REJECTED],msg)
 
