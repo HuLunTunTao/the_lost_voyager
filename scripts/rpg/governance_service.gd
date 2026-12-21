@@ -83,9 +83,9 @@ func region_authority_context(s: UniverseState, id: StringName, decision: String
 func account_context(s: UniverseState, account: String, decision: String = "") -> Dictionary:
 	if account == "player":
 		return s.actor_context("player", decision if not decision.is_empty() else "个人决定")
-	for r: RegionalState in regions.values():
-		if r.treasury == account:
-			return region_authority_context(s, r.well, decision)
+	var charged := _treasury_region(account)
+	if charged:
+		return region_authority_context(s, charged.well, decision)
 	if governments.has(StringName(account)):
 		var gov: GovernmentState = governments[StringName(account)]
 		return s.actor_context(String(gov.leader), decision if not decision.is_empty() else "政府首脑决定", "政府首脑")
@@ -93,6 +93,14 @@ func account_context(s: UniverseState, account: String, decision: String = "") -
 	if co == null:
 		co = s.equity.companies.get(account)
 	return s.enterprise.manager_context(s, co, decision if not decision.is_empty() else "经理决定")
+
+func _treasury_region(account: String) -> RegionalState:
+	if not account.begins_with("treasury:"):
+		return null
+	for r: RegionalState in regions.values():
+		if r.treasury == account:
+			return r
+	return null
 
 func profile(s: UniverseState, id: StringName) -> WellFactionDef:
 	var r := region(id)
@@ -198,10 +206,10 @@ func project_influence(s: UniverseState, org_id: StringName, well_id: StringName
 			account = StringName(capital.treasury) if capital else &""
 		else:
 			account = org_id
-	if account.is_empty() or s.ledger.cash(String(account)) < cost:
-		return _failure("影响力预算不足")
-	var context := account_context(s, String(account), "政府首脑决定" if governments.has(org_id) else "经理决定")
-	if not s.ledger.external(String(account),-cost,"区域影响力投资","%s/%s" % [org_id,well_id], context):
+	var payer_account := String(account)
+	var context := account_context(s, payer_account, "政府首脑决定" if governments.has(org_id) else "经理决定")
+	if not RegionalState.pay_classified(s.ledger,_treasury_region(payer_account),payer_account,cost,
+			RegionalState.INFLUENCE_EXPENSE,"%s/%s" % [org_id,well_id],context):
 		return _failure("影响力预算不足")
 	if not influence_points.has(well_id):
 		influence_points[well_id] = {}
@@ -296,14 +304,17 @@ func _pay_offices(s: UniverseState) -> void:
 			var salary := int(slot.get("salary",0))
 			var payer := StringName(slot.get("payer",&"treasury"))
 			var account := ""
+			var capital: RegionalState
 			if payer == &"personal":
 				account = "player"
 			elif payer == &"treasury":
-				var capital := region(government.capital)
+				capital = region(government.capital)
 				if capital:
 					account = capital.treasury
-			var context := s.actor_context(String(government.leader), "政府首脑决定", "政府首脑")
-			if account.is_empty() or s.ledger.cash(account) < salary or not s.ledger.external(account,-salary,"政府负责人薪酬","%s/%s" % [gov_id,role], context):
+			var context := s.actor_context(String(government.leader),
+				"个人代付" if payer == &"personal" else "政府首脑决定", "政府首脑")
+			if not RegionalState.pay_classified(s.ledger,capital,account,salary,
+					RegionalState.OFFICE_EXPENSE,"%s/%s" % [gov_id,role],context):
 				_release_office(s,gov_id,role)
 
 func basis_points(id: StringName) -> int:
@@ -628,17 +639,14 @@ func close_period(s: UniverseState) -> void:
 		if r.weak >= 5: next = 0
 		var dirty := next != r.improvement
 		r.improvement = next
-		r.activity.actual = actual
-		r.activity.cost = COST[actual]
-		r.activity.closing = s.ledger.cash(r.treasury)
-		r.periods.push_back(r.activity)
-		if r.periods.size() > 60:
-			r.periods.pop_front()
+		r.close_period(s.ledger.cash(r.treasury),actual,COST[actual])
 		if dirty:
 			s.well_changed.emit(r.well, UniverseState.Change.INFO)
 
 func begin_period(s: UniverseState) -> void:
 	var cycle := s.clock.cycle
+	for r: RegionalState in regions.values():
+		r.open_period(cycle,s.ledger.cash(r.treasury))
 	_pay_offices(s)
 	for r: RegionalState in regions.values():
 		if r.deadline == cycle:
@@ -655,7 +663,7 @@ func begin_period(s: UniverseState) -> void:
 				r.service = next.service
 				r.version += 1
 				_notice(s,r,"区域政策已生效",r.holder,r.term)
-		r.open_period(cycle,s.ledger.cash(r.treasury))
+		r.sync_period_policy()
 		if cycle % 5 == 0 and r.administrator != &"" and director_valid(s,r):
 			_review(s,r)
 

@@ -27,6 +27,9 @@ MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
 # This allowlist is the complete production dependency graph of the unit project.
 # No scene, singleton, plugin from the game, or native runtime is copied.
 SOURCES = (
+    "scripts/rpg/account_ledger.gd",
+    "scripts/rpg/funds_journal.gd",
+    "scripts/rpg/regional_state.gd",
     "scripts/rpg/industry_order.gd",
     "scripts/rpg/station_market_state.gd",
 )

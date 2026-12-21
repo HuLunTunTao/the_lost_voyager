@@ -403,6 +403,19 @@ func _holder() -> void:
 func _sample(row: Dictionary) -> void:
 	%Point.text = "当前样本暂无已结算数据" if row.is_empty() else "%s  ·  %s  ·  %d 趟交付  ·  税率 %s" % [
 		GameCalendar.short_label(int(row.cycle)),GovernanceMoney.amount(row.gross),row.arrivals,GovernanceMoney.percent(row.rate)]
+	%FiscalPeriod.visible = not row.is_empty()
+	if row.is_empty():
+		return
+	%PeriodOpening.text = GovernanceMoney.amount(int(row.opening))
+	%PeriodClosing.text = GovernanceMoney.amount(int(row.closing))
+	%PeriodOffices.text = _fiscal_expense(row,RegionalState.OFFICE_EXPENSE)
+	%PeriodInfluence.text = _fiscal_expense(row,RegionalState.INFLUENCE_EXPENSE)
+
+func _fiscal_expense(row: Dictionary, purpose: String) -> String:
+	if not row.has(purpose):
+		return "未分类"
+	var amount := GovernanceMoney.amount(int(row[purpose]))
+	return amount if row.get("classified_from_opening",false) else "已记录 " + amount
 
 func _show(next: StringName) -> void:
 	if _is_historical_entry(): return

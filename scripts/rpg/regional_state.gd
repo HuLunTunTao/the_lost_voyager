@@ -3,6 +3,13 @@ extends RefCounted
 
 enum Authority { GOVERNMENT, ENTERPRISE }
 
+const INFLUENCE_EXPENSE := "influence_investment"
+const OFFICE_EXPENSE := "office_salary"
+const EXPENSE_LABELS := {
+	INFLUENCE_EXPENSE: "区域影响力投资",
+	OFFICE_EXPENSE: "政府负责人薪酬",
+}
+
 var well: StringName
 var treasury: String
 var holder: StringName
@@ -50,4 +57,37 @@ func open_period(cycle: int, balance: int) -> void:
 		"handover_service_cost":0,"handover_paid":0,"handover_received":0,"peer_paid":0,"peer_received":0,
 		"facility_paid":0,"facility_received":0,"aid_paid":0,"aid_refunded":0,
 		"rack_refit_reserved":0,"rack_refit_refunded":0,"closing":balance,"actual":-1,"planned":service,
-		"rate":tax_bps,"version":version,"term":term}
+		"rate":tax_bps,"version":version,"term":term,
+		INFLUENCE_EXPENSE:0,OFFICE_EXPENSE:0,"classified_from_opening":true}
+
+func close_period(balance: int, actual_service: int, service_cost: int) -> void:
+	activity["actual"] = actual_service
+	activity["cost"] = service_cost
+	activity["closing"] = balance
+	periods.push_back(activity)
+	if periods.size() > 60:
+		periods.pop_front()
+
+## 预算先按账本余额开期，随后在原次序执行薪酬与政策，最后同步本期适用的政策。
+func sync_period_policy() -> void:
+	activity["planned"] = service
+	activity["rate"] = tax_bps
+	activity["version"] = version
+	activity["term"] = term
+
+## 用实际付款账户归账。个人或企业支付仍写原账户流水，但不算作地方财政。
+static func pay_classified(ledger: AccountLedger, charged_region: RegionalState, payer: String,
+		amount: int, purpose: String, ref: String, decision: Dictionary) -> bool:
+	if payer.is_empty() or amount < 0 or not EXPENSE_LABELS.has(purpose):
+		return false
+	if amount == 0:
+		return ledger.balances.has(payer)
+	var context := decision.duplicate()
+	context["purpose_code"] = purpose
+	if not ledger.external(payer,-amount,EXPENSE_LABELS[purpose],ref,context):
+		return false
+	if charged_region != null and charged_region.treasury == payer:
+		# 旧档正在进行的周期可能缺分类：仅累计本次已知实付，不反推历史。
+		var row := charged_region.activity
+		row[purpose] = int(row.get(purpose,0)) + amount
+	return true

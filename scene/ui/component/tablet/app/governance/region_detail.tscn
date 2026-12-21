@@ -457,6 +457,76 @@ theme_override_font_sizes/font_size = 18
 theme_override_colors/font_color = Color(0.5098, 0.6667, 0.7059, 1)
 
 
+[node name="FiscalPeriod" type="GridContainer" parent="Scroll/Main/Columns/Left/Analytics"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 2
+columns = 2
+tooltip_text = "仅含地方金库实付。旧期无分类记录时显示未分类。余额还包括其他财政活动。"
+
+
+[node name="OpeningCaption" type="Label" parent="Scroll/Main/Columns/Left/Analytics/FiscalPeriod"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.5098, 0.6667, 0.7059, 1)
+text = "期初金库"
+
+
+[node name="PeriodOpening" type="Label" parent="Scroll/Main/Columns/Left/Analytics/FiscalPeriod"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 2
+
+
+[node name="OfficesCaption" type="Label" parent="Scroll/Main/Columns/Left/Analytics/FiscalPeriod"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.5098, 0.6667, 0.7059, 1)
+text = "公费薪酬"
+
+
+[node name="PeriodOffices" type="Label" parent="Scroll/Main/Columns/Left/Analytics/FiscalPeriod"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 2
+
+
+[node name="InfluenceCaption" type="Label" parent="Scroll/Main/Columns/Left/Analytics/FiscalPeriod"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.5098, 0.6667, 0.7059, 1)
+text = "影响力投资"
+
+
+[node name="PeriodInfluence" type="Label" parent="Scroll/Main/Columns/Left/Analytics/FiscalPeriod"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 2
+
+
+[node name="ClosingCaption" type="Label" parent="Scroll/Main/Columns/Left/Analytics/FiscalPeriod"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.5098, 0.6667, 0.7059, 1)
+text = "期末金库"
+
+
+[node name="PeriodClosing" type="Label" parent="Scroll/Main/Columns/Left/Analytics/FiscalPeriod"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 2
+
+
 [node name="Divider" type="HSeparator" parent="Scroll/Main/Columns/Left/Analytics"]
 unique_name_in_owner = true
 layout_mode = 2

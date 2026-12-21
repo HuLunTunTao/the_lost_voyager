@@ -86,6 +86,10 @@ func batch(rows: Array, create: String = "", contexts: Array = []) -> bool:
 		sequence += 1
 		var entry := {"seq":sequence, "cycle":cycle, "src":str(row[0]), "dst":str(row[1]),
 			"amount":row[2], "reason":row[3], "ref":row[4], "after":after[i]}
+		var context: Dictionary = contexts[i] if i < contexts.size() else {}
+		var purpose: String = str(context.get("purpose_code", ""))
+		if not purpose.is_empty():
+			entry["purpose_code"] = purpose
 		for id: String in [entry.src, entry.dst]:
 			if id.begins_with("sys:"):
 				sources[id] = int(sources.get(id, 0)) + (int(row[2]) if id == entry.src else -int(row[2]))
@@ -94,5 +98,5 @@ func batch(rows: Array, create: String = "", contexts: Array = []) -> bool:
 				if history[id].size() > 100:
 					history[id].pop_back()
 		if journal:
-			journal.record(entry, contexts[i] if i < contexts.size() else {})
+			journal.record(entry, context)
 	return true

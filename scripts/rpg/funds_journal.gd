@@ -20,10 +20,11 @@ func open(id: String) -> void:
 func record(entry: Dictionary, context: Dictionary = {}) -> void:
 	recorded += 1
 	var meta := _context(context)
+	var purpose := str(entry.get("purpose_code", ""))
 	if not meta.actor.is_empty():
 		if not actors.has(meta.actor):
 			actors[meta.actor] = []
-		actors[meta.actor].push_front({
+		var actor_row := {
 			"seq": int(entry.get("seq", 0)),
 			"cycle": int(entry.get("cycle", 0)),
 			"src": str(entry.get("src", "")),
@@ -33,7 +34,10 @@ func record(entry: Dictionary, context: Dictionary = {}) -> void:
 			"ref": str(entry.get("ref", "")),
 			"decision": meta.decision,
 			"actor_title": meta.actor_title,
-		})
+		}
+		if not purpose.is_empty():
+			actor_row["purpose_code"] = purpose
+		actors[meta.actor].push_front(actor_row)
 		if actors[meta.actor].size() > ACCOUNT_LIMIT:
 			actors[meta.actor].pop_back()
 	for raw_id in [entry.get("src", ""), entry.get("dst", "")]:
@@ -60,6 +64,8 @@ func record(entry: Dictionary, context: Dictionary = {}) -> void:
 			"actor_title": meta.actor_title,
 			"decision": meta.decision,
 		}
+		if not purpose.is_empty():
+			row["purpose_code"] = purpose
 		entries[id].push_front(row)
 		if entries[id].size() > ACCOUNT_LIMIT:
 			entries[id].pop_back()
