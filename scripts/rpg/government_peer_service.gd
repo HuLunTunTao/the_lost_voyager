@@ -204,7 +204,8 @@ func invite(s: UniverseState, actor: StringName, well: StringName) -> Dictionary
 		return _result(false,"只有现任方的独立代表可以邀请对方正式提出条件")
 	if not _money(s,_capital(s,pair[1]),MIN_ACCEPT):
 		return _result(false,"对方未准备好预算，未提出领土主张")
-	return _file(s,well,pair[1],pair[0],&"",PeerClaim.Kind.CLAIM,MIN_ACCEPT)
+	# A call for terms is not consent on the incumbent’s behalf.
+	return _file(s,well,pair[1],pair[0],pair[0],PeerClaim.Kind.CLAIM,MIN_ACCEPT)
 
 func _file(s: UniverseState, well: StringName, from: StringName, to: StringName, represented: StringName,
 		kind: int, fee: int, rack_step := RackStep.NONE) -> Dictionary:
@@ -271,7 +272,14 @@ func _valid(s: UniverseState,item: PeerClaim) -> bool:
 		return not pair.is_empty() and _region_valid(s,r) and r.term==item.term and r.holder==item.incumbent \
 			and item.kind==expected_kind and (expected_kind==PeerClaim.Kind.CLAIM or item.amount==0) \
 			and item.claimant in pair and item.counterpart in pair
-	return _region_valid(s,r) and r.term==item.term and r.holder==item.incumbent 		and (item.player_signatory==&"" or qualified(s,item.player_signatory))
+	var represented := item.player_signatory
+	# Published pending invitations alone could leave this field empty. Their
+	# recorded incumbent is the counterpart invited to give an actual answer.
+	# Preserve the serialized historical case; only a pending response rechecks it.
+	if represented==&"" and item.kind==PeerClaim.Kind.CLAIM and item.counterpart==item.incumbent:
+		represented = item.incumbent
+	return _region_valid(s,r) and r.term==item.term and r.holder==item.incumbent \
+		and represented in [item.claimant,item.counterpart] and qualified(s,represented)
 
 func _finish(s: UniverseState,item: PeerClaim,status: int,state: int,msg: String) -> Dictionary:
 	item.status = status

@@ -150,12 +150,30 @@ func _incumbent_reply() -> void:
 	_choose(desk,RIGHT)
 	(desk.get_node("%Invite") as Button).pressed.emit()
 	var incoming := gov.current(WELL)
-	check(incoming and incoming.awaiting==RIGHT and incoming.claimant==LEFT and (desk.get_node("%Reject") as Button).visible,
-		"玩家可作为政府守方接到对方的正式条件，不只是作为提案方")
+	check(incoming and incoming.awaiting==RIGHT and incoming.claimant==LEFT and incoming.player_signatory==RIGHT
+		and (desk.get_node("%Reject") as Button).visible,
+		"玩家可作为政府守方接到对方的正式条件；邀请只登记待回应的本方代表")
 	if incoming:
 		(desk.get_node("%Reject") as Button).pressed.emit()
 		check(incoming.status==PeerClaim.Status.REJECTED and r.holder==RIGHT and gov.relation(WELL)==GovernmentPeerService.Relation.LOCAL_DISPUTE,
 			"守方主动拒绝仍只登记政治争议，不自动移交")
+	# Isolate a real revocation between inviting a proposal and any consent.
+	var reopened := gov.invite(s,&"player",WELL)
+	var pending := gov.current(WELL)
+	check(reopened.ok and pending and pending.active() and pending.player_signatory==RIGHT,
+		"拒绝后可以依法另请对方提出新案，不复用已拒绝条款")
+	if pending and pending.active():
+		var prior_term := r.term
+		var ref := pending.case_ref()
+		s.governance.governments[RIGHT].leader = PersonDirectory.leader(RIGHT)
+		advance(s,2)
+		var same_case_payment := s.ledger.journal.history(left.treasury).any(
+			func(row: Dictionary) -> bool: return row.ref==ref)
+		check(pending.status==PeerClaim.Status.SUPERSEDED and gov.relation(WELL)==GovernmentPeerService.Relation.ORDINARY
+			and r.holder==RIGHT and r.term==prior_term and not same_case_payment,
+			"现任代表失去资格，未答复邀请只能失效，不能由 NPC 代签或转账")
+		check(same_accounts(s) and not gov.qualified(s,RIGHT), "保持权限撤回及账本真实可核")
+
 	shell.restore_time()
 	shell.queue_free()
 	await process_frame
