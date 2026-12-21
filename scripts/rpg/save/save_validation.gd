@@ -106,7 +106,7 @@ static func check(s: UniverseState) -> String:
 	var peer_id := peer.next_id
 	var active_scopes := {}
 	for event: PeerClaim in peer.cases:
-		if event.id<=0 or event.id>=peer_id or event.kind<0 or event.kind>PeerClaim.Kind.PACT 				or event.status<0 or event.status>PeerClaim.Status.SUPERSEDED or event.well not in GovernmentPeerService.SCOPES 				or event.claimant==event.counterpart or not s.governance.governments.has(event.claimant) 				or not s.governance.governments.has(event.counterpart) or event.awaiting not in [event.claimant,event.counterpart] 				or event.incumbent not in [event.claimant,event.counterpart] or event.amount<0 or event.amount>2500:
+		if event.id<=0 or event.id>=peer_id or event.kind<0 or event.kind>PeerClaim.Kind.INVITE 				or event.status<0 or event.status>PeerClaim.Status.SUPERSEDED or event.well not in GovernmentPeerService.SCOPES 				or event.claimant==event.counterpart or not s.governance.governments.has(event.claimant) 				or not s.governance.governments.has(event.counterpart) or event.awaiting not in [event.claimant,event.counterpart] 				or event.incumbent not in [event.claimant,event.counterpart] or event.amount<0 or event.amount>2500 				or (event.kind==PeerClaim.Kind.INVITE and (event.amount!=0 or event.awaiting!=event.counterpart)):
 			return "双边案件或主体"
 		if event.active():
 			if active_scopes.has(event.well): return "同辖区存在两个待决案"

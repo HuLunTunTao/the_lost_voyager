@@ -270,16 +270,52 @@ func propose(s: UniverseState, actor: StringName, gov: StringName, well: StringN
 	var other := pair[0] if pair[1]==gov else pair[1]
 	if qualified(s,other):
 		return _result(false,"同一代理人不得代两方签署")
+	var previous := current(well)
+	var r := s.governance.region(well)
+	if previous and previous.active() and previous.kind==PeerClaim.Kind.INVITE \
+			and previous.awaiting==gov and r and previous.term==r.term and previous.incumbent==r.holder:
+		_close_invitation(s,previous,PeerClaim.Status.SUPERSEDED,
+			"受邀方已独立提出正式条件；原邀请不构成同意。")
 	return _file(s,well,gov,other,gov,kind,fee)
 
 func invite(s: UniverseState, actor: StringName, well: StringName) -> Dictionary:
 	var pair := available_pair(s,well)
 	if actor!=&"player" or pair.size()!=2 or not qualified(s,pair[0]) or qualified(s,pair[1]):
 		return _result(false,"只有现任方的独立代表可以邀请对方正式提出条件")
+	var previous := current(well)
+	if previous and previous.active():
+		return _result(false,"该辖区已有待答复的双边案或邀请")
 	if not _money(s,_capital(s,pair[1]),MIN_ACCEPT):
 		return _result(false,"对方未准备好预算，未提出领土主张")
-	# A call for terms is not consent on the incumbent’s behalf.
-	return _file(s,well,pair[1],pair[0],pair[0],PeerClaim.Kind.CLAIM,MIN_ACCEPT)
+	var r := s.governance.region(well)
+	var item := PeerClaim.new()
+	item.id = next_id
+	next_id += 1
+	item.well = well
+	item.incumbent = r.holder
+	item.claimant = pair[0]
+	item.counterpart = pair[1]
+	item.awaiting = pair[1]
+	item.player_signatory = pair[0]
+	item.term = r.term
+	item.kind = PeerClaim.Kind.INVITE
+	item.amount = 0
+	item.opened = s.clock.cycle
+	item.answer_at = s.clock.cycle+2
+	item.deadline = s.clock.cycle+10
+	item.note = "已请对方独立提出正式条件；邀请不是主张、授权或同意，尚未立案、无付款或移交。"
+	cases.push_front(item)
+	if cases.size()>LIMIT: cases.pop_back()
+	s.market_changed.emit()
+	return _result(true,item.note)
+
+func _close_invitation(s: UniverseState,item: PeerClaim,status: int,msg: String) -> Dictionary:
+	item.status = status
+	item.revision += 1
+	item.closed = s.clock.cycle
+	item.note = msg
+	s.market_changed.emit()
+	return _result(status==PeerClaim.Status.REJECTED,msg)
 
 func _file(s: UniverseState, well: StringName, from: StringName, to: StringName, represented: StringName,
 		kind: int, fee: int, rack_step := RackStep.NONE) -> Dictionary:
@@ -363,6 +399,10 @@ func _valid(s: UniverseState,item: PeerClaim) -> bool:
 	# Preserve the serialized historical case; only a pending response rechecks it.
 	if represented==&"" and item.kind==PeerClaim.Kind.CLAIM and item.counterpart==item.incumbent:
 		represented = item.incumbent
+	if item.kind==PeerClaim.Kind.INVITE:
+		return _region_valid(s,r) and r.term==item.term and r.holder==item.incumbent \
+			and item.amount==0 and item.awaiting==item.counterpart and represented==item.claimant \
+			and qualified(s,represented)
 	return _region_valid(s,r) and r.term==item.term and r.holder==item.incumbent \
 		and represented in [item.claimant,item.counterpart] and qualified(s,represented)
 
@@ -381,6 +421,9 @@ func _respond(s: UniverseState,item: PeerClaim,reply: StringName,fee := 0) -> Di
 	if s.clock.cycle>=item.deadline: return _result(false,"回应期限已过")
 	match reply:
 		&"reject":
+			if item.kind==PeerClaim.Kind.INVITE:
+				return _close_invitation(s,item,PeerClaim.Status.REJECTED,
+					"受邀方拒绝邀请；没有正式主张、付款、移交或新增争议。")
 			var state := Relation.SETTLED if item.kind==PeerClaim.Kind.PACT else Relation.LOCAL_DISPUTE
 			return _finish(s,item,PeerClaim.Status.REJECTED,state,"拒绝提案。现任、站点运营、资产与资金均不变。")
 		&"counter":
@@ -395,6 +438,8 @@ func _respond(s: UniverseState,item: PeerClaim,reply: StringName,fee := 0) -> Di
 			s.market_changed.emit()
 			return _result(true,item.note)
 		&"accept":
+			if item.kind==PeerClaim.Kind.INVITE:
+				return _result(false,"邀请不是正式条款，须由受邀方另行提出主张")
 			return _execute(s,item)
 	return _result(false,"未知答复")
 
@@ -444,6 +489,24 @@ func advance(s: UniverseState) -> void:
 	_review_rack(s)
 	for item: PeerClaim in cases:
 		if not item.active(): continue
+		if item.kind==PeerClaim.Kind.INVITE:
+			if not _valid(s,item):
+				_close_invitation(s,item,PeerClaim.Status.SUPERSEDED,
+					"任期或邀请方代表权已变化；邀请失效，未产生正式主张或付款。")
+			elif s.clock.cycle>=item.deadline:
+				_close_invitation(s,item,PeerClaim.Status.EXPIRED,
+					"邀请到期；受邀方未提出正式条件，无付款或移交。")
+			elif s.clock.cycle>=item.answer_at and not qualified(s,item.counterpart):
+				var invited := _capital(s,item.counterpart)
+				if not _money(s,invited,MIN_ACCEPT):
+					_close_invitation(s,item,PeerClaim.Status.EXPIRED,
+						"受邀方未准备正式条件预算；邀请结束，未产生主张或付款。")
+				else:
+					_close_invitation(s,item,PeerClaim.Status.SUPERSEDED,
+						"受邀方已独立提出正式条件；原邀请不是同意。")
+					_file(s,item.well,item.counterpart,item.claimant,item.claimant,
+						PeerClaim.Kind.CLAIM,MIN_ACCEPT)
+			continue
 		if not _valid(s,item):
 			_finish(s,item,PeerClaim.Status.SUPERSEDED,Relation.ORDINARY,"任期或联络权已变；旧案失效，无付款。")
 		elif s.clock.cycle>=item.deadline:

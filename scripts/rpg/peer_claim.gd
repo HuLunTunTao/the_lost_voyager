@@ -1,7 +1,7 @@
 class_name PeerClaim
 extends RefCounted
 
-enum Kind { CLAIM, MEDIATION, PACT }
+enum Kind { CLAIM, MEDIATION, PACT, INVITE }
 enum Status { FILED, COUNTERED, AGREED, REJECTED, EXPIRED, SUPERSEDED }
 var id := 0
 var well: StringName
@@ -25,7 +25,7 @@ func active() -> bool:
 	return status in [Status.FILED,Status.COUNTERED]
 
 func label() -> String:
-	return ["移交主张","局部调停","民用通航合作"][kind]
+	return ["移交主张","局部调停","民用通航合作","邀请提出条件"][kind]
 
 func status_label() -> String:
 	return ["待回应","还价待签","双方签署","拒绝","到期","失效"][status]

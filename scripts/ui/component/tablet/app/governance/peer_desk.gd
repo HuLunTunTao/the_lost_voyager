@@ -46,6 +46,7 @@ func bind(s: UniverseState, well: StringName) -> void:
 	%CivilStanding.visible = (relation!=GovernmentPeerService.Relation.LOCAL_DISPUTE and disputed) or old_term
 	%CivilStanding.text = "这条争议属于旧任期，不自动限制新任期的公域援助。" if old_term else 		"原民事争议仍未解决：未签署的会谈不会开启新一轮公域援助。"
 	var active := item!=null and item.active()
+	var invitation := active and item.kind==PeerClaim.Kind.INVITE
 	if item:
 		%Case.text = "#%03d · %s · %s" % [item.id,item.label(),item.status_label()]
 		%Reason.text = item.note + (" 等待 %s，第 %d 周期截止。" % [
@@ -72,19 +73,21 @@ func _choices() -> void:
 	var qualified := s.peer_claims.qualified(s,party)
 	var r := s.governance.region(_well)
 	var stage := s.peer_claims.relation(_well)
+	var invitation := active and item.kind==PeerClaim.Kind.INVITE
 	%Authorize.visible = not qualified and party!=&""
 	%Authorize.disabled = s.reputation.rating(party,&"player")<12 \
 		or not s.peer_claims.conflicting_party(s,party).is_empty()
 	%Revoke.visible = s.peer_claims.can_revoke_mandate(s,party)
-	%Claim.visible = not active and qualified and r.holder!=party
+	%Claim.visible = qualified and r.holder!=party \
+		and (not active or (invitation and item.awaiting==party))
 	%Invite.visible = not active and qualified and r.holder==party
 	var pair := s.peer_claims.available_pair(s,_well)
 	var other := (pair[1] if pair[0]==party else pair[0]) if pair.size()==2 else &""
 	%Mediate.visible = not active and qualified and s.peer_claims.can_mediate_civilian_dispute(s,_well,party,other)
 	%Pact.visible = not active and qualified and stage==GovernmentPeerService.Relation.SETTLED
 	var can_reply := active and qualified and item.awaiting==party and not s.peer_claims.is_rack_case(item)
-	%Accept.visible = can_reply
-	%Counter.visible = can_reply and item.kind==PeerClaim.Kind.CLAIM
+	%Accept.visible = can_reply and not invitation
+	%Counter.visible = can_reply and not invitation and item.kind==PeerClaim.Kind.CLAIM
 	%Counter.disabled = can_reply and item.revision>=5
 	%Reject.visible = can_reply
 	%Terms.visible = %Claim.visible or %Counter.visible

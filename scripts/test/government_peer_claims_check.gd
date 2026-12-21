@@ -148,11 +148,22 @@ func _incumbent_reply() -> void:
 	await process_frame
 	var desk := await _panel(shell)
 	_choose(desk,RIGHT)
+	var before_invite := s.ledger.sequence
 	(desk.get_node("%Invite") as Button).pressed.emit()
+	var invitation := gov.current(WELL)
+	check(invitation and invitation.kind==PeerClaim.Kind.INVITE and invitation.active()
+		and invitation.awaiting==LEFT and invitation.claimant==RIGHT
+		and not (desk.get_node("%Accept") as Button).visible
+		and not (desk.get_node("%Reject") as Button).visible
+		and s.ledger.sequence==before_invite,
+		"邀请只向对方发出请求，不生成对方名义的可收款主张，也不给现任同意按钮")
+	advance(s,2)
 	var incoming := gov.current(WELL)
-	check(incoming and incoming.awaiting==RIGHT and incoming.claimant==LEFT and incoming.player_signatory==RIGHT
+	check(incoming and incoming.kind==PeerClaim.Kind.CLAIM and incoming.awaiting==RIGHT
+		and incoming.claimant==LEFT and incoming.amount==GovernmentPeerService.MIN_ACCEPT
+		and invitation.status==PeerClaim.Status.SUPERSEDED
 		and (desk.get_node("%Reject") as Button).visible,
-		"玩家可作为政府守方接到对方的正式条件；邀请只登记待回应的本方代表")
+		"受邀方经过独立答复期后才提出自己的正式条件，等待现任决定")
 	if incoming:
 		(desk.get_node("%Reject") as Button).pressed.emit()
 		check(incoming.status==PeerClaim.Status.REJECTED and r.holder==RIGHT and gov.relation(WELL)==GovernmentPeerService.Relation.LOCAL_DISPUTE,
@@ -160,8 +171,9 @@ func _incumbent_reply() -> void:
 	# Isolate a real revocation between inviting a proposal and any consent.
 	var reopened := gov.invite(s,&"player",WELL)
 	var pending := gov.current(WELL)
-	check(reopened.ok and pending and pending.active() and pending.player_signatory==RIGHT,
-		"拒绝后可以依法另请对方提出新案，不复用已拒绝条款")
+	check(reopened.ok and pending and pending.kind==PeerClaim.Kind.INVITE and pending.active()
+		and pending.awaiting==LEFT and pending.player_signatory==RIGHT,
+		"拒绝后可依法另发邀请，不把邀请当成对方已经提出的条款")
 	if pending and pending.active():
 		var prior_term := r.term
 		var ref := pending.case_ref()
@@ -169,9 +181,10 @@ func _incumbent_reply() -> void:
 		advance(s,2)
 		var same_case_payment := s.ledger.journal.history(left.treasury).any(
 			func(row: Dictionary) -> bool: return row.ref==ref)
-		check(pending.status==PeerClaim.Status.SUPERSEDED and gov.relation(WELL)==GovernmentPeerService.Relation.ORDINARY
+		check(pending.status==PeerClaim.Status.SUPERSEDED
+			and gov.relation(WELL)==GovernmentPeerService.Relation.LOCAL_DISPUTE
 			and r.holder==RIGHT and r.term==prior_term and not same_case_payment,
-			"现任代表失去资格，未答复邀请只能失效，不能由 NPC 代签或转账")
+			"现任代表失去资格，未答复邀请只能失效，不能由 NPC 代签、转账或抹掉既有争议")
 		check(same_accounts(s) and not gov.qualified(s,RIGHT), "保持权限撤回及账本真实可核")
 
 	shell.restore_time()
