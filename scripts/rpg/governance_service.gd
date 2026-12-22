@@ -318,49 +318,18 @@ func _pay_offices(s: UniverseState) -> void:
 				_release_office(s,gov_id,role)
 
 func basis_points(id: StringName) -> int:
-	var r := region(id)
-	return r.tax_bps if r and tax_enabled else 0
+	return CivilSaleSettlement.rate_for(region(id), tax_enabled)
 
-## 先折算整万、再算余数，整单四舍五入；避免按件或浮点小数重复舍入。
-@warning_ignore("integer_division")
 static func portion(amount: int, bps: int, rounded := false) -> int:
-	return amount / 10000 * bps + ((amount % 10000) * bps + (5000 if rounded else 0)) / 10000
+	return CivilSaleSettlement.portion(amount, bps, rounded)
 
 func quote_sale(s: UniverseState, id: StringName, gross: int) -> RegionalSaleQuote:
-	var result := RegionalSaleQuote.new()
-	result.well = id
-	if not s.wells.has(id) or gross < 0 or gross > AccountLedger.LIMIT:
-		return result
-	result.ok = true
-	result.gross = gross
-	result.net = gross
-	var r := region(id)
-	if not r:
-		return result
-	result.treasury = r.treasury
-	result.holder = r.holder
-	result.term = r.term
-	result.version = r.version
-	result.rate = basis_points(id)
-	result.tax = portion(gross,result.rate,true)
-	result.net = gross - result.tax
-	result.share = portion(result.tax,r.share_bps) if r.kind == RegionalState.Authority.ENTERPRISE else 0
-	result.retained = result.tax - result.share
-	return result
+	return CivilSaleSettlement.quote_sale(id, gross, s.wells.has(id), region(id), tax_enabled)
 
 func append_payment(rows: Array, quote: RegionalSaleQuote, station: StringName, seller: StringName, ref: String, reason: String,
 		s: UniverseState = null, seller_context: Dictionary = {}, contexts: Array = [], payer: String = "") -> void:
-	var source := payer if not payer.is_empty() else "sys:" + String(station)
 	var authority := region_authority_context(s, quote.well) if s != null else {}
-	if quote.net > 0:
-		rows.append([source, seller, quote.net, reason, ref])
-		contexts.append(seller_context)
-	if quote.retained > 0:
-		rows.append([source, quote.treasury, quote.retained, "商品税 · 地方留存", ref])
-		contexts.append(authority)
-	if quote.share > 0:
-		rows.append([source, quote.holder, quote.share, "商品税 · 企业分成", ref])
-		contexts.append(authority)
+	CivilSaleSettlement.append_payment(rows, quote, station, seller, ref, reason, seller_context, authority, contexts, payer)
 
 ## 仅在账本、库存与货舱付款完成后调用一次。
 func record_sale(s: UniverseState, quote: RegionalSaleQuote, quantity: int, convoy: bool) -> void:
