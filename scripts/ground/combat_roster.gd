@@ -38,7 +38,6 @@ var query_stats: Dictionary = {
 var _initialized := false
 var _entries: Dictionary = {}
 var _combat_cells: Dictionary = {}
-var _ship_cells: Dictionary = {}
 var _pending_transforms: Dictionary = {}
 var _pending_states: Dictionary = {}
 var _order_counter := 0
@@ -283,7 +282,6 @@ func _register(combatant: Combatant) -> void:
 		var ship := combatant as Ship
 		entry["ship_index"] = ships.size()
 		ships.append(ship)
-		_grid_append(_ship_cells, entry["cell"], ship)
 		if not ships_by_team.has(ship.team_id):
 			ships_by_team[ship.team_id] = []
 		(ships_by_team[ship.team_id] as Array).append(ship)
@@ -303,7 +301,6 @@ func _unregister(combatant: Combatant) -> void:
 	var cell: Vector2i = entry["cell"]
 	_grid_remove(_combat_cells, cell, combatant)
 	if combatant is Ship:
-		_grid_remove(_ship_cells, cell, combatant)
 		_remove_ship_from_team(combatant, int(entry["team"]))
 		_swap_remove(ships, int(entry["ship_index"]), &"ship_index")
 	_swap_remove(combatants, int(entry["combat_index"]), &"combat_index")
@@ -363,15 +360,12 @@ func _flush_pending() -> void:
 			var old_cell: Vector2i = entry["cell"]
 			_grid_remove(_combat_cells, old_cell, combatant)
 			if combatant is Ship:
-				_grid_remove(_ship_cells, old_cell, combatant)
 				_remove_ship_from_team(combatant, int(entry["team"]))
 				if not ships_by_team.has(combatant.team_id):
 					ships_by_team[combatant.team_id] = []
 				(ships_by_team[combatant.team_id] as Array).append(combatant)
 			entry["team"] = combatant.team_id
 			_grid_append(_combat_cells, old_cell, combatant)
-			if combatant is Ship:
-				_grid_append(_ship_cells, old_cell, combatant)
 			index_version += 1
 			_mark_index_changed()
 	var transforms := _pending_transforms.values()
@@ -389,9 +383,6 @@ func _flush_pending() -> void:
 		var old_cell: Vector2i = entry["cell"]
 		_grid_remove(_combat_cells, old_cell, combatant)
 		_grid_append(_combat_cells, new_cell, combatant)
-		if combatant is Ship:
-			_grid_remove(_ship_cells, old_cell, combatant)
-			_grid_append(_ship_cells, new_cell, combatant)
 		entry["cell"] = new_cell
 		_mark_index_changed()
 
@@ -407,7 +398,6 @@ func _clear_index() -> void:
 			node.call("_set_combat_roster", null)
 	_entries.clear()
 	_combat_cells.clear()
-	_ship_cells.clear()
 	ships.clear()
 	combatants.clear()
 	ships_by_team.clear()
@@ -476,13 +466,33 @@ func _nearest_from_native(from: Vector2, team_id: int, max_range: float, ships_o
 
 
 ## 原生弹模拟借用现有索引；名册维护仍只有这一处权威。
-func prepare_projectile_query(from: Vector2, radius: float) -> Variant:
+func prepare_candidate_batch() -> Variant:
 	if active_candidate_backend() != "native":
-		return -1
-	var cell_radius := ceilf(radius / CELL)
-	if not is_finite(from.x) or not is_finite(from.y) or not is_finite(radius) or radius < 0.0:
-		return -1
-	if cell_radius > 64 or absf(floor(from.x / CELL)) > 2147483647 - cell_radius or absf(floor(from.y / CELL)) > 2147483647 - cell_radius:
 		return -1
 	_flush_pending()
 	return _candidates.prepared_query(_combat_cells, _entries.size(), CELL)
+
+
+## 桶序与 ships 的交换删除顺序不同。只对覆盖圈内的舰船恢复原顺序，以保留同距选择。
+func collect_station_ships(origin: Vector2, team: int, radius: float, out: Array[Ship]) -> void:
+	out.clear()
+	var query: Variant = prepare_candidate_batch()
+	if not query is Object:
+		return
+	var result: Dictionary = query.query(origin, radius)
+	if not result.ok:
+		push_error(result.error)
+		return
+	var indices := PackedInt32Array()
+	var radius_sq := radius * radius
+	for id in result.ids:
+		var entry: Dictionary = _entries[id]
+		var index: int = entry.ship_index
+		if index < 0 or entry.team == team:
+			continue
+		var ship: Ship = ships[index]
+		if is_instance_valid(ship) and not ship.is_dead and origin.distance_squared_to(ship.global_position) <= radius_sq:
+			indices.append(index)
+	indices.sort()
+	for index in indices:
+		out.append(ships[index])

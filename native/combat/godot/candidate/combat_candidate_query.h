@@ -24,6 +24,8 @@ protected:
 	static void _bind_methods();
 
 public:
+	static godot::Object *nearest_station_ship(const godot::Array &ships, godot::Vector2 origin, int64_t team,
+											   double radius);
 	enum class QueryStatus : uint8_t { OK, NOT_READY, INVALID_INPUT, UNSUPPORTED_RANGE, OUTPUT_FAILURE };
 	// cells 为交错 x/y；ids 必须唯一非零，输入顺序保持每个桶的原顺序。校验失败保留旧索引。
 	bool replace_snapshot(const godot::PackedInt64Array &ids, const godot::PackedInt32Array &cells);

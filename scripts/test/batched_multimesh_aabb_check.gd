@@ -54,7 +54,6 @@ func _check_pool_aabb() -> void:
 	# 绘制读的是原生模拟里的弹，只改计数清不掉包围盒。
 	if _pool._simulation != null:
 		_pool._simulation.call("clear")
-	_pool._array_live = 0
 	_pool._upload_sprites()
 	var empty: AABB = _pool._multimesh.custom_aabb
 	_Assert.keep(not (empty.size.x > 0.0 or empty.size.y > 0.0), "projectile pool: empty pool keeps non-zero custom_aabb %s" % empty, _failures)

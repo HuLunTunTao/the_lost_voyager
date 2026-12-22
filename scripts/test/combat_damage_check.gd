@@ -49,7 +49,6 @@ func _check_ship_hit() -> PackedStringArray:
 	loadout.hp_max = 200
 	loadout.energy_resist = 0.5
 	ship.loadout = loadout
-	ship.hp_max = 200
 	ship.hp = 200
 	ship.hit(90, CombatDamage.Type.ENERGY)
 	_Assert.keep(not (ship.hp != 155), "ship energy hit 90 @ 0.5 resist expected hp 155, got %s" % ship.hp, failures)

@@ -26,22 +26,38 @@ const _JetAudio := preload("res://scripts/audio/jet_audio.gd")
 @onready var sprite: AnimatedSprite2D = $RotationNode/AnimatedSprite2D
 @onready var rotation_node: Node2D = $RotationNode
 
-var rotation_speed: float = 10.0
-var propulsion_acceleration: float = 100.0
-var heat_capacity: float = 100.0
+var rotation_speed: float:
+	get:
+		return loadout.rotation_speed if loadout != null else 10.0
+var propulsion_acceleration: float:
+	get:
+		return loadout.propulsion_acceleration if loadout != null else 100.0
+var heat_capacity: float:
+	get:
+		return loadout.heat_capacity if loadout != null else 100.0
 var cooling_remaining: float = 100.0
 var overheated: bool = false
 var heat_ratio: float:
 	get:
 		return clampf(1.0 - cooling_remaining / heat_capacity, 0.0, 1.0) if heat_capacity > 0.0 else 0.0
-var zeta: float = 25.0
-var hp_max: int = 150
+var zeta: float:
+	get:
+		return loadout.zeta if loadout != null else 25.0
+var hp_max: int:
+	get:
+		return loadout.hp_max if loadout != null else 150
 ## 运行时 HP。改血量上限请改 loadout.hp_max（或换一份 ShipLoadout），不要改节点上的 hp。
 var hp: int = 150
-var shield_max: float = 0.0
+var shield_max: float:
+	get:
+		return loadout.shield_max if loadout != null else 0.0
 var shield: float = 0.0
-var shield_regen_delay: float = 3.0
-var shield_regen_per_sec: float = 80.0
+var shield_regen_delay: float:
+	get:
+		return loadout.shield_regen_delay if loadout != null else 3.0
+var shield_regen_per_sec: float:
+	get:
+		return loadout.shield_regen_per_sec if loadout != null else 80.0
 var _since_last_hit: float = 999.0
 var is_dead: bool = false
 
@@ -148,19 +164,11 @@ func speed() -> float:
 func _apply_loadout() -> void:
 	if loadout == null:
 		loadout = ShipLoadout.make_default()
-	hp_max = loadout.hp_max
 	hp = loadout.hp_max
-	shield_max = loadout.shield_max
 	shield = loadout.shield_max
-	shield_regen_delay = loadout.shield_regen_delay
-	shield_regen_per_sec = loadout.shield_regen_per_sec
 	_since_last_hit = 999.0
-	heat_capacity = loadout.heat_capacity
 	cooling_remaining = loadout.heat_capacity
 	overheated = false
-	propulsion_acceleration = loadout.propulsion_acceleration
-	rotation_speed = loadout.rotation_speed
-	zeta = loadout.zeta
 
 
 func _apply_visuals() -> void:
@@ -248,10 +256,8 @@ func _tick_combat(delta: float) -> void:
 	var cmd: ShipCommand
 	if _Replay.mode == _Replay.Mode.PLAYBACK:
 		cmd = _Replay.command_for(name)
-	elif _pilot:
-		cmd = _pilot.poll_command(self)
 	else:
-		cmd = ShipCommand.new()
+		cmd = _combat_command()
 	if _Replay.mode == _Replay.Mode.RECORD:
 		_Replay.record(name, cmd)
 	_apply_drive_command(cmd)
@@ -264,6 +270,10 @@ func _tick_combat(delta: float) -> void:
 	_tick_shield(delta)
 	_tick_flash(delta)
 	_Probe.end(&"Ship.process", started)
+
+
+func _combat_command() -> ShipCommand:
+	return _pilot.poll_command(self) if _pilot else ShipCommand.new()
 
 
 func _apply_drive_command(cmd: ShipCommand) -> void:
@@ -455,7 +465,7 @@ func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> v
 		remain -= taken
 	if remain > 0.0:
 		hp = max(0, hp - int(round(remain)))
-	_flash()
+	_hit_feedback()
 	if hp <= 0:
 		_die()
 
@@ -487,6 +497,10 @@ func _on_area_2d_body_entered(body: Node2D) -> void:
 		return
 	if body is Item:
 		body.player_touch(self)
+
+
+func _hit_feedback() -> void:
+	_flash()
 
 
 func _flash() -> void:

@@ -14,6 +14,8 @@ const _Probe := preload("res://scripts/debug/perf_probe.gd")
 const _Hull := preload("res://scripts/entity/ship/npc/npc_hull.gd")
 const TARGET_REFRESH_EVERY := 3
 
+## 仅使用配装中的三类伤害抗性；留空时无减免。
+@export var armor: ShipLoadout
 @export var hp_max: int = 280
 @export var engage_radius: float = 2000.0
 @export var turn_speed: float = 5.0
@@ -57,10 +59,10 @@ func is_combat_dead() -> bool:
 	return is_destroyed
 
 
-func hit(value, _damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:
+func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:
 	if is_destroyed or invincible:
 		return
-	hp = maxi(0, hp - int(value))
+	hp = maxi(0, hp - CombatDamage.mitigated(float(value), damage_type, armor))
 	_flash()
 	if hp <= 0:
 		wreck()
@@ -239,7 +241,7 @@ func _current_target() -> Ship:
 
 
 func _live_cached_target() -> Ship:
-	if not is_instance_valid(_cached_target) or _cached_target.is_dead:
+	if not is_instance_valid(_cached_target) or _cached_target.is_dead or _cached_target.team_id == team_id:
 		_cached_target = null
 		return null
 	if global_position.distance_squared_to(_cached_target.global_position) > engage_radius * engage_radius:

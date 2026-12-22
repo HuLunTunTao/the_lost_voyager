@@ -14,6 +14,8 @@ var has_multiplayer_game_over_called: bool = false
 func _ready() -> void:
 	if player_input_multiplayer_synchronizer:
 		player_input_multiplayer_synchronizer.set_multiplayer_authority(input_multiplayer_authority)
+		# 固定 tick 的渲染间帧不允许旧飞机的手柄回退覆盖同步命令。
+		player_input_multiplayer_synchronizer.set_process(false)
 	super._ready()
 	if _is_local_input():
 		_ensure_local_camera()
@@ -28,23 +30,21 @@ func _setup_pilot() -> void:
 	add_child(_pilot)
 
 
-func _process(delta: float) -> void:
+func _tick_combat(delta: float) -> void:
 	if is_dead:
 		return
-	var input_sync := player_input_multiplayer_synchronizer
-	if input_sync and input_sync.has_method("write_command") and input_sync.is_multiplayer_authority():
-		var local_cmd := _pilot.poll_command(self) if _pilot else ShipCommand.new()
-		input_sync.write_command(local_cmd)
-	if not is_multiplayer_authority():
-		return
-	var cmd := ShipCommand.new()
-	if input_sync and input_sync.has_method("to_command"):
-		cmd = input_sync.to_command()
-	_apply_drive_command(cmd)
-	_toward_aim(delta)
-	_try_fire(cmd)
-	_move(delta)
-	_damp(delta)
+	var sync := player_input_multiplayer_synchronizer
+	if _Replay.mode != _Replay.Mode.PLAYBACK and sync and sync.is_multiplayer_authority():
+		sync.write_command(super._combat_command())
+	if is_multiplayer_authority():
+		super._tick_combat(delta)
+	else:
+		_tick_flash(delta)
+
+
+func _combat_command() -> ShipCommand:
+	var sync := player_input_multiplayer_synchronizer
+	return sync.to_command() if sync else ShipCommand.new()
 
 
 func _is_local_input() -> bool:
@@ -61,16 +61,30 @@ func _ensure_local_camera() -> void:
 
 
 func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:
-	if is_dead or invincible:
-		return
-	hp = max(0, hp - CombatDamage.mitigated(float(value), damage_type, loadout))
+	if is_multiplayer_authority():
+		super.hit(value, damage_type)
+
+
+func _hit_feedback() -> void:
 	start_flash_rpc.rpc()
-	if hp <= 0:
-		is_dead = true
-		_notify_combat_state_changed()
-		set_process(false)
-		multiplayer_game_over.rpc_id(get_other_peer_id(), true)
-		multiplayer_game_over.rpc_id(input_multiplayer_authority, false)
+
+
+func _die() -> void:
+	# 在 Spawner 删除节点前可靠广播，双方都执行相同的死亡表现和清理。
+	_finish_match.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _finish_match() -> void:
+	if has_multiplayer_game_over_called:
+		return
+	has_multiplayer_game_over_called = true
+	var won := not _is_local_input()
+	hp = 0
+	shield = 0.0
+	super._die()
+	Global.is_last_game_win = won
+	Global.win_or_lose(won)
 
 
 @rpc("authority", "call_local")
@@ -78,20 +92,3 @@ func start_flash_rpc() -> void:
 	_flash()
 	if _is_local_input():
 		Input.start_joy_vibration(Global.joy_id, 0.8, 0.8, 0.5)
-
-
-@rpc("authority", "call_local")
-func multiplayer_game_over(is_win: bool) -> void:
-	if has_multiplayer_game_over_called:
-		return
-	has_multiplayer_game_over_called = true
-	Global.is_last_game_win = is_win
-	Global.win_or_lose(is_win)
-
-
-func get_other_peer_id() -> int:
-	var all_peers := multiplayer.get_peers()
-	for id in all_peers:
-		if id != input_multiplayer_authority:
-			return id
-	return 1

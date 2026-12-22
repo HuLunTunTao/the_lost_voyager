@@ -42,7 +42,7 @@ func upload(pool, kinetic) -> void:
 		_multimesh.visible_instance_count = 0
 		return
 	var xf: Transform2D = pool.global_transform.affine_inverse()
-	var live_n := int(kinetic._array_live)
+	var live_n := int(kinetic.count())
 	if live_n > MAX_SPRITES:
 		_Probe.note_peak(&"projectile.sprite_cap", float(live_n))
 	var written := 0

@@ -189,19 +189,7 @@ func nearest_hostile_for(turret: StationTurret) -> Ship:
 	if turret != null and is_instance_valid(turret):
 		origin = turret.global_position
 		max_r = turret.engage_radius
-	var max_r_sq := max_r * max_r
-	var best: Ship = null
-	var best_d := max_r_sq
-	for ship in _hostile_candidates:
-		if not is_instance_valid(ship) or ship.is_dead:
-			continue
-		if ship.team_id == team_id:
-			continue
-		var d := origin.distance_squared_to(ship.global_position)
-		if d < best_d:
-			best_d = d
-			best = ship
-	return best
+	return CombatCandidateQuery.nearest_station_ship(_hostile_candidates, origin, team_id, max_r) as Ship
 
 
 func _refresh_hostile_if_due() -> void:
@@ -218,11 +206,7 @@ func _refresh_hostile_candidates() -> void:
 	if roster == null:
 		return
 	var radius := _engage_cover_radius()
-	roster.for_each_hostile_ship(global_position, team_id, radius, Callable(self, "_append_hostile"))
-
-
-func _append_hostile(ship: Ship) -> void:
-	_hostile_candidates.append(ship)
+	roster.collect_station_ships(global_position, team_id, radius, _hostile_candidates)
 
 
 func _engage_cover_radius() -> float:

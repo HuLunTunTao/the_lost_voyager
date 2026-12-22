@@ -14,7 +14,7 @@ inline constexpr double NPC_TAU = 2.0 * NPC_PI;
 struct NpcController::Impl {
 	using Object = godot::Object;
 	using Vector2 = godot::Vector2;
-	enum class Mode : int32_t { IDLE, ATTACK, FLEE, GUARD, RETURN, TRAVEL };
+	enum class Mode : uint8_t { IDLE, ATTACK, FLEE, GUARD, RETURN, TRAVEL };
 	struct Profile {
 		int64_t _personality = 0;
 		int64_t _style = 0;
@@ -37,6 +37,8 @@ struct NpcController::Impl {
 			return _personality == 1 ? _engage * 1.5 : _engage;
 		}
 	} _profile;
+	uint64_t _profile_id = 0;
+	int64_t _profile_revision = -1;
 	struct Intent {
 		Mode _mode = Mode::IDLE;
 		uint64_t _target = 0;
@@ -144,6 +146,9 @@ struct NpcController::Impl {
 	void select_target(Object *current, Object *candidate, Vector2 origin);
 	void tick_state(Object *ship, Object *context, double decision_dt);
 	void fill_intent(Object *ship, Object *context);
+	void travel_intent(Object *context, Vector2 pos);
+	void attack_intent(Object *ship, Vector2 pos);
+	void guard_intent(Object *ship, Vector2 pos, Object *context);
 	npc::ObjectValue weapon_at(Object *ship, int i);
 	npc::ObjectValue definition(Object *ship, int i);
 	void sync_slots(Object *ship);
@@ -164,5 +169,8 @@ struct NpcController::Impl {
 	Vector2 shot_direction(Object *ship, double delta);
 	bool thrust_aligned(Vector2 face, Vector2 direction) const;
 	void steer(Object *ship, double delta, bool full, double decision_dt);
+	Vector2 decision_heading(Object *ship, double delta, Vector2 face, double decision_dt);
+	Vector2 guard_heading(Object *ship, Vector2 face);
+	void update_brake(Object *ship, Vector2 face, bool detouring);
 	godot::Dictionary inspect() const;
 };

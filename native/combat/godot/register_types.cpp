@@ -1,6 +1,7 @@
 #include "godot/candidate/combat_candidate_query.h"
 #include "godot/npc/npc_controller.h"
 #include "godot/projectile/projectile_simulation.h"
+#include "godot/shared/combat_hull.h"
 #include "godot/shared/interface_names.h"
 
 #include <godot_cpp/core/class_db.hpp>
@@ -9,6 +10,7 @@
 static void initialize_combat(godot::ModuleInitializationLevel level) {
 	if (level == godot::MODULE_INITIALIZATION_LEVEL_SCENE) {
 		npc::initialize_symbols();
+		GDREGISTER_CLASS(CombatHull);
 		GDREGISTER_CLASS(ProjectileSimulation);
 		GDREGISTER_CLASS(CombatCandidateQuery);
 		GDREGISTER_CLASS(NpcController);

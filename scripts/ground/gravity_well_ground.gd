@@ -44,8 +44,10 @@ var _portal_ids := {}
 var _terminal_id: StringName
 var _departing := false
 var _in_gate_zone: bool = false
-var _active_modal: Control = null
-var _active_modal_id: StringName = &""
+var _ground_ui := preload("res://scripts/ground/rpg_ground_ui.gd").new()
+var _active_modal: Control:
+	get:
+		return _ground_ui.active
 ## SceneManager 在 change_scene_to_node 之前注入的会话引用与目标井 ID（仅未入树实例一次）。
 var _configured_state: UniverseState
 var _configured_well_id: StringName
@@ -55,7 +57,6 @@ var _weapon_btn: Button
 var _tablet_btn: Button
 var _prompt_panel: WellPromptBanner
 var _guide_layer: Control
-var _modal_root: Control
 var _rescue_panel: PanelContainer
 var _rng := RandomNumberGenerator.new()
 var _developer_tools: Node
@@ -218,24 +219,14 @@ func _draw() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	var mode := PlayerInputService.current_mode()
-	if _active_modal is TabletShell:
-		return
-	if PlayerInputService.is_event_action(event, &"cancel"):
-		if mode == PlayerInputService.InputMode.UI_MODAL and _active_modal != null:
-			_mark_input_handled()
-			close_active_modal()
-		return
-	if PlayerInputService.is_event_action(event, &"tablet"):
-		if mode == PlayerInputService.InputMode.SPACE_FLIGHT:
-			_mark_input_handled()
-			open_tablet(&"", _can_jump_now())
-		return
-	if PlayerInputService.is_event_action(event, &"starmap"):
-		if mode == PlayerInputService.InputMode.SPACE_FLIGHT:
-			_mark_input_handled()
-			open_starmap(_can_jump_now())
-		return
+	_ground_ui.handle_input(event, PlayerInputService.InputMode.SPACE_FLIGHT, close_active_modal, _open_shortcut)
+
+
+func _open_shortcut(page: StringName) -> void:
+	if page == &"starmap":
+		open_starmap(_can_jump_now())
+	else:
+		open_tablet(page, _can_jump_now())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -365,16 +356,8 @@ func open_tablet(initial_app: StringName = &"", can_jump: bool = false, extra_op
 
 
 func close_active_modal() -> void:
-	if _active_modal != null and is_instance_valid(_active_modal):
-		if _active_modal is TabletShell:
-			_active_modal.restore_time()
-		_active_modal.queue_free()
-	_active_modal = null
 	_terminal_id = &""
-	var closing_id := _active_modal_id
-	_active_modal_id = &""
-	if closing_id != &"":
-		PlayerInputService.pop_modal(closing_id)
+	_ground_ui.close()
 	if _state != null:
 		_state.docked_station_id = &""
 	if not PlayerInputService.has_open_modal():
@@ -713,11 +696,7 @@ func _build_overlay_ui() -> void:
 	_prompt_panel = PROMPT_BANNER_SCENE.instantiate() as WellPromptBanner
 	_overlay_layer.add_child(_prompt_panel)
 
-	_modal_root = Control.new()
-	_modal_root.name = "ModalRoot"
-	_modal_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_overlay_layer.add_child(_modal_root)
-	_modal_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ground_ui.attach(_overlay_layer, "ModalRoot")
 
 
 func _refresh_overlay_text() -> void:
@@ -803,19 +782,8 @@ func _on_input_device_changed(_device: InputPrompt.Device, _style: InputPrompt.J
 func _open_modal(panel: Control, modal_id: StringName) -> void:
 	if is_instance_valid(_developer_tools):
 		_developer_tools.close()
-	var prev_id := _active_modal_id
-	if _active_modal != null and is_instance_valid(_active_modal):
-		if _active_modal is TabletShell:
-			_active_modal.restore_time()
-		_active_modal.queue_free()
-	_active_modal = panel
-	_active_modal_id = modal_id
-	_active_modal.process_mode = Node.PROCESS_MODE_ALWAYS
-	PlayerInputService.push_modal(modal_id)
-	if prev_id != &"" and prev_id != modal_id:
-		PlayerInputService.pop_modal(prev_id)
-	_modal_root.add_child(_active_modal)
-	_active_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	_ground_ui.open(panel, modal_id)
 	get_tree().paused = not (panel is TabletShell)
 
 
@@ -860,10 +828,7 @@ func _contain_in_well(candidate: Variant) -> void:
 
 
 func _show_toast(message: String, style: int = 0) -> void:
-	var owner: WeakRef = weakref(self)
-	NotificationService.show(message,"",3.2,style,false,null,func() -> bool:
-		var source := owner.get_ref() as Node
-		return is_instance_valid(source) and source.is_inside_tree())
+	_ground_ui.toast(self, message, 3.2, style)
 
 
 func _on_station_portal_entered(ship: Ship, id: StringName) -> void:
@@ -930,7 +895,7 @@ func _on_player_died() -> void:
 		return
 	PlayerInputService.push_modal(&"rescue")
 	var center := CenterContainer.new()
-	_modal_root.add_child(center)
+	_ground_ui.root.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_rescue_panel = PanelContainer.new()

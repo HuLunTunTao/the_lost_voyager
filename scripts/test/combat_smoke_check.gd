@@ -6,7 +6,7 @@ const _Assert := preload("res://scripts/test/check_assert.gd")
 const _Roster := preload("res://scripts/ground/combat_roster.gd")
 const _Pool := preload("res://scripts/entity/ship/projectile_pool.gd")
 const SHIP_SCENE := preload("res://scene/entity/ship/ship.tscn")
-const _NATIVE := ["ProjectileSimulation", "CombatCandidateQuery", "NpcController"]
+const _NATIVE := ["ProjectileSimulation", "CombatCandidateQuery", "NpcController", "CombatHull"]
 const _SPRITE_OFFSET := Vector2(7.0, -0.5)
 
 
@@ -73,7 +73,6 @@ func _check_pool(failures: PackedStringArray) -> void:
 		_Assert.keep(false, "原生绘制缓冲为空", failures)
 	if pool._simulation != null:
 		pool._simulation.call("clear")
-	pool._array_live = 0
 	pool._upload_sprites()
 	_Assert.keep(pool.kinetic_count() == 0, "清空后仍有动能弹", failures)
 	if mesh != null:

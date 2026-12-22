@@ -71,6 +71,7 @@ struct Surface {
 std::vector<Shape> shapes(Object *body);
 Shape primary(Object *body);
 double half_extent(const Shape &s);
+double shape_extent(const Shape &s, Vector2 origin);
 double extent(Object *body);
 Surface query(const Shape &s, Vector2 from, double inflate);
 Surface query_body(Object *body, Vector2 from, double inflate);

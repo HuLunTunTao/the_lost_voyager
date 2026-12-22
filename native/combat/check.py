@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,7 @@ GODOT_TESTS = [
     "npc_native_lifetime_check", "npc_target_lock_check", "npc_avoidance_check", "ship_brake_check",
     "runtime_cleanup_check", "kinetic_projectile_check", "npc_pilot_check", "combat_roster_lifecycle_check",
     "projectile_pool_check", "batched_multimesh_aabb_check", "combat_smoke_check", "space_showcase_check",
+    "combat_integration_check",
 ]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--checks", nargs="+", choices=["static", "build", "core", "godot", "window"], default=["static"])
@@ -130,7 +132,7 @@ if "static" in args.checks:
             if source.endswith(".cpp"):
                 name = "tidy_" + Path(source).stem
                 run(name, [tool_tidy, "--checks=-*,clang-analyzer-*,bugprone-*,performance-*",
-                           "--header-filter=^" + str(ROOT / "core") + "/", source, "--"] + flags)
+                           "--header-filter=^" + re.escape(ROOT.as_posix()) + "/(core|godot|tests)/", source, "--"] + flags)
     else:
         unavailable("tidy", "clang-tidy missing")
 
@@ -150,7 +152,7 @@ if "core" in args.checks:
     if args.sanitizers and os.name == "nt":
         unavailable("core_sanitizers", "MSVC ASan+UBSan 组合未配置，不能当作通过")
     else:
-        for stem in ["projectile_draw", "combat_candidate_index", "projectile_state"]:
+        for stem in ["projectile_draw", "combat_candidate_index", "projectile_state", "projectile_travel"]:
             binary = output / (stem + (".exe" if os.name == "nt" else ""))
             source = [str(ROOT / "tests" / (stem + "_test.cpp")), str(ROOT / "core" / (stem + ".cpp"))]
             if os.name == "nt":

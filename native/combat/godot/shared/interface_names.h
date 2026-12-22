@@ -81,6 +81,7 @@ struct Symbols {
 	const godot::StringName plane{"plane"};
 	const godot::StringName preferred_range{"preferred_range"};
 	const godot::StringName profile{"profile"};
+	const godot::StringName profile_revision{"revision"};
 	const godot::StringName propulsion_acceleration{"propulsion_acceleration"};
 	const godot::StringName protectee{"protectee"};
 	const godot::StringName protectee_position{"protectee_position"};

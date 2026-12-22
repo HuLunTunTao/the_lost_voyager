@@ -37,9 +37,10 @@ var _ship_pad: StationInteractable
 var _interactables: Dictionary = {}
 
 var _developer_tools: Node
-var _active_modal: Control = null
-var _active_modal_id: StringName = &""
-var _modal_root: Control
+var _ground_ui := preload("res://scripts/ground/rpg_ground_ui.gd").new()
+var _active_modal: Control:
+	get:
+		return _ground_ui.active
 var _top_bar: RpgTopBar
 var _tablet_btn: Button
 var _prompt_panel: PanelContainer
@@ -90,24 +91,7 @@ func _exit_tree() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	var mode := PlayerInputService.current_mode()
-	if _active_modal is TabletShell:
-		return
-	if PlayerInputService.is_event_action(event, &"cancel"):
-		if mode == PlayerInputService.InputMode.UI_MODAL and _active_modal != null:
-			_mark_input_handled()
-			close_active_modal()
-		return
-	if PlayerInputService.is_event_action(event, &"tablet"):
-		if mode == PlayerInputService.InputMode.STATION_WALK:
-			_mark_input_handled()
-			open_tablet(&"")
-		return
-	if PlayerInputService.is_event_action(event, &"starmap"):
-		if mode == PlayerInputService.InputMode.STATION_WALK:
-			_mark_input_handled()
-			open_tablet(&"starmap")
-		return
+	_ground_ui.handle_input(event, PlayerInputService.InputMode.STATION_WALK, close_active_modal, open_tablet)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -165,15 +149,7 @@ func trigger_interactable(interact_id: StringName) -> void:
 
 
 func close_active_modal() -> void:
-	if _active_modal != null and is_instance_valid(_active_modal):
-		if _active_modal is TabletShell:
-			_active_modal.restore_time()
-		_active_modal.queue_free()
-	_active_modal = null
-	var closing_id := _active_modal_id
-	_active_modal_id = &""
-	if closing_id != &"":
-		PlayerInputService.pop_modal(closing_id)
+	_ground_ui.close()
 	_refresh_ship_pad_preview()
 	_refresh_hud()
 	if is_instance_valid(_avatar):
@@ -413,11 +389,7 @@ func _build_hud() -> void:
 	_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72, 1.0))
 	_prompt_panel.add_child(_prompt_label)
 
-	_modal_root = Control.new()
-	_modal_root.name = "StationModalRoot"
-	_modal_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui_layer.add_child(_modal_root)
-	_modal_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ground_ui.attach(_ui_layer, "StationModalRoot")
 
 
 func _refresh_ship_pad_preview() -> void:
@@ -455,28 +427,13 @@ func _on_input_device_changed(_device: InputPrompt.Device, _style: InputPrompt.J
 func _open_modal(panel: Control, modal_id: StringName) -> void:
 	if is_instance_valid(_developer_tools):
 		_developer_tools.close()
-	var prev_id := _active_modal_id
-	if _active_modal != null and is_instance_valid(_active_modal):
-		if _active_modal is TabletShell:
-			_active_modal.restore_time()
-		_active_modal.queue_free()
-	_active_modal = panel
-	_active_modal_id = modal_id
-	# 先压入新模态再弹出旧模态，避免切换弹窗时状态机瞬间闪回 STATION_WALK。
-	PlayerInputService.push_modal(modal_id)
-	if prev_id != &"" and prev_id != modal_id:
-		PlayerInputService.pop_modal(prev_id)
-	_modal_root.add_child(_active_modal)
-	_active_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ground_ui.open(panel, modal_id)
 	if _prompt_panel != null:
 		_prompt_panel.visible = false
 
 
 func _show_toast(message: String) -> void:
-	var owner: WeakRef = weakref(self)
-	NotificationService.show(message,"",2.8,NotificationHud.Style.NEUTRAL,false,null,func() -> bool:
-		var source := owner.get_ref() as Node
-		return is_instance_valid(source) and source.is_inside_tree())
+	_ground_ui.toast(self, message, 2.8, NotificationHud.Style.NEUTRAL)
 
 
 func notification_tablet() -> TabletShell:

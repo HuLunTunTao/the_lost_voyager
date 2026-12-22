@@ -203,28 +203,31 @@ double extent(Object *body) {
 	auto list = shapes(body);
 	if (list.empty() && body && body->has_method(symbols().hull_radius))
 		return body->call(symbols().hull_radius);
-	for (const Shape &s : list) {
-		if (auto *circle = Object::cast_to<CircleShape2D>(s.shape.ptr()))
-			result =
-				std::max(result, double(origin.distance_to(s.xf.get_origin())) + circle->get_radius() * scale(s.xf));
-		else if (auto *rect = Object::cast_to<RectangleShape2D>(s.shape.ptr())) {
-			Vector2 h = rect->get_size() * 0.5;
-			for (double x : {-1.0, 1.0})
-				for (double y : {-1.0, 1.0})
-					result = std::max(
-						result, double(origin.distance_to(s.xf.xform(Vector2(to_real(h.x * x), to_real(h.y * y))))));
-		} else if (auto *cap = Object::cast_to<CapsuleShape2D>(s.shape.ptr())) {
-			double h = cap->get_height() * 0.5;
-			result = std::max(result, std::max(double(origin.distance_to(s.xf.xform(Vector2(0, to_real(-h))))),
-											   double(origin.distance_to(s.xf.xform(Vector2(0, to_real(h)))))) +
-										  cap->get_radius() * scale(s.xf));
-		} else if (auto *poly = Object::cast_to<ConvexPolygonShape2D>(s.shape.ptr())) {
-			auto points = poly->get_points();
-			for (int64_t i = 0; i < points.size(); ++i)
-				result = std::max(result, double(origin.distance_to(s.xf.xform(points[i]))));
-		} else
-			result = std::max(result, double(origin.distance_to(s.xf.get_origin())) + 16.0 * scale(s.xf));
-	}
+	for (const Shape &s : list)
+		result = std::max(result, shape_extent(s, origin));
+	return result;
+}
+double shape_extent(const Shape &s, Vector2 origin) {
+	double result = 0;
+	if (auto *circle = Object::cast_to<CircleShape2D>(s.shape.ptr()))
+		result = std::max(result, double(origin.distance_to(s.xf.get_origin())) + circle->get_radius() * scale(s.xf));
+	else if (auto *rect = Object::cast_to<RectangleShape2D>(s.shape.ptr())) {
+		Vector2 h = rect->get_size() * 0.5;
+		for (double x : {-1.0, 1.0})
+			for (double y : {-1.0, 1.0})
+				result = std::max(result,
+								  double(origin.distance_to(s.xf.xform(Vector2(to_real(h.x * x), to_real(h.y * y))))));
+	} else if (auto *cap = Object::cast_to<CapsuleShape2D>(s.shape.ptr())) {
+		double h = cap->get_height() * 0.5;
+		result = std::max(result, std::max(double(origin.distance_to(s.xf.xform(Vector2(0, to_real(-h))))),
+										   double(origin.distance_to(s.xf.xform(Vector2(0, to_real(h)))))) +
+									  cap->get_radius() * scale(s.xf));
+	} else if (auto *poly = Object::cast_to<ConvexPolygonShape2D>(s.shape.ptr())) {
+		auto points = poly->get_points();
+		for (int64_t i = 0; i < points.size(); ++i)
+			result = std::max(result, double(origin.distance_to(s.xf.xform(points[i]))));
+	} else
+		result = std::max(result, double(origin.distance_to(s.xf.get_origin())) + 16.0 * scale(s.xf));
 	return result;
 }
 // 符号分量恒为 ±1，直接以 real_t 返回，供 Vector2 分量使用时不再隐式收窄。

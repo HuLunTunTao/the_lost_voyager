@@ -1,5 +1,8 @@
 #include "godot/candidate/combat_candidate_query.h"
 
+#include "godot/shared/combat_support.h"
+#include "godot/shared/interface_names.h"
+#include <cmath>
 #include <godot_cpp/core/class_db.hpp>
 
 #include <algorithm>
@@ -7,7 +10,35 @@
 #include <unordered_set>
 #include <utility>
 
+// 三帧共享候选成员，位置、死亡和换队仍按炮台扫描时刻判断。边界严格小于射程。
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) 与名册查询一致，按阵营、半径绑定具名参数。
+godot::Object *CombatCandidateQuery::nearest_station_ship(const godot::Array &ships, godot::Vector2 origin,
+														  int64_t team, double radius) {
+	if (!origin.is_finite() || !std::isfinite(radius) || radius < 0)
+		return nullptr;
+	double best = radius * radius;
+	uint64_t target = 0;
+	for (int64_t i = 0; i < ships.size(); ++i) {
+		auto *ship = godot::Object::cast_to<godot::Node2D>(npc::validated_object(ships[i]));
+		if (!ship)
+			continue;
+		const double distance = origin.distance_squared_to(ship->get_global_position());
+		if (!(distance < best))
+			continue;
+		const auto handle = npc::id(ship);
+		if (npc::boolean(ship, npc::symbols().is_dead) ||
+			npc::integer(npc::resolve(handle), npc::symbols().team_id) == team || !npc::resolve(handle))
+			continue;
+		best = distance;
+		target = handle;
+	}
+	return npc::resolve(target);
+}
+
 void CombatCandidateQuery::_bind_methods() {
+	godot::ClassDB::bind_static_method("CombatCandidateQuery",
+									   godot::D_METHOD("nearest_station_ship", "ships", "origin", "team", "radius"),
+									   &CombatCandidateQuery::nearest_station_ship);
 	godot::ClassDB::bind_method(godot::D_METHOD("get_last_error"), &CombatCandidateQuery::get_last_error);
 	godot::ClassDB::bind_method(godot::D_METHOD("replace_snapshot", "ids", "cells"),
 								&CombatCandidateQuery::replace_snapshot);

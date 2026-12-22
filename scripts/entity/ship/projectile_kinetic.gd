@@ -9,7 +9,6 @@ const DEFAULT_LIFE := 5.0
 const STATIC_OBSTACLE_REFRESH := 15
 
 var simulation_last_error: String = ""
-var _array_live: int = 0
 var _buildings: Array = []
 var _loose_obstacles: Array = []
 var _space: PhysicsDirectSpaceState2D = null
@@ -69,7 +68,6 @@ func spawn(pool, origin: Vector2, direction: Vector2, team_id: int, damage: int,
 		if not ok:
 			fail(pool, String(_simulation.call("get_last_error")))
 			return
-		_array_live = count()
 		_Probe.bump(&"projectile.acquire")
 		_Probe.note_peak(&"projectile.live", float(pool.live_count()))
 		return
@@ -82,14 +80,13 @@ func advance(pool, delta: float) -> bool:
 		return true
 	var roster = null
 	# 与脚本链一致：没有数组弹时不推进障碍刷新时钟。
-	if _array_live > 0:
+	if count() > 0:
 		roster = _roster(pool)
 		_refresh_static_targets(pool, roster)
 	var simulation := _simulation # 保活至主线程回调返回；退出树可清空成员。
 	var ok: bool = simulation.call("tick", delta, roster, _buildings, _space, pool)
 	if _simulation != simulation:
 		return false
-	_array_live = count()
 	_Probe.bump(&"projectile.release", int(simulation.call("retired_count")))
 	if not ok:
 		fail(pool, String(simulation.call("get_last_error")))
@@ -104,7 +101,6 @@ func release_native() -> void:
 
 
 func reset_static() -> void:
-	_array_live = 0
 	_static_ready = false
 	_static_index_version = -1
 

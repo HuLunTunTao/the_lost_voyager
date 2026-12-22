@@ -13,12 +13,6 @@ const REPLICA_STRIDE := 12
 var _kinetic = _Kinetic.new()
 var _sprites = _Sprites.new()
 
-var _array_live: int:
-	get:
-		return _kinetic._array_live
-	set(value):
-		_kinetic._array_live = value
-
 var _simulation: RefCounted:
 	get:
 		return _kinetic._simulation
@@ -122,7 +116,6 @@ func apply_replica(payload: PackedFloat32Array) -> void:
 	if not _kinetic.ensure(self) or _kinetic._simulation == null:
 		return
 	_kinetic._simulation.call("clear")
-	_kinetic._array_live = 0
 	var n := int(payload.size() / REPLICA_STRIDE)
 	for i in n:
 		var o := i * REPLICA_STRIDE
@@ -145,7 +138,6 @@ func apply_replica(payload: PackedFloat32Array) -> void:
 		if _kinetic.count() == before:
 			continue
 		_kinetic._simulation.call("set_lifetime", _kinetic.count() - 1, float(payload[o + 4]))
-	_kinetic._array_live = _kinetic.count()
 	_upload_sprites()
 
 

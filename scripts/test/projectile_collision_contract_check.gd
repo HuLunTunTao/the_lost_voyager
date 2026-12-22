@@ -9,6 +9,14 @@ var _failures: PackedStringArray = []
 var _events: Array = []
 
 
+class CountingRoster extends CombatRoster:
+	var preparations := 0
+
+	func prepare_candidate_batch() -> Variant:
+		preparations += 1
+		return super.prepare_candidate_batch()
+
+
 class Fixture extends Node2D:
 	var combat_roster
 	var projectile_pool
@@ -49,6 +57,7 @@ func _initialize() -> void:
 func _run() -> void:
 	for mode in ["native"]:
 		_Probe.enabled = false
+		_check_batch(mode)
 		_check_candidate_order(mode)
 		_check_step_order(mode)
 		_check_death_and_swap(mode)
@@ -76,7 +85,7 @@ func _fixture(mode: String) -> Fixture:
 	_events = []
 	var fixture := Fixture.new()
 	fixture.name = "CollisionFixture"
-	fixture.combat_roster = CombatRoster.new()
+	fixture.combat_roster = CountingRoster.new()
 	fixture.projectile_pool = _Pool.new()
 	root.add_child(fixture)
 	fixture.add_to_group(&"ground")
@@ -110,6 +119,17 @@ func _finish_case(fixture: Fixture, mode: String) -> void:
 	fixture.free()
 
 
+func _check_batch(mode: String) -> void:
+	var fixture := _fixture(mode)
+	for i in 128:
+		_spawn(fixture)
+	fixture.projectile_pool.tick(0.01)
+	_expect(fixture.combat_roster.preparations == 1, "misses should share a single preparation")
+	fixture.projectile_pool.tick(0.01)
+	_expect(fixture.combat_roster.preparations == 2, "new tick should refresh the index")
+	_finish_case(fixture, mode)
+
+
 func _check_candidate_order(mode: String) -> void:
 	var fixture := _fixture(mode)
 	_target(fixture, "FarFirst", Vector2(42, 0))
@@ -138,6 +158,7 @@ func _check_death_and_swap(mode: String) -> void:
 	_spawn(fixture)
 	fixture.projectile_pool.tick(0.1)
 	_expect(_events == [["Front", 10], ["Back", 10]], mode + ": death not visible to next bullet")
+	_expect(fixture.combat_roster.preparations == 2, "damage should invalidate the prepared query")
 	_expect(fixture.projectile_pool.kinetic_count() == 0, mode + ": death fixture did not retire both")
 	_finish_case(fixture, mode)
 

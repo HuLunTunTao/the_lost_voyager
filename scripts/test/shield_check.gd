@@ -42,8 +42,8 @@ func _check_overflow() -> PackedStringArray:
 func _check_regen() -> PackedStringArray:
 	var failures: PackedStringArray = []
 	var ship := _make_ship(200, 80)
-	ship.shield_regen_delay = 1.0
-	ship.shield_regen_per_sec = 40.0
+	ship.loadout.shield_regen_delay = 1.0
+	ship.loadout.shield_regen_per_sec = 40.0
 	ship.hit(40, CombatDamage.Type.KINETIC)
 	ship._tick_shield(0.5)
 	_Assert.keep(not (absf(ship.shield - 40.0) > 0.01), "regen should wait for delay, shield %s" % ship.shield, failures)
@@ -60,8 +60,9 @@ func _check_regen() -> PackedStringArray:
 
 func _make_ship(hp_max: int, shield_max: float) -> Ship:
 	var ship := Ship.new()
-	ship.hp_max = hp_max
+	ship.loadout = ShipLoadout.new()
+	ship.loadout.hp_max = hp_max
 	ship.hp = hp_max
-	ship.shield_max = shield_max
+	ship.loadout.shield_max = shield_max
 	ship.shield = shield_max
 	return ship

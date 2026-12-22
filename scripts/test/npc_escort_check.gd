@@ -164,7 +164,8 @@ func _ensure_boosts() -> void:
 
 
 func _boost_ship(ship: Ship) -> void:
-	ship.hp_max = BOOST_HP
+	ship.loadout = ship.loadout.duplicate() as ShipLoadout
+	ship.loadout.hp_max = BOOST_HP
 	ship.hp = BOOST_HP
 
 

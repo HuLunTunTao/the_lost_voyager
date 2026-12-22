@@ -53,7 +53,7 @@ func _run() -> void:
 	if not ClassDB.class_exists(&"NpcController"):
 		failures.append("NpcController unavailable")
 	else:
-		for name in ["guard_freed", "guard_queued", "guard_dead_ship", "guard_building_revive", "escort_freed", "escort_callback", "escort_self_free", "escort_node_freed", "formation_freed", "slots_freed", "weapon_freed", "grid_callback", "ground_exit"]:
+		for name in ["profile_change", "guard_freed", "guard_queued", "guard_dead_ship", "guard_building_revive", "escort_freed", "escort_callback", "escort_self_free", "escort_node_freed", "formation_freed", "slots_freed", "weapon_freed", "grid_callback", "ground_exit"]:
 			var selected := ""
 			for arg in OS.get_cmdline_user_args():
 				if arg.begins_with("--lifetime-case="):
@@ -104,6 +104,18 @@ func _check(label: String) -> void:
 	var command := ShipCommand.new()
 	var callback_grid: GridFixture
 	match label:
+		"profile_change":
+			pilot.profile.max_speed = 222.0
+			_poll(native, ship, pilot, command, label)
+			_Assert.keep(native.inspect().profile_max_speed == 222.0, "profile edit ignored", failures)
+			pilot.profile.max_speed = NAN
+			_Assert.keep(not native.poll(ship, pilot, command, 0.1, false), "invalid edit accepted", failures)
+			_Assert.keep(native.inspect().profile_max_speed == 222.0, "invalid edit committed", failures)
+			pilot.profile = NpcProfile.new()
+			pilot.profile.duty = NpcProfile.Duty.GUARD
+			pilot.profile.max_speed = 333.0
+			_poll(native, ship, pilot, command, label)
+			_Assert.keep(native.inspect().profile_max_speed == 333.0, "replacement ignored", failures)
 		"guard_freed":
 			target.free()
 		"guard_queued":

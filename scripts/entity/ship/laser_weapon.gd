@@ -71,7 +71,8 @@ func stop_casting() -> void:
 
 
 func _broadcast_casting(casting: bool) -> void:
-	if is_inside_tree() and multiplayer.multiplayer_peer != null:
+	# 复制端也执行舰毁清理，只能关闭本地光束，不能向权威端发 RPC。
+	if is_inside_tree() and is_multiplayer_authority() and multiplayer.multiplayer_peer != null:
 		_set_casting.rpc(casting, _firing_team_id)
 	else:
 		_set_casting(casting, _firing_team_id)

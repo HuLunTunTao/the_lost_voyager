@@ -42,6 +42,9 @@ properties/10/replication_mode = 2
 properties/11/path = NodePath(".:overheated")
 properties/11/spawn = true
 properties/11/replication_mode = 2
+properties/12/path = NodePath(".:shield")
+properties/12/spawn = true
+properties/12/replication_mode = 2
 
 [node name="Ship" instance=ExtResource("1_ship")]
 script = ExtResource("2_mp")

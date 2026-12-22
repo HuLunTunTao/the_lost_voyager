@@ -197,6 +197,23 @@ func _check_shared_target_matches_roster(turret: StationTurret) -> PackedStringA
 	var shared: Ship = (station as SpaceStation).nearest_hostile_for(turret)
 	var linear: Ship = ground.combat_roster.nearest_hostile_ship(turret.global_position, turret.team_id, turret.engage_radius)
 	_Assert.keep(not (shared != linear), "shared turret target %s != roster %s" % [shared, linear], failures)
+	var targets: Array[Ship] = []
+	var index := CombatRoster.new()
+	for ship in ships:
+		ground.combat_roster.unregister(ship)
+		index.register(ship)
+	index.unregister(ships[0])
+	ships[3].global_position = Vector2(300, 0)
+	ships[1].global_position = Vector2(-300, 0)
+	ships[2].global_position = Vector2(900, 0)
+	for ship in ships.slice(1):
+		index.mark_transform_dirty(ship)
+	index.collect_station_ships(Vector2.ZERO, 0, 300, targets)
+	_Assert.keep(targets == [ships[3], ships[1]], "站内候选未保持交换删除后的顺序", failures)
+	_Assert.keep(CombatCandidateQuery.nearest_station_ship(targets, Vector2.ZERO, 0, 300) == null, "射程边界应排除", failures)
+	_Assert.keep(CombatCandidateQuery.nearest_station_ship(targets, Vector2.ZERO, 0, 301) == ships[3], "同距目标应选首舰", failures)
+	ships[3].team_id = 0
+	_Assert.keep(CombatCandidateQuery.nearest_station_ship(targets, Vector2.ZERO, 0, 301) == ships[1], "候选换队后应立即排除", failures)
 	for ship in ships:
 		if is_instance_valid(ship):
 			ship.free()

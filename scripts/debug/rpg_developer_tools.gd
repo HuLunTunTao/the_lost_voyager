@@ -1251,7 +1251,6 @@ func _refresh_ship() -> void:
 	_label(heat_capacity_row, "热容量")
 	var heat_capacity := _spin(heat_capacity_row, 1.0, 100000.0, 1.0, ship.heat_capacity)
 	heat_capacity.value_changed.connect(func(value: float) -> void:
-		ship.heat_capacity = value
 		ship.cooling_remaining = minf(ship.cooling_remaining, value)
 		ship.loadout.heat_capacity = value
 		state.active_loadout().heat_capacity = value

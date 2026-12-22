@@ -526,103 +526,7 @@ void Impl::steer(Object *ship, double delta, bool full, double decision_dt) {
 		_commit_aim = !_want_speed && _intent._fire;
 		raw = _commit_aim ? shot_direction(ship, delta) : (_want_speed ? correction.normalized() : face);
 	} else if (full) {
-		Vector2 desired = desired_velocity(ship, _profile._max_speed);
-		const Vector2 course = avoid_motion(ship, _intent._thrust ? desired : Vector2());
-		// 护航绕行仍须经过后续的相对限速与防穿心制动。
-		const bool guarding = _intent._mode == Mode::GUARD && _intent._radius > 1;
-		if (guarding && _obstacle != 0)
-			desired = course;
-		_detour = !guarding && _obstacle != 0 ? course : Vector2();
-		_v_smooth = _v_smooth.length_squared() < .0001
-						? desired
-						: _v_smooth.lerp(desired, to_real(1 - std::exp(-decision_dt / .16)));
-		Vector2 shot = shot_direction(ship, delta), go = shot;
-		double on = _intent._radius > 1 ? 10 : 14, off = _intent._radius > 1 ? 6 : 8;
-		if (_v_smooth.length() > on)
-			_use_velocity = true;
-		else if (_v_smooth.length() < off)
-			_use_velocity = false;
-		if (_intent._radius > 1)
-			go = reject_inward(ship, _use_velocity ? _v_smooth.normalized() : orbit_heading(ship));
-		else if (_use_velocity)
-			go = _v_smooth.normalized();
-		else if (!_intent._fire) {
-			Vector2 to = _intent._goal - position(ship);
-			go = to.length_squared() > 1 ? to.normalized() : face;
-		}
-		double along = velocity(ship).dot(go), wanted = _v_smooth.length(),
-			   over = std::min(18.0, std::max(wanted * .35, 6.0));
-		double on_margin = std::min(28.0, std::max(wanted * .45, 4.0)),
-			   off_margin = std::min(10.0, std::max(on_margin * .4, 2.0));
-		bool need = _intent._thrust && along <= wanted + over &&
-					along < wanted - (_was_thrusting ? off_margin : on_margin),
-			 escape = false;
-		if (_intent._radius > 1) {
-			Vector2 from = position(ship) - _intent._center;
-			double dist = from.length();
-			if (_intent._contour) {
-				Vector2 n = outward(from);
-				if (_intent._sdf < 0 && (velocity(ship).dot(-n) > 12 || _intent._sdf < -8)) {
-					go = n;
-					need = _intent._thrust;
-					escape = true;
-				}
-			} else if (dist > 1 && dist < _intent._radius) {
-				Vector2 radial = from / to_real(dist);
-				if (velocity(ship).dot(-radial) > 12 || dist < _intent._radius * .85) {
-					go = radial;
-					need = _intent._thrust;
-					escape = true;
-				}
-			}
-		}
-		Object *t = live(resolve(_intent._target));
-		bool in_range = t && position(ship).distance_to(position(t)) <= _max_range;
-		bool want_aim = _intent._fire && in_range && (_can_fire || ready(ship, _primary_slot));
-		if (_intent._mode == Mode::TRAVEL || (_intent._mode == Mode::ATTACK && !_intent._fire) ||
-			_intent._mode == Mode::FLEE || _intent._mode == Mode::RETURN ||
-			(_intent._mode == Mode::GUARD && _intent._radius > 1 && (!want_aim || escape))) {
-			_commit_aim = false;
-			_thrust_left = std::max(_thrust_left, .05);
-		}
-		bool both = std::abs(double(go.angle_to(shot))) * 180 / NPC_PI < 28;
-		if (_commit_aim) {
-			_shoot_left -= delta;
-			if (_shoot_left <= 0 && need && !both) {
-				_commit_aim = false;
-				_thrust_left = .4;
-			}
-		} else {
-			_thrust_left -= delta;
-			if (_thrust_left <= 0) {
-				if (want_aim && (!need || both)) {
-					_commit_aim = true;
-					_shoot_left = .5;
-				} else if (!need && !want_aim) {
-					_commit_aim = true;
-					_shoot_left = 0;
-				}
-			}
-		}
-		if (_commit_aim) {
-			raw = _intent._fire ? shot : go;
-			_thrusting = need && both && thrust_aligned(face, raw);
-			if (_thrusting && _intent._radius > 1 && inward(ship, shot))
-				_thrusting = false;
-		} else {
-			raw = go;
-			_thrusting = need && thrust_aligned(face, go);
-			if (escape && _intent._thrust)
-				_thrusting = face.dot(go) > .15;
-		}
-		bool near = _intent._contour && _intent._sdf < 28;
-		if (!near)
-			near = position(ship).distance_to(_intent._center) < _intent._radius + 28;
-		if (_thrusting && _intent._radius > 1 && near && inward(ship, face))
-			_thrusting = false;
-		if (raw.length_squared() < .0001)
-			raw = face;
-		_want_speed = need;
+		raw = decision_heading(ship, delta, face, decision_dt);
 	} else {
 		Vector2 shot = shot_direction(ship, delta);
 		if (_commit_aim && _intent._fire)
@@ -640,31 +544,7 @@ void Impl::steer(Object *ship, double delta, bool full, double decision_dt) {
 	const bool follow_velocity =
 		!_intent._port && _intent._mode == Mode::GUARD && _intent._radius > 1 && !_intent._fire;
 	if (follow_velocity) {
-		// 速度目标不是推力方向：必须抵消已有横向惯性，否则围绕移动目标持续漂移。
-		// 转弯及接近速度受真实推进能力约束，不能以配置最高速度冲进小护航圈。
-		double acceleration = std::max(number(ship, symbols().propulsion_acceleration), 1.0);
-		const bool contour = _intent._contour && _intent._normal.length_squared() > .0001;
-		double gap = std::max(
-			contour ? _intent._sdf : double(position(ship).distance_to(_intent._center)) - _intent._radius, 0.0);
-		double relative_limit = std::min(_profile._max_speed, std::max(std::sqrt(acceleration * _intent._radius) * .8,
-																	   std::sqrt(2 * acceleration * gap) * .65));
-		Vector2 relative = (_v_smooth - _intent._ff).limit_length(static_cast<real_t>(relative_limit));
-		Vector2 offset = position(ship) - _intent._center;
-		double distance = offset.length();
-		if (distance > 1) {
-			Vector2 radial = contour ? _intent._normal.normalized() : offset / static_cast<real_t>(distance);
-			double inward_speed = std::max(-double((velocity(ship) - _intent._ff).dot(radial)), 0.0);
-			// 提前抵消惯性；几何方向不穿心并不意味着已经向内运动的船能够及时停下。
-			double stopping = inward_speed * inward_speed / (2 * acceleration) + inward_speed * .3;
-			if ((contour ? _intent._sdf + _intent._radius * (1.0 - .72) : distance - _intent._radius * .72) < stopping)
-				relative = (relative +
-							radial * static_cast<real_t>(std::max(relative_limit - double(relative.dot(radial)), 0.0)))
-							   .limit_length(static_cast<real_t>(relative_limit));
-		}
-		Vector2 desired = (_intent._ff + relative).limit_length(static_cast<real_t>(_profile._max_speed));
-		Vector2 correction = desired - velocity(ship);
-		_want_speed = _intent._thrust && correction.length() > 6;
-		raw = correction.length_squared() > .0001 ? correction.normalized() : face;
+		raw = guard_heading(ship, face);
 	}
 	// 只在完整决策时扫掠，间帧按实时速度抵消惯性。贴住障碍时优先脱困。
 	const bool detouring = _detour.length_squared() > .0001;
@@ -702,6 +582,136 @@ void Impl::steer(Object *ship, double delta, bool full, double decision_dt) {
 		_noise_rad = 0;
 	_aim = _heading.rotated(to_real(_noise_rad));
 	_aim = _aim.length_squared() < .0001 ? face : _aim.normalized();
+	update_brake(ship, face, detouring);
+}
+Vector2 Impl::decision_heading(Object *ship, double delta, Vector2 face, double decision_dt) {
+	Vector2 raw;
+	Vector2 desired = desired_velocity(ship, _profile._max_speed);
+	const Vector2 course = avoid_motion(ship, _intent._thrust ? desired : Vector2());
+	// 护航绕行仍须经过后续的相对限速与防穿心制动。
+	const bool guarding = _intent._mode == Mode::GUARD && _intent._radius > 1;
+	if (guarding && _obstacle != 0)
+		desired = course;
+	_detour = !guarding && _obstacle != 0 ? course : Vector2();
+	_v_smooth = _v_smooth.length_squared() < .0001 ? desired
+												   : _v_smooth.lerp(desired, to_real(1 - std::exp(-decision_dt / .16)));
+	Vector2 shot = shot_direction(ship, delta), go = shot;
+	double on = _intent._radius > 1 ? 10 : 14, off = _intent._radius > 1 ? 6 : 8;
+	if (_v_smooth.length() > on)
+		_use_velocity = true;
+	else if (_v_smooth.length() < off)
+		_use_velocity = false;
+	if (_intent._radius > 1)
+		go = reject_inward(ship, _use_velocity ? _v_smooth.normalized() : orbit_heading(ship));
+	else if (_use_velocity)
+		go = _v_smooth.normalized();
+	else if (!_intent._fire) {
+		Vector2 to = _intent._goal - position(ship);
+		go = to.length_squared() > 1 ? to.normalized() : face;
+	}
+	double along = velocity(ship).dot(go), wanted = _v_smooth.length(),
+		   over = std::min(18.0, std::max(wanted * .35, 6.0));
+	double on_margin = std::min(28.0, std::max(wanted * .45, 4.0)),
+		   off_margin = std::min(10.0, std::max(on_margin * .4, 2.0));
+	bool need = _intent._thrust && along <= wanted + over && along < wanted - (_was_thrusting ? off_margin : on_margin),
+		 escape = false;
+	if (_intent._radius > 1) {
+		Vector2 from = position(ship) - _intent._center;
+		double dist = from.length();
+		if (_intent._contour) {
+			Vector2 n = outward(from);
+			if (_intent._sdf < 0 && (velocity(ship).dot(-n) > 12 || _intent._sdf < -8)) {
+				go = n;
+				need = _intent._thrust;
+				escape = true;
+			}
+		} else if (dist > 1 && dist < _intent._radius) {
+			Vector2 radial = from / to_real(dist);
+			if (velocity(ship).dot(-radial) > 12 || dist < _intent._radius * .85) {
+				go = radial;
+				need = _intent._thrust;
+				escape = true;
+			}
+		}
+	}
+	Object *t = live(resolve(_intent._target));
+	bool in_range = t && position(ship).distance_to(position(t)) <= _max_range;
+	bool want_aim = _intent._fire && in_range && (_can_fire || ready(ship, _primary_slot));
+	if (_intent._mode == Mode::TRAVEL || (_intent._mode == Mode::ATTACK && !_intent._fire) ||
+		_intent._mode == Mode::FLEE || _intent._mode == Mode::RETURN ||
+		(_intent._mode == Mode::GUARD && _intent._radius > 1 && (!want_aim || escape))) {
+		_commit_aim = false;
+		_thrust_left = std::max(_thrust_left, .05);
+	}
+	bool both = std::abs(double(go.angle_to(shot))) * 180 / NPC_PI < 28;
+	if (_commit_aim) {
+		_shoot_left -= delta;
+		if (_shoot_left <= 0 && need && !both) {
+			_commit_aim = false;
+			_thrust_left = .4;
+		}
+	} else {
+		_thrust_left -= delta;
+		if (_thrust_left <= 0) {
+			if (want_aim && (!need || both)) {
+				_commit_aim = true;
+				_shoot_left = .5;
+			} else if (!need && !want_aim) {
+				_commit_aim = true;
+				_shoot_left = 0;
+			}
+		}
+	}
+	if (_commit_aim) {
+		raw = _intent._fire ? shot : go;
+		_thrusting = need && both && thrust_aligned(face, raw);
+		if (_thrusting && _intent._radius > 1 && inward(ship, shot))
+			_thrusting = false;
+	} else {
+		raw = go;
+		_thrusting = need && thrust_aligned(face, go);
+		if (escape && _intent._thrust)
+			_thrusting = face.dot(go) > .15;
+	}
+	bool near = _intent._contour && _intent._sdf < 28;
+	if (!near)
+		near = position(ship).distance_to(_intent._center) < _intent._radius + 28;
+	if (_thrusting && _intent._radius > 1 && near && inward(ship, face))
+		_thrusting = false;
+	if (raw.length_squared() < .0001)
+		raw = face;
+	_want_speed = need;
+	return raw;
+}
+Vector2 Impl::guard_heading(Object *ship, Vector2 face) {
+	Vector2 raw;
+	// 速度目标不是推力方向：必须抵消已有横向惯性，否则围绕移动目标持续漂移。
+	// 转弯及接近速度受真实推进能力约束，不能以配置最高速度冲进小护航圈。
+	double acceleration = std::max(number(ship, symbols().propulsion_acceleration), 1.0);
+	const bool contour = _intent._contour && _intent._normal.length_squared() > .0001;
+	double gap =
+		std::max(contour ? _intent._sdf : double(position(ship).distance_to(_intent._center)) - _intent._radius, 0.0);
+	double relative_limit = std::min(_profile._max_speed, std::max(std::sqrt(acceleration * _intent._radius) * .8,
+																   std::sqrt(2 * acceleration * gap) * .65));
+	Vector2 relative = (_v_smooth - _intent._ff).limit_length(to_real(relative_limit));
+	Vector2 offset = position(ship) - _intent._center;
+	double distance = offset.length();
+	if (distance > 1) {
+		Vector2 radial = contour ? _intent._normal.normalized() : offset / to_real(distance);
+		double inward_speed = std::max(-double((velocity(ship) - _intent._ff).dot(radial)), 0.0);
+		// 提前抵消惯性；几何方向不穿心并不意味着已经向内运动的船能够及时停下。
+		double stopping = inward_speed * inward_speed / (2 * acceleration) + inward_speed * .3;
+		if ((contour ? _intent._sdf + _intent._radius * (1.0 - .72) : distance - _intent._radius * .72) < stopping)
+			relative = (relative + radial * to_real(std::max(relative_limit - double(relative.dot(radial)), 0.0)))
+						   .limit_length(to_real(relative_limit));
+	}
+	Vector2 desired = (_intent._ff + relative).limit_length(to_real(_profile._max_speed));
+	Vector2 correction = desired - velocity(ship);
+	_want_speed = _intent._thrust && correction.length() > 6;
+	raw = correction.length_squared() > .0001 ? correction.normalized() : face;
+	return raw;
+}
+void Impl::update_brake(Object *ship, Vector2 face, bool detouring) {
 	// 制动不占用瞄准方向。按帧复核实际速度，不能把一次决策的刹车一直保持到倒车。
 	const bool was_braking = _brake_strength > 0;
 	_brake_strength = 0;

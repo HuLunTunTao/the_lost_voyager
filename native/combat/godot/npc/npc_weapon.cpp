@@ -248,9 +248,8 @@ void Impl::evaluate_fire(Object *ship, Object *t, bool bold) {
 	double distance = position(ship).distance_to(position(t));
 	ObjectValue slot(list[_primary_slot]);
 	Vector2 muzzle = slot ? position(slot) : position(ship) + facing(ship) * 31;
-	_aim_point = _laser || _melee
-					 ? position(t)
-					 : intercept(muzzle, _slots[_primary_slot]._speed, position(t), velocity(t));
+	_aim_point =
+		_laser || _melee ? position(t) : intercept(muzzle, _slots[_primary_slot]._speed, position(t), velocity(t));
 	Vector2 to = _aim_point - position(ship);
 	if (to.length_squared() < .0001)
 		return;

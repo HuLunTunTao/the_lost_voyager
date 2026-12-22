@@ -247,18 +247,15 @@ func _on_upgrade_selected(upgrade_id: String) -> void:
 			_apply_weapon_modifiers()
 		"hull":
 			_player.loadout.hp_max += 90
-			_player.hp_max += 90
 			_player.add_hp(90)
 		"cooldown":
 			_cooldown_multiplier *= 0.85
 			_apply_weapon_modifiers()
 		"shield":
 			_player.loadout.shield_max += 60.0
-			_player.shield_max += 60.0
 			_player.shield = _player.shield_max
 		"thrust":
 			_player.loadout.propulsion_acceleration *= 1.2
-			_player.propulsion_acceleration = _player.loadout.propulsion_acceleration
 	_player.invincible = false
 	_offers.clear()
 	if _hud != null:

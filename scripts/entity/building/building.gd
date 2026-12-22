@@ -6,6 +6,8 @@ extends Combatant
 
 signal destroyed
 
+## 仅使用配装中的三类伤害抗性；留空时无减免。
+@export var armor: ShipLoadout
 @export var hp_max: int = 400
 @export var debris_modulate: Color = Color(0.45, 0.45, 0.45, 0.85)
 ## 若填写，_ready 时用这些矩形重建子块（覆盖场景里摆好的块）。手摆关卡请留空。
@@ -38,10 +40,10 @@ func is_combat_dead() -> bool:
 	return is_destroyed
 
 
-func hit(value, _damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:
+func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:
 	if is_destroyed or invincible:
 		return
-	hp = maxi(0, hp - int(value))
+	hp = maxi(0, hp - CombatDamage.mitigated(float(value), damage_type, armor))
 	_flash()
 	if hp <= 0:
 		_destroy()

@@ -1,5 +1,6 @@
 #include "godot/projectile/projectile_simulation.h"
 #include "core/projectile_draw.h"
+#include "core/projectile_travel.h"
 #include "godot/candidate/combat_candidate_query.h"
 #include "godot/shared/combat_support.h"
 #include <algorithm>
@@ -27,35 +28,6 @@ double segment_distance(Vector2 p, Vector2 a, Vector2 b) {
 	const double t = length > 0.0001 ? std::clamp(double((p - a).dot(ab)) / length, 0.0, 1.0) : 0.0;
 	return p.distance_squared_to(a + ab * npc::to_real(t));
 }
-double max_scale(const Transform2D &xf) {
-	const auto s = xf.get_scale();
-	return std::max(std::abs(double(s.x)), std::abs(double(s.y)));
-}
-// 与 NpcHull.sdf_shape 相同的近似和运算顺序；不引入精确扫掠改变命中集合。
-double sdf(const npc::Shape &item, Vector2 p) {
-	const auto &xf = item.xf;
-	if (auto *circle = Object::cast_to<CircleShape2D>(item.shape.ptr())) {
-		const double radius = circle->get_radius() * max_scale(xf) + 7.0;
-		return double(p.distance_to(xf.get_origin())) - std::max(radius, 1.0);
-	}
-	const auto scale = xf.get_scale();
-	const Vector2 local = (p - xf.get_origin()).rotated(-xf.get_rotation());
-	if (auto *rect = Object::cast_to<RectangleShape2D>(item.shape.ptr())) {
-		const auto half = rect->get_size() * npc::to_real(0.5);
-		const Vector2 extent(std::abs(half.x * scale.x), std::abs(half.y * scale.y));
-		const Vector2 q(std::abs(local.x) - extent.x, std::abs(local.y) - extent.y);
-		return (q.x > 0 && q.y > 0 ? double(q.length()) : std::max(double(q.x), double(q.y))) - 7.0;
-	}
-	if (auto *capsule = Object::cast_to<CapsuleShape2D>(item.shape.ptr())) {
-		const double radius = capsule->get_radius() * max_scale(xf);
-		const double height = capsule->get_height() * std::abs(double(scale.y));
-		const double half_segment = std::max(height * 0.5 - radius, 0.0);
-		const Vector2 d = local - Vector2(0, npc::to_real(std::clamp(double(local.y), -half_segment, half_segment)));
-		const double distance = d.length();
-		return (distance <= 0.0001 ? -radius : distance - radius) - 7.0;
-	}
-	return double(p.distance_to(xf.get_origin())) - std::max(16.0 * max_scale(xf) + 7.0, 1.0);
-}
 bool body_hit(uint64_t handle, Vector2 a, Vector2 b) {
 	Object *body = npc::resolve(handle);
 	auto *node = Object::cast_to<Node2D>(body);
@@ -80,7 +52,7 @@ bool body_hit(uint64_t handle, Vector2 a, Vector2 b) {
 	}
 	const auto shapes = npc::shapes(body);
 	for (const auto &shape : shapes) {
-		if (sdf(shape, a) <= 0 || sdf(shape, b) <= 0) {
+		if (npc::query(shape, a, 7.0).sdf <= 0 || npc::query(shape, b, 7.0).sdf <= 0) {
 			return true;
 		}
 		if (auto *circle = Object::cast_to<CircleShape2D>(shape.shape.ptr())) {
@@ -90,7 +62,7 @@ bool body_hit(uint64_t handle, Vector2 a, Vector2 b) {
 			if (segment_distance(shape.xf.get_origin(), a, b) <= radius * radius) {
 				return true;
 			}
-		} else if (sdf(shape, (a + b) * npc::to_real(0.5)) <= 0) {
+		} else if (npc::query(shape, (a + b) * npc::to_real(0.5), 7.0).sdf <= 0) {
 			return true;
 		}
 	}
@@ -227,6 +199,8 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 	_retired = 0;
 	_error = "";
 	bool ok = true;
+	// 同批未命中时复用索引；伤害回调可能注销、移动或新增实体。
+	Ref<CombatCandidateQuery> query;
 	std::size_t index = 0;
 	while (index < _storage.size() && !_cancel_requested && npc::resolve(bridge_id)) {
 		_storage.at(index).life = static_cast<float>(double(_storage.at(index).life) - delta);
@@ -239,30 +213,27 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 		const ProjectileState bullet = _storage.at(index);
 		const Vector2 travel = vec(bullet.velocity) * npc::to_real(delta);
 		const double distance = travel.length();
-		const double step_count = distance > 24.0 ? std::max(1.0, std::ceil(distance / 24.0)) : 1.0;
-		if (!travel.is_finite() || step_count > INT32_MAX) {
+		const auto steps = combat::travel_steps(distance);
+		if (!travel.is_finite() || steps == 0) {
 			_error = "projectile travel overflow";
 			ok = false;
 			break;
 		}
-		// step_count 有限且在[1,INT32_MAX]。
-		const auto steps = static_cast<int32_t>(step_count);
-		const Vector2 step = travel / npc::to_real(step_count);
+		const Vector2 step = travel / npc::to_real(steps);
 		_candidates.clear();
-		Object *roster = npc::resolve(roster_id);
-		if (roster) {
-			Variant prepared = roster->call("prepare_projectile_query", vec(bullet.position), 88.0 + distance);
-			if (prepared.get_type() == Variant::NIL || (prepared.get_type() == Variant::INT && int64_t(prepared) < 0)) {
-				_error = "candidate index preparation failed";
-				ok = false;
-				break;
+		if (roster_id && query.is_null()) {
+			if (auto *roster = npc::resolve(roster_id)) {
+				const Variant prepared = roster->call("prepare_candidate_batch");
+				query =
+					Ref<CombatCandidateQuery>(Object::cast_to<CombatCandidateQuery>(npc::validated_object(prepared)));
+				if (query.is_null()) {
+					_error = "candidate index preparation failed";
+					ok = false;
+					break;
+				}
 			}
-			Ref<CombatCandidateQuery> query(Object::cast_to<CombatCandidateQuery>(npc::validated_object(prepared)));
-			if (query.is_null()) {
-				_error = "invalid candidate adapter result";
-				ok = false;
-				break;
-			}
+		}
+		if (query.is_valid()) {
 			_candidate_ids.clear();
 			if (!query->query_ids(vec(bullet.position), 88.0 + distance, _candidate_ids)) {
 				_error = "native candidate query failed";
@@ -325,6 +296,7 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 		}
 		_storage.at(index).position = value(a);
 		if (hit) {
+			query.unref();
 			_storage.retire(index);
 			++_retired;
 		} else {
