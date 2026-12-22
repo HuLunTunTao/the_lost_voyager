@@ -20,10 +20,11 @@ OVERRIDES={"routes":{"capacity","delay","stock_goal"},"sites":{"tax_bps"},
 
 def change(base,token):
     raw,sep,value=token.rpartition("="); path=raw.split(".")
-    check(sep and path[0] in OVERRIDES,"case","expected routes.ID.capacity=N, demands.ID.qty=N, sites.ID.tax_bps=N, reserves.ID=N or accounts.ID=N")
-    fields=OVERRIDES[path[0]]
+    retail_lot = ("civil_payments" in base and len(path)==4 and path[:2]==["civil_payments","customers"] and path[-1]=="lot")
+    check(sep and (retail_lot or path[0] in OVERRIDES),"case","expected routes.ID.capacity=N, demands.ID.qty=N, sites.ID.tax_bps=N, reserves.ID=N, accounts.ID=N or paid civil_payments.customers.ID.lot=N")
+    fields=OVERRIDES.get(path[0])
     opening_stock = len(path)==5 and path[0]=="sites" and path[2]=="goods" and path[4]=="stock"
-    check(opening_stock or (len(path)==(3 if fields else 2) and (not fields or path[-1] in fields)),"case","unknown parameter path")
+    check(retail_lot or opening_stock or (len(path)==(3 if fields else 2) and (not fields or path[-1] in fields)),"case","unknown parameter path")
     from network import set_int
     target=copy.deepcopy(base)
     set_int(target,token)
@@ -32,9 +33,15 @@ def change(base,token):
 
 
 
-def experiments(cfg,seeds,cases,godot):
+def experiments(cfg,seeds,cases,godot,*,paid=False):
     import network
     network.validate(cfg)
+    exact("civil_payments" in cfg,paid,"experiment.payment_schema")
+    if paid:
+        from paid_compare import assert_single_change, stats as analyze
+        check(cases,"plan","a paid comparison needs at least one declared change")
+    else:
+        analyze=summarize
     check(len(seeds)==len(set(seeds)) and seeds,"plan","duplicate or absent seed")
     variants={}
     for token in cases:
@@ -50,13 +57,18 @@ def experiments(cfg,seeds,cases,godot):
     for seed in seeds:
         inputs={**cfg,"seed":seed}
         baseline=network.execute(inputs,godot)
-        metrics=summarize(baseline,inputs)
+        metrics=analyze(baseline,inputs)
         compare_replay(baseline,network.execute(inputs,godot))
+        if paid:
+            metrics["replay_checked"]=True
         for label,case in [("baseline",None),*variants.items()]:
             if case is None:
                 report,stats=baseline,metrics
             else:
-                definition={**case,"seed":seed}; report=network.execute(definition,godot); stats=summarize(report,definition)
+                definition={**case,"seed":seed}; report=network.execute(definition,godot)
+                if paid:
+                    assert_single_change(baseline["scenario"],report["scenario"],label)
+                stats=analyze(report,definition)
                 if not label.startswith("demands."):
                     stream=lambda r:[(e["cycle"],e["demand_id"],e["qty"]) for e in r["events"] if e["kind"]=="demand"]
                     exact(stream(report),stream(baseline),"matched realized demand")
@@ -73,6 +85,8 @@ def experiments(cfg,seeds,cases,godot):
                     row[f"{did}.delta_{name}"]=stats[name][did]-metrics[name][did]
             result["rows"].append(row)
             result["runs"].append({"seed":seed,"case":label,"summary":stats})
+    if paid:
+        result.update(schema_version=3,replayed_baselines=len(seeds))
     result["provenance"]=provenance
     return result
 
@@ -80,7 +94,8 @@ def experiments(cfg,seeds,cases,godot):
 def main(argv=None):
     import network
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--scenario",type=Path,default=HERE/"examples/network.json")
+    ap.add_argument("--paid",action="store_true",help="schema 3 only: wages, escrow and paid retail; default mode requires schema 2")
+    ap.add_argument("--scenario",type=Path)
     ap.add_argument("--godot",default=os.environ.get("GODOT","godot"))
     ap.add_argument("--cycles",type=int)
     ap.add_argument("--seed",type=int,action="append")
@@ -90,19 +105,27 @@ def main(argv=None):
     ap.add_argument("--output",type=Path)
     ap.add_argument("--csv",type=Path)
     a=ap.parse_args(argv)
+    if a.scenario is None:
+        a.scenario=HERE/"examples"/("payroll.json" if a.paid else "network.json")
     try:
         paths=[p.resolve() for p in (a.scenario,a.report,a.output,a.csv) if p]
         check(len(set(paths))==len(paths),"paths","inputs and outputs must be distinct")
         cfg=read_json(a.scenario)
         if a.cycles is not None:
             cfg["cycles"]=a.cycles
-        network.validate(cfg); seeds=a.seed or [cfg["seed"]]
+        network.validate(cfg)
+        exact("civil_payments" in cfg,a.paid,"experiment.payment_schema")
+        seeds=a.seed or [cfg["seed"]]
         if a.report or a.bounds_only:
             check(not (a.report and a.bounds_only) and not a.case and not a.csv and len(seeds)==1,"options","offline modes take one case, no CSV")
             cfg={**cfg,"seed":seeds[0]}; network.validate(cfg)
-            result=summarize(read_json(a.report),cfg) if a.report else {"input":cfg, "bounds":preflight(cfg)}
+            if a.paid:
+                from paid_compare import bounds, stats
+            else:
+                bounds,stats=preflight,summarize
+            result=stats(read_json(a.report),cfg) if a.report else {"input":cfg,"bounds":bounds(cfg)}
         else:
-            result=experiments(cfg,seeds,a.case,a.godot)
+            result=experiments(cfg,seeds,a.case,a.godot,paid=a.paid)
         if a.csv:
             with a.csv.open("w",newline="",encoding="utf-8") as f:
                 w=csv.DictWriter(f,fieldnames=list(result["rows"][0])); w.writeheader(); w.writerows(result["rows"])
