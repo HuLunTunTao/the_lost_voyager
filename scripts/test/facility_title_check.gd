@@ -1,5 +1,6 @@
 extends "res://scripts/test/governance_test_kit.gd"
 
+const Rules := preload("res://scripts/test/civil_economic_invariants.gd")
 const SITE := &"forge_station"
 const REGION := &"amber_forge"
 const TEMP := "user://facility_title_policy_v4.sav"
@@ -20,6 +21,9 @@ func _run() -> void:
 		done("facility_title")
 		return
 	var s: UniverseState = legacy.state
+	var required_sites := FacilityRegistry.ASSETS.keys().filter(func(site) -> bool: return s.get_station(site) != null)
+	var title_errors := Rules.titles(s.facilities.titles, required_sites)
+	check(title_errors.is_empty(), "每处已存在的试点厂房恰有一份有效产权登记：" + ";".join(title_errors))
 	var seed_title := s.facilities.titles.get(SITE) as FacilityTitle
 	check(seed_title and seed_title.owner==&"red_iron_mining" and seed_title.serial==1,"产权从定义迁移，不从当前治权或运营股权推断")
 	check(s.people.size()>=14 and PersonDirectory.validate(s).is_empty() and PersonDirectory.for_interactable(&"npc_xingjian")== "xingjian",
@@ -78,7 +82,10 @@ func _run() -> void:
 	var loaded_title := s.facilities.titles[SITE] as FacilityTitle
 	var money_b := s.ledger.cash(String(company))
 	var money_s := s.ledger.cash(String(seller))
+	var blocked := Rules.cash_point(s.ledger)
 	s.facilities.advance(s)
+	var blocked_errors := Rules.no_payment(blocked, Rules.cash_point(s.ledger))
+	check(blocked_errors.is_empty(), "受保护产权报价关闭时不能改写任何账户：" + ";".join(blocked_errors))
 	check(loaded_item.status==FacilityOffer.Status.EXPIRED and loaded_title.owner==seller
 		and loaded_title.serial==int(before[1]) and s.ledger.cash(String(company))==money_b
 		and s.ledger.cash(String(seller))==money_s

@@ -28,6 +28,8 @@ MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
 # No scene, singleton, plugin from the game, or native runtime is copied.
 SOURCES = (
     "scripts/rpg/account_ledger.gd",
+    "scripts/rpg/facility_title.gd",
+    "scripts/test/civil_economic_invariants.gd",
     "scripts/rpg/funds_journal.gd",
     "scripts/rpg/regional_state.gd",
     "scripts/rpg/industry_order.gd",
@@ -42,6 +44,10 @@ SOURCES = (
 
 # Only contract-critical coverage belongs here; additional tests need no registry.
 REQUIRED_CASES = {
+    ("tests/test_civil_economic_invariants.gd", "test_cash_window_reconciles_split_settlement_external_flow_and_pruned_history"),
+    ("tests/test_civil_economic_invariants.gd", "test_rejected_batch_is_atomic_and_balanced_replay_is_still_forbidden"),
+    ("tests/test_civil_economic_invariants.gd", "test_recipe_consumption_and_single_handover_have_exact_per_good_deltas"),
+    ("tests/test_civil_economic_invariants.gd", "test_title_identity_is_per_asset_not_per_owner"),
     ("tests/test_civil_field_contract.gd", "test_root_projections_never_shadow_their_persistent_authority"),
     ("tests/test_civil_field_contract.gd", "test_new_registry_tag_cannot_bypass_the_contract_by_omission"),
     ("tests/test_civil_field_contract.gd", "test_actual_civil_models_have_one_owner_per_instance_field"),

@@ -1,5 +1,6 @@
 extends "res://scripts/test/governance_test_kit.gd"
 
+const Rules := preload("res://scripts/test/civil_economic_invariants.gd")
 const W := CivilianSupply.YARD_WELL
 const M := CivilianSupply.MINE
 const P := CivilianSupply.PLANT
@@ -162,8 +163,11 @@ func _player_loop() -> void:
 	var count := s.tablet.messages.entries.filter(func(row: Dictionary) -> bool: return String(row.get("economic_ref","")).begins_with("dividend/")).size()
 	check(co.paid > before_paid and s.credits > before and not co.expansion and count==1,"玩家经理可独立开启，自动入账与一张通知")
 	var after := s.ledger.sequence
+	var paid_window := Rules.cash_point(s.ledger)
 	s.enterprise.review(s)
 	check(s.ledger.sequence==after and same_accounts(s),"同周期重审不重复分红且账目守恒")
+	var replay_errors := Rules.no_payment(paid_window, Rules.cash_point(s.ledger))
+	check(replay_errors.is_empty(), "已结算分红再次审核没有任何账户、分录或外部流量变化：" + ";".join(replay_errors))
 	_screen.restore_time()
 	_screen.queue_free()
 	await process_frame
@@ -276,12 +280,26 @@ func _expiry() -> void:
 	var before := s.ledger.cash(r.treasury)
 	s.supply.advance(s,1)
 	var old_quote := s.supply.contract_quote(s,Y,PART,6)
+	s.current_well_id = W
+	s.docked_station_id = Y
+	s.cargo[PART] = CivilianSupply.CONTRACT_QTY
+	var signed := s.preview_sell(Y, PART, CivilianSupply.CONTRACT_QTY, UniverseState.SaleIntent.TENDER)
+	check(signed.ok and signed.get("contract") == CivilianSupply.CONTRACT_ID, "在到期前以实际港口和足额库存获得采购签字单")
 	s.supply.advance(s,s.supply.deadline)
 	check(old_quote != null and s.supply.procurement==CivilianSupply.Procurement.EXPIRED
 		and s.ledger.cash(r.treasury)==before and r.procurement_deliveries==0,"逾期资金完全退回，不改善指标")
 	check(r.activity.procurement_reserved==CivilianSupply.CONTRACT_TOTAL
 		and r.activity.procurement_refund==CivilianSupply.CONTRACT_TOTAL,"财政周期单独记托管和退回")
 	check(not s.supply.contract_quote(s,Y,PART,6),"过期报价不能支付")
+	if signed.ok:
+		var rejected_point := Rules.cash_point(s.ledger)
+		var cargo_before := s.cargo_qty(PART)
+		var stock_before := s.market_for(Y).stock_of(PART)
+		var denied := s.sell_commodity(Y, PART, CivilianSupply.CONTRACT_QTY, signed.signature, UniverseState.SaleIntent.TENDER)
+		var errors := Rules.no_payment(rejected_point, Rules.cash_point(s.ledger))
+		check(not denied.ok and denied.get("stale", false) and errors.is_empty()
+			and s.cargo_qty(PART) == cargo_before and s.market_for(Y).stock_of(PART) == stock_before,
+			"已过期签字单不能变成现货成交、写账或移交库存：" + ";".join(errors))
 
 func _people() -> void:
 	var s := UniverseState.create_new()
