@@ -40,6 +40,9 @@ Object *resolve(uint64_t id);
 uint64_t id(Object *o);
 bool kind(Object *o, const char *name);
 bool kind(Object *o, const godot::StringName &name);
+// 仅匹配项目自带脚本本身，派生脚本可能重写存活和碰撞逻辑。
+enum class StandardBody { OTHER, SHIP, TURRET };
+StandardBody standard_body(Object *o);
 Object *live(Object *o);
 Object *live(const godot::Variant &value);
 Vector2 position(Object *o);

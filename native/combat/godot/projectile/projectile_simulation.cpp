@@ -85,10 +85,9 @@ public:
 		auto *node = Object::cast_to<Node2D>(npc::resolve(handle));
 		if (!node)
 			return false;
-		Ref<Script> script = node->get_script();
-		const auto name = script.is_valid() ? script->get_global_name() : StringName();
-		const bool ship = name == npc::symbols().type_ship || name == npc::symbols().type_battlecruiser;
-		if (!ship && (name != npc::symbols().type_station_turret || !node->is_in_group("station_turret")))
+		const auto body = npc::standard_body(node);
+		const bool ship = body == npc::StandardBody::SHIP;
+		if (!ship && (body != npc::StandardBody::TURRET || !node->is_in_group("station_turret")))
 			return npc::live(node) != nullptr;
 		if (npc::boolean(node, ship ? npc::symbols().is_dead : npc::symbols().is_destroyed))
 			return false;

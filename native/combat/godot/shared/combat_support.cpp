@@ -42,10 +42,26 @@ bool kind(Object *o, const godot::StringName &name) {
 	}
 	return false;
 }
+StandardBody standard_body(Object *o) {
+	const Variant value = o->get_script();
+	auto *script = Object::cast_to<Script>(value.get_validated_object());
+	if (!script)
+		return StandardBody::OTHER;
+	const auto name = script->get_global_name();
+	if (name == symbols().type_ship || name == symbols().type_battlecruiser)
+		return StandardBody::SHIP;
+	return name == symbols().type_station_turret ? StandardBody::TURRET : StandardBody::OTHER;
+}
 Object *live(Object *o) {
 	Node *node = Object::cast_to<Node>(o);
-	if (!node || node->is_queued_for_deletion() || !kind(o, symbols().type_combatant) ||
-		!o->has_method(symbols().is_combat_dead))
+	if (!node || node->is_queued_for_deletion())
+		return nullptr;
+	const auto body = standard_body(o);
+	if (body == StandardBody::SHIP)
+		return boolean(o, symbols().is_dead) ? nullptr : o;
+	if (body == StandardBody::TURRET)
+		return boolean(o, symbols().is_destroyed) ? nullptr : o;
+	if (!kind(o, symbols().type_combatant) || !o->has_method(symbols().is_combat_dead))
 		return nullptr;
 	const uint64_t handle = id(o);
 	const bool dead = o->call(symbols().is_combat_dead);
