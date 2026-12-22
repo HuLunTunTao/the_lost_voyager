@@ -1,0 +1,68 @@
+{
+  "id": "paid_authored_chips",
+  "seed": 47,
+  "cycles": 18,
+  "treasury": "treasury",
+  "accounts": {
+    "grower": 0,
+    "shop": 4000,
+    "freighter": 2400,
+    "captain": 0,
+    "escrow": 0,
+    "operations": 0,
+    "treasury": 0
+  },
+  "sites": {
+    "green_ear": {
+      "owner": "shop",
+      "tax_bps": 375,
+      "goods": {
+        "compute_chip": null,
+        "culture_base": null
+      }
+    },
+    "qiming_station": {
+      "owner": "grower",
+      "tax_bps": 0,
+      "goods": {
+        "compute_chip": null,
+        "fusion_cell": null,
+        "recovered_substrate": null
+      }
+    }
+  },
+  "reserves": {},
+  "routes": {
+    "chip_haul": {
+      "origin": "qiming_station",
+      "destination": "green_ear",
+      "item": "compute_chip",
+      "carrier": "freighter",
+      "capacity": 6,
+      "delay": 2,
+      "stock_goal": 21
+    }
+  },
+  "demands": {
+    "culture": {
+      "site": "green_ear",
+      "item": "culture_base",
+      "qty": 1,
+      "jitter": 0,
+      "every": 1
+    }
+  },
+  "civil_payments": {
+    "escrow": "escrow",
+    "operations": "operations",
+    "captains": {
+      "chip_haul": "captain"
+    },
+    "customers": {
+      "culture": {
+        "payer": "captain",
+        "lot": 1
+      }
+    }
+  }
+}

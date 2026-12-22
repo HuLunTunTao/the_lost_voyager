@@ -12,6 +12,8 @@ from run import HERE, ROOT, SOURCES, canonical, digest, integer, isolated_report
 
 SCRIPT = "tools/testing/civil_sandbox/network.gd"
 MODEL = (*SOURCES[:-1], SCRIPT)
+PAID_SCRIPT = "tools/testing/civil_sandbox/paid_network.gd"
+PAID_MODEL = (*MODEL, "scripts/rpg/civil_domain/freight_terms.gd", PAID_SCRIPT)
 SUPPORT = "tools/testing/civil_sandbox/run.py"
 
 
@@ -33,7 +35,8 @@ def mapping(obj, minimum, maximum, label):
 
 
 def validate(s):
-    keys(s, "id seed cycles accounts treasury sites reserves routes demands", "network")
+    paid = isinstance(s, dict) and "civil_payments" in s
+    keys(s, "id seed cycles accounts treasury sites reserves routes demands" + (" civil_payments" if paid else ""), "network")
     ident(s["id"])
     integer(s["seed"], 0, 2**31-1, "seed")
     integer(s["cycles"], 1, 2000, "cycles")
@@ -82,10 +85,48 @@ def validate(s):
         integer(d["jitter"], 0, 1000, "demand jitter")
         integer(d["every"], 1, 2000, "demand frequency")
 
+    if paid:
+        validate_payments(s)
+
+
+def validate_payments(s):
+    p = s["civil_payments"]
+    keys(p, "escrow operations captains customers", "civil_payments")
+    # Escrow cannot start funded or be reused as shop proceeds, wages or purchasing cash.
+    owners = {v["owner"] for v in s["sites"].values()}
+    carriers = {v["carrier"] for v in s["routes"].values()}
+    for name in ("escrow", "operations"):
+        ident(p[name])
+    special = {s["treasury"], p["escrow"], p["operations"]}
+    if len(special) != 3 or not special <= s["accounts"].keys() or special & (owners | carriers) or s["accounts"][p["escrow"]] != 0:
+        raise ValueError("treasury, zero-opening escrow and operating recipient must be separate named accounts")
+    if not isinstance(p["captains"], dict) or p["captains"].keys() != s["routes"].keys():
+        raise ValueError("captains must explicitly cover every route (empty name = uncrewed)")
+    if not isinstance(p["customers"], dict) or p["customers"].keys() != s["demands"].keys():
+        raise ValueError("a named customer and lot are required for every demand")
+    ineligible = special | owners | carriers
+    assigned = set()
+    for who in p["captains"].values():
+        if who == "":
+            continue
+        ident(who)
+        if who not in s["accounts"] or who in ineligible or who in assigned:
+            raise ValueError("captain must be a separate person assigned to only one route")
+        assigned.add(who)
+    for customer in p["customers"].values():
+        keys(customer, "payer lot", "customer")
+        who = customer["payer"]
+        ident(who)
+        if who not in s["accounts"] or who in ineligible:
+            raise ValueError("customer must be a funded-capable named person distinct from businesses")
+        integer(customer["lot"], 1, 1000, "retail lot")
+
 
 def execute(s, godot="godot"):
     validate(s)
-    report = isolated_report(s, godot, sources=MODEL, entry=SCRIPT, schema=2, driver=__file__)
+    paid = "civil_payments" in s
+    report = isolated_report(s, godot, sources=PAID_MODEL if paid else MODEL, entry=PAID_SCRIPT if paid else SCRIPT,
+                             schema=3 if paid else 2, driver=__file__)
     report["support_sha256"] = {SUPPORT: digest((ROOT/SUPPORT).read_bytes())}
     return report
 

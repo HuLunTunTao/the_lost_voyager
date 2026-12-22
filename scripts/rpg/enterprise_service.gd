@@ -4,8 +4,8 @@ extends RefCounted
 const FEE := 200
 const PRICE := 1200
 const CAP := 8
-const FARE := 30
-const WAGE := 20
+const FARE := CivilFreightTerms.FARE
+const WAGE := CivilFreightTerms.WAGE
 const REPAIR := 400
 const POLICIES := ["保守", "均衡", "激进"]
 const RISKS := [30, 20, 10]

@@ -1,0 +1,75 @@
+{
+  "id": "paid_civil_freight",
+  "seed": 47,
+  "cycles": 18,
+  "treasury": "treasury",
+  "accounts": {
+    "grower": 0,
+    "shop": 600,
+    "freighter": 260,
+    "captain": 0,
+    "escrow": 0,
+    "operations": 0,
+    "treasury": 0
+  },
+  "sites": {
+    "origin_depot": {
+      "owner": "grower",
+      "tax_bps": 0,
+      "goods": {
+        "synth_milk_tea": {
+          "stock": 18,
+          "target": 12,
+          "base_price": 5,
+          "bias": 0.8
+        }
+      }
+    },
+    "port_shop": {
+      "owner": "shop",
+      "tax_bps": 1250,
+      "goods": {
+        "synth_milk_tea": {
+          "stock": 1,
+          "target": 9,
+          "base_price": 10,
+          "bias": 1
+        }
+      }
+    }
+  },
+  "reserves": {},
+  "routes": {
+    "tea_haul": {
+      "origin": "origin_depot",
+      "destination": "port_shop",
+      "item": "synth_milk_tea",
+      "carrier": "freighter",
+      "capacity": 2,
+      "delay": 1,
+      "stock_goal": 3
+    }
+  },
+  "demands": {
+    "tea": {
+      "site": "port_shop",
+      "item": "synth_milk_tea",
+      "qty": 2,
+      "jitter": 0,
+      "every": 1
+    }
+  },
+  "civil_payments": {
+    "escrow": "escrow",
+    "operations": "operations",
+    "captains": {
+      "tea_haul": "captain"
+    },
+    "customers": {
+      "tea": {
+        "payer": "captain",
+        "lot": 1
+      }
+    }
+  }
+}

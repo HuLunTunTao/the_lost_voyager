@@ -100,12 +100,15 @@ func run() -> void:
 		quit(2)
 		return
 	output.store_string(JSON.stringify({"opening":opening,"periods":periods,"events":events,"final":periods.back(),
-		"conventions":{"clock":"demand, production, due arrivals, consumption, rotating dispatch",
-		"ownership":"each site owner owns its market and funded inputs; carrier owns cargo until paid delivery",
-		"transport":"one occupied slot per route; lanes can share carrier cash; no return legs",
-		"flows":"only opening capitalization, finite reserves, native recipe conversions and declared consumption"}}))
+		"conventions":conventions()}))
 	output.close()
 	quit(0)
+
+func conventions() -> Dictionary:
+	return {"clock":"demand, production, due arrivals, consumption, rotating dispatch",
+		"ownership":"each site owner owns its market and funded inputs; carrier owns cargo until paid delivery",
+		"transport":"one occupied slot per route; lanes can share carrier cash; no return legs",
+		"flows":"only opening capitalization, finite reserves, native recipe conversions and declared consumption"}
 
 func add_event(kind: String, fields: Dictionary) -> void:
 	fields["kind"] = kind
@@ -179,9 +182,12 @@ func consume() -> void:
 		var m: StationMarketState = markets[d.site]
 		var qty := mini(m.stock_of(d.item),int(demand[id])-int(consumed[id]))
 		if qty == 0: continue
-		m.entries[d.item].stock -= qty
-		consumed[id] += qty
-		add_event("consume",{"demand_id":id,"site":d.site,"item":d.item,"qty":qty})
+		consume_lot(id,d,m,qty)
+
+func consume_lot(id: String, d: Dictionary, m: StationMarketState, qty: int) -> void:
+	m.entries[d.item].stock -= qty
+	consumed[id] += qty
+	add_event("consume",{"demand_id":id,"site":d.site,"item":d.item,"qty":qty})
 
 func target(r: Dictionary) -> int:
 	var terminal := false
@@ -201,6 +207,16 @@ func journal_legs(payer: String, since: int) -> Array:
 			"ref":entry.ref,"reason":entry.reason})
 	rows.reverse()
 	return rows
+
+func purchase(id: String, cost: int, ref: String) -> bool:
+	var r: Dictionary = cfg.routes[id]
+	return ledger.transfer(r.carrier,cfg.sites[r.origin].owner,cost,"产地购货",ref)
+
+func append_trip_payment(_id: String, _ref: String, _rows: Array, _contexts: Array) -> void:
+	pass
+
+func delivery_legs(_id: String, buyer: String, since: int) -> Array:
+	return journal_legs(buyer,since)
 
 func dispatch(id: String) -> void:
 	var r: Dictionary = cfg.routes[id]
@@ -226,7 +242,7 @@ func dispatch(id: String) -> void:
 	var trip := int(c.trip)+1
 	var ref := "%s/%d/buy" % [id,trip]
 	var since := ledger.sequence
-	if not ledger.transfer(r.carrier,cfg.sites[r.origin].owner,cost,"产地购货",ref):
+	if not purchase(id,cost,ref):
 		block(id,"dispatch","carrier_cash",qty)
 		return
 	if source.execute_buy(r.item,qty)!=cost:
@@ -258,6 +274,7 @@ func arrive(id: String) -> void:
 	var rows := []
 	var contexts := []
 	CivilSaleSettlement.append_payment(rows,q,r.destination,r.carrier,ref,"到港成交",{},{},contexts,buyer)
+	append_trip_payment(id,ref,rows,contexts)
 	var since := ledger.sequence
 	if not ledger.batch(rows,"",contexts):
 		block(id,"delivery","buyer_cash",qty)
@@ -266,7 +283,7 @@ func arrive(id: String) -> void:
 		invalid("destination price changed during a synchronous settlement")
 		return
 	add_event("delivery",{"route":id,"origin":r.origin,"dest":r.destination,"item":r.item,"qty":qty,
-		"gross":q.gross,"net":q.net,"tax":q.tax,"ref":ref,"trip":c.trip,"legs":journal_legs(buyer,since)})
+		"gross":q.gross,"net":q.net,"tax":q.tax,"ref":ref,"trip":c.trip,"legs":delivery_legs(id,buyer,since)})
 	incoming[r.destination][r.item] -= qty
 	c.qty = 0
 	c.due = 0
