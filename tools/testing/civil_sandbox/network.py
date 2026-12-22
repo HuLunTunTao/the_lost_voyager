@@ -3,15 +3,12 @@
 import argparse
 import json
 import math
-import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 
-from run import HERE, ROOT, SOURCES, canonical, digest, integer
+from run import HERE, ROOT, SOURCES, canonical, digest, integer, isolated_report
 
 SCRIPT = "tools/testing/civil_sandbox/network.gd"
 MODEL = (*SOURCES[:-1], SCRIPT)
@@ -88,35 +85,9 @@ def validate(s):
 
 def execute(s, godot="godot"):
     validate(s)
-    binary = shutil.which(godot)
-    if not binary:
-        raise ValueError(f"Godot not found: {godot}")
-    version = subprocess.check_output([binary, "--version"], text=True, timeout=15).strip()
-    with tempfile.TemporaryDirectory(prefix="civil-network-") as tmp:
-        work = Path(tmp)
-        project = work/"model"
-        hashes = {}
-        for name in MODEL:
-            p = project/name
-            p.parent.mkdir(exist_ok=True, parents=True)
-            b = (ROOT/name).read_bytes()
-            p.write_bytes(b)
-            hashes[name] = digest(b)
-        (project/"project.godot").write_text('[application]\nconfig/name="Civil Network"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
-        data = work/"input.json"
-        data.write_text(canonical(s), encoding="utf-8")
-        result = work/"output.json"
-        env = dict(os.environ, **{k: str(work/k) for k in ("HOME","XDG_DATA_HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME")})
-        for command in (["--editor", "--import"], ["--script", "res://"+SCRIPT, "--", str(data), str(result)]):
-            p = subprocess.run([binary,"--headless","--path",str(project),*command], capture_output=True,
-                               timeout=120, text=True, env=env)
-            logs = p.stdout + p.stderr
-            if p.returncode or "SCRIPT ERROR:" in logs or "ERROR:" in logs:
-                raise ValueError(f"civil network failed ({p.returncode}): {logs[-3500:]}")
-        body = json.loads(result.read_text())
-    return dict(schema_version=2, scenario=s, scenario_sha256=digest(canonical(s).encode()), engine=version,
-                seed=s["seed"], cycles=s["cycles"], model_sha256=hashes, driver_sha256=digest(Path(__file__).read_bytes()),
-                support_sha256={SUPPORT:digest((ROOT/SUPPORT).read_bytes())}, **body)
+    report = isolated_report(s, godot, sources=MODEL, entry=SCRIPT, schema=2, driver=__file__)
+    report["support_sha256"] = {SUPPORT: digest((ROOT/SUPPORT).read_bytes())}
+    return report
 
 
 def set_int(config, setting):

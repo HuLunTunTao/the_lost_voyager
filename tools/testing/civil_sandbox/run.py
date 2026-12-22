@@ -76,8 +76,10 @@ def validate(s):
         last = e["cycle"]
 
 
-def execute(scenario, godot="godot"):
-    validate(scenario)
+def isolated_report(scenario, godot, *, sources, entry, schema, driver):
+    """Import only the pinned civilian scripts in a fresh HOME, then run one report entry."""
+    if entry not in sources:
+        raise ValueError("entry must belong to the pinned source manifest")
     binary = shutil.which(godot)
     if not binary:
         raise ValueError(f"Godot binary not found: {godot}")
@@ -86,7 +88,7 @@ def execute(scenario, godot="godot"):
         work = Path(tmp)
         project = work / "model"
         src_hash = {}
-        for name in SOURCES:
+        for name in sources:
             data = (ROOT / name).read_bytes()
             src_hash[name] = digest(data)
             dest = project / name
@@ -100,7 +102,7 @@ def execute(scenario, godot="godot"):
         env = os.environ.copy()
         env.update({k: str(work / k) for k in ("HOME","XDG_DATA_HOME","XDG_CONFIG_HOME","XDG_CACHE_HOME")})
         for args in (["--editor", "--import"],
-                     ["--script", "res://tools/testing/civil_sandbox/scenario.gd", "--", str(config), str(result)]):
+                     ["--script", "res://" + entry, "--", str(config), str(result)]):
             proc = subprocess.run([binary, "--headless", "--path", str(project), *args], env=env,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
             if proc.returncode or "SCRIPT ERROR:" in proc.stdout or "ERROR:" in proc.stdout:
@@ -108,8 +110,14 @@ def execute(scenario, godot="godot"):
         if not result.is_file():
             raise ValueError("civil sandbox exited without a report")
         body = json.loads(result.read_text(encoding="utf-8"))
-    return dict(schema_version=1, scenario=scenario, scenario_sha256=digest(effective.encode()),
-                model_sha256=src_hash, driver_sha256=digest(Path(__file__).read_bytes()), engine=version, seed=scenario["seed"], cycles=scenario["cycles"], **body)
+    return dict(schema_version=schema, scenario=scenario, scenario_sha256=digest(effective.encode()),
+                model_sha256=src_hash, driver_sha256=digest(Path(driver).read_bytes()), engine=version, seed=scenario["seed"], cycles=scenario["cycles"], **body)
+
+
+def execute(scenario, godot="godot"):
+    validate(scenario)
+    return isolated_report(scenario, godot, sources=SOURCES, entry="tools/testing/civil_sandbox/scenario.gd",
+                           schema=1, driver=__file__)
 
 
 def main():
