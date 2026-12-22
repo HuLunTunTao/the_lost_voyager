@@ -2,60 +2,61 @@ class_name RpgSaveGraph
 extends RefCounted
 
 ## 协议只接收有限的值和固定脚本对应的字段；没有存档提供的类型名、路径、代码或场景会被加载。
+const CivilFields := preload("res://scripts/rpg/save/civil_field_contract.gd")
 const MARK := &"@voyager.object"
 const MAX_DEPTH := 48
 const MAX_VALUES := 2200000
 var SCHEMA := {
 	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply forge_commerce forge_refit refinery fabrication provisioning civic_affairs public_security enclave_watch facility_relief equity exchange venture feed net_tab last_station_id saved_flight"],
-	"ledger": [AccountLedger,"balances history sources journal net sequence cycle"],
-	"journal": [FundsJournal,"entries totals actors recorded"],
-	"clock": [GameClock,"cycle seconds remainder"],
-	"economy": [EconomySimulation,"fleet shortages raw_reserves"],
-	"fleet": [ConvoySimulation,"ships"],
-	"convoy": [ConvoyState,"id title company well destination station origin_station destination_station planned_station contract commodity capacity quantity cost phase remaining trip hp targeted attacked location velocity captain trip_captain origin fee waiting_repair history status ready_cycle planned_destination forecast"],
-	"enterprise": [EnterpriseService,"offer inbox founded _number _vessel _message _ticket _used _sample"],
-	"corporate": [CorporateGovernanceService,"proposals _next_id"],
-	"proposal": [CompanyProposal,"id company kind candidate proposer body slot rule created_cycle deadline_cycle eligible ballots ballot_reasons no_representative status closed_cycle early reason"],
-	"company": [CompanyState,"id title operating_result consolidated_result managed manager policy expansion auto_dividend auto_dividend_configured status realized paid payouts contributed last_dividend last_expansion completed stats"],
-	"equity": [EquityGraph,"companies government_titles owners control operates revealed revision"],
-	"exchange": [StockExchange,"prices positions history current trades"],
-	"venture": [VentureSimulation,"active invested trials valuation series_a"],
-	"feed": [SpaceNetFeed,"last_post reply_index _deliveries"],
-	"person": [PersonState,"id title ambition risk social military_skill economy_skill administration_skill health_of_relation known willing job employer can_manage_enterprise vessel next_review decisions"],
-	"governance": [GovernanceService,"regions governments _request_id _quotes influence_points tax_enabled"],
-	"government": [GovernmentState,"leader capital default_service offices"],
-	"region": [RegionalState,"well treasury holder kind authority_source recognized issuer start deadline term tax_bps share_bps service version pending reservation administrator assigning_manager mandate strategy strong weak improvement procurement_deliveries handover_service_remaining handover_service_periods handover_service_reference note periods terms activity"],
-	"supply": [CivilianSupply,"deposit mined plant yard commissioned commissioned_for trace trace_seq extraction hull_serial delivered_hull procurement deadline procurement_seller procurement_term shipment_ref procurement_receipt last_cycle"],
-	"forge_commerce": [ForgeCommerce,"phase batch due input_cost owned_inputs owned_output earned_total reinvested_total last_input last_sale"],
-	"forge_refit": [PublicForgeRefit,"phase serial term title_revision filed review_at expires finish_at material_bill reserve_at_signing held custody receipt completed_at last_reason"],
-	"industry": [IndustryOrder,"station inputs output quantity duration stage next_cycle batches"],
-	"market": [StationMarketState,"station_id station_name company_id entries"],
+	"ledger": [AccountLedger,CivilFields.PERSISTED.ledger],
+	"journal": [FundsJournal,CivilFields.PERSISTED.journal],
+	"clock": [GameClock,CivilFields.PERSISTED.clock],
+	"economy": [EconomySimulation,CivilFields.PERSISTED.economy],
+	"fleet": [ConvoySimulation,CivilFields.PERSISTED.fleet],
+	"convoy": [ConvoyState,CivilFields.PERSISTED.convoy],
+	"enterprise": [EnterpriseService,CivilFields.PERSISTED.enterprise],
+	"corporate": [CorporateGovernanceService,CivilFields.PERSISTED.corporate],
+	"proposal": [CompanyProposal,CivilFields.PERSISTED.proposal],
+	"company": [CompanyState,CivilFields.PERSISTED.company],
+	"equity": [EquityGraph,CivilFields.PERSISTED.equity],
+	"exchange": [StockExchange,CivilFields.PERSISTED.exchange],
+	"venture": [VentureSimulation,CivilFields.PERSISTED.venture],
+	"feed": [SpaceNetFeed,CivilFields.PERSISTED.feed],
+	"person": [PersonState,CivilFields.PERSISTED.person],
+	"governance": [GovernanceService,CivilFields.PERSISTED.governance],
+	"government": [GovernmentState,CivilFields.PERSISTED.government],
+	"region": [RegionalState,CivilFields.PERSISTED.region],
+	"supply": [CivilianSupply,CivilFields.PERSISTED.supply],
+	"forge_commerce": [ForgeCommerce,CivilFields.PERSISTED.forge_commerce],
+	"forge_refit": [PublicForgeRefit,CivilFields.PERSISTED.forge_refit],
+	"industry": [IndustryOrder,CivilFields.PERSISTED.industry],
+	"market": [StationMarketState,CivilFields.PERSISTED.market],
 	"quest": [RpgQuestState,"quest_id title description giver_person_id status progress target reward_credits reward_note"],
 	"organization": [MilitaryOrganization,"id title superior office commander"],
 	"tablet": [TabletSessionState,"running recent desktop service_station pages wallpaper widgets messages"],
 	"messages": [TabletNotificationStore,"entries _serial"],
-	"disputes": [JurisdictionDisputes,"cases next_id"],
-	"dispute": [JurisdictionCase,"id well applicant incumbent awaiting term revision opened reply_after expires compensation service_periods status closed reason"],
-	"refinery": [CivilianRefinery,"reserve harvested batch last_cycle"],
-	"fabrication": [CivilianFabrication,"reserve reclaimed batch last_cycle"],
-	"provisioning": [CivilianProvisioning,"stored orders last_cycle"],
-	"civic_reputation": [CivicReputation,"scores events evidence"],
-	"civil_operations": [CivilianOperations,"jobs incidents next_id field"],
-	"civic_affairs": [CivicAffairs,"mandate restrictions current previous next_id qualified_for_alliance plans"],
-	"civic_accord": [CivicAccord,"id first other awaiting representative grade phase revision term answer deadline starts ends first_left other_left note"],
-	"civic_duty": [CivicDutyPlan,"company ship actor enabled repeat cap held price_paid home due job paid_job rounds note"],
+	"disputes": [JurisdictionDisputes,CivilFields.PERSISTED.disputes],
+	"dispute": [JurisdictionCase,CivilFields.PERSISTED.dispute],
+	"refinery": [CivilianRefinery,CivilFields.PERSISTED.refinery],
+	"fabrication": [CivilianFabrication,CivilFields.PERSISTED.fabrication],
+	"provisioning": [CivilianProvisioning,CivilFields.PERSISTED.provisioning],
+	"civic_reputation": [CivicReputation,CivilFields.PERSISTED.civic_reputation],
+	"civil_operations": [CivilianOperations,CivilFields.PERSISTED.civil_operations],
+	"civic_affairs": [CivicAffairs,CivilFields.PERSISTED.civic_affairs],
+	"civic_accord": [CivicAccord,CivilFields.PERSISTED.civic_accord],
+	"civic_duty": [CivicDutyPlan,CivilFields.PERSISTED.civic_duty],
 	"public_security": [PublicSecurityOrder,"crews mandates docket serial pressure visits_resolved relation_state relation_scope relation_party relation_since truce_request truce_ends"],
 	"public_security_crew": [PublicSecurityCrew,"id owner title location base target phase condition due progress expedited result completed"],
 	"enclave_watch": [EnclaveWatch,"stage episode revision members entries next_at greeted reporter approved_by note"],
-	"facility_relief": [FacilityRelief,"cases next_id served_episode units_used"],
-	"facility_relief_case": [FacilityReliefCase,"id version phase owner operator authority period title_serial event offered floor review deadline paid note"],
-	"civil_job": [CivilianJob,"id ship company site well home arrived_well incident phase condition due expedited outcome"],
+	"facility_relief": [FacilityRelief,CivilFields.PERSISTED.facility_relief],
+	"facility_relief_case": [FacilityReliefCase,CivilFields.PERSISTED.facility_relief_case],
+	"civil_job": [CivilianJob,CivilFields.PERSISTED.civil_job],
 	"peer_service": [GovernmentPeerService,"mandates cases relations next_id rack_liaison"],
 	"rack_liaison": [RackLiaison,"project person authority signer well term evidence phase filed reviewed hearing referral"],
 	"peer_claim": [PeerClaim,"id well claimant counterpart incumbent awaiting player_signatory term kind status revision amount opened answer_at deadline closed note"],
-	"facility_registry": [FacilityRegistry,"titles offers next_id"],
-	"facility_title": [FacilityTitle,"station owner serial date source"],
-	"facility_offer": [FacilityOffer,"id station seller buyer awaiting revised title_serial compensation deadline answer_at status note"],
+	"facility_registry": [FacilityRegistry,CivilFields.PERSISTED.facility_registry],
+	"facility_title": [FacilityTitle,CivilFields.PERSISTED.facility_title],
+	"facility_offer": [FacilityOffer,CivilFields.PERSISTED.facility_offer],
 	"request": [TabletOpenRequest,"app source subject vessel trip filter_id page station_id well_id company_id term_id previous"],
 }
 
@@ -113,7 +114,7 @@ func encode(value: Variant, depth := 0) -> Variant:
 			fields[field] = encode(value.get(field),depth+1)
 		if key == "government":
 			var government := value as GovernmentState
-			fields["profile_id"] = government.profile.id
+			fields[CivilFields.PROFILE_WIRE_KEY] = government.profile.id
 		return {MARK:key,"fields":fields}
 	if value is Dictionary:
 		if value.has(MARK):
@@ -156,7 +157,7 @@ func _object(row: Dictionary, state: UniverseState, depth: int) -> Variant:
 	var key: String = row[MARK]
 	var fields: Dictionary = row.fields
 	var expected := String(SCHEMA[key][1]).split(" ")
-	if fields.size() != expected.size() + int(key == "government"):
+	if fields.size() != expected.size() + CivilFields.extra_wire_count(key):
 		return _bad("存档记录字段数不符：" + key)
 	var object := _make(key,fields,state,depth)
 	if not object:
@@ -175,7 +176,7 @@ func _make(key: String, fields: Dictionary, state: UniverseState, depth: int) ->
 		"company": return CompanyState.new(&"","")
 		"person": return PersonState.new("","",50)
 		"government":
-			var id: Variant = fields.get("profile_id")
+			var id: Variant = fields.get(CivilFields.PROFILE_WIRE_KEY)
 			if not id is StringName: return null
 			var faction := state.factions.get(id) as WellFactionDef
 			return GovernmentState.new(faction,&"") if faction and state.governance.governments.has(id) else null

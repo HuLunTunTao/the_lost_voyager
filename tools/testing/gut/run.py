@@ -32,12 +32,15 @@ SOURCES = (
     "scripts/rpg/regional_state.gd",
     "scripts/rpg/industry_order.gd",
     "scripts/rpg/save/save_catalog_growth.gd",
+    "scripts/rpg/save/civil_field_contract.gd",
     "scripts/rpg/station_market_state.gd",
 )
 
 
 # Only contract-critical coverage belongs here; additional tests need no registry.
 REQUIRED_CASES = {
+    ("tests/test_civil_field_contract.gd", "test_actual_civil_models_have_one_owner_per_instance_field"),
+    ("tests/test_civil_field_contract.gd", "test_undeclared_or_removed_property_fails_without_changing_wire_format"),
     ("tests/test_regional_fiscal.gd", "test_public_payroll_and_investment_land_in_actual_paying_region"),
     ("tests/test_regional_fiscal.gd", "test_personal_or_corporate_money_is_not_local_treasury_spend"),
     ("tests/test_regional_fiscal.gd", "test_opening_matches_prior_close_and_new_payroll_uses_ledger_cycle"),
