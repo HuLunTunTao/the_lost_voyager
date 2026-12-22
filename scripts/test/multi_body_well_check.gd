@@ -2,6 +2,7 @@ extends "res://scripts/test/enterprise_checks.gd"
 
 
 func _run() -> void:
+	_index_publication_check()
 	var saved := RpgSession.state
 	var s := WellTestFixtures.multi()
 	var w := s.current_well()
@@ -65,3 +66,31 @@ func _run() -> void:
 	check(g._station_nodes.is_empty() and g._jump_gate and g._player and not g._traffic.is_processing(),"纯星门井仍能航行")
 	RpgSession.state = saved
 	done("multi_body_well")
+
+
+## 仅使用放置定义；失败时不得部分替换旧的两张索引或通知观察者。
+func _index_publication_check() -> void:
+	var state := UniverseState.new()
+	var w := GravityWellDef.new()
+	w.well_id = &"isolated"
+	var original := WellStationDef.new()
+	original.station_id = &"old_port"
+	w.stations.append(original)
+	state.wells[w.well_id] = w
+	var notices := [0]
+	state.topology_changed.connect(func(): notices[0] += 1)
+	check(state.reindex_world().is_empty() and notices[0] == 1, "第一次有效目录只发布一次")
+	var addition := WellStationDef.new()
+	addition.station_id = &"next_port"
+	var duplicate := WellStationDef.new()
+	duplicate.station_id = original.station_id
+	w.stations.append(addition)
+	w.stations.append(duplicate)
+	check(state.reindex_world().has("isolated.stations") and notices[0] == 1, "重复站点不发布目录")
+	check(state.get_station(original.station_id) == original and state.get_station(addition.station_id) == null and state.station_well(addition.station_id) == &"", "失败不暴露已经扫描过的新站点")
+	w.stations.pop_back()
+	check(state.reindex_world().is_empty() and notices[0] == 2 and state.get_station(addition.station_id) == addition and state.station_well(addition.station_id) == w.well_id, "修正后同时发布两个索引")
+	check(state.remove_station(addition.station_id), "移除成功加入退役登记")
+	w.stations.append(addition)
+	var published := int(notices[0])
+	check(state.reindex_world().has("isolated.stations") and notices[0] == published and state.get_station(addition.station_id) == null, "重建不得复用退役 ID")
