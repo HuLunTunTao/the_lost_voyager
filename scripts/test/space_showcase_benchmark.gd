@@ -9,10 +9,12 @@ const _Probe := preload("res://scripts/debug/perf_probe.gd")
 const _Config := preload("res://scripts/test/space_showcase_bench_config.gd")
 const _Replay := preload("res://scripts/debug/combat_replay.gd")
 const _Rng := preload("res://scripts/debug/sim_rng.gd")
-const _Hooks := preload("res://scripts/test/combat_bench_hooks.gd")
-const _Log := preload("res://scripts/test/combat_log.gd")
-
-const _Marathon := preload("res://scripts/test/marathon_recorder.gd")
+## Godot 4.8 下 `-s` 主循环脚本及其顶层 preload 在 autoload 全局名注册前编译；
+## 这些脚本会传递编译 ship.gd（引用 PlayerInputService），必须在 _initialize() 里懒加载。
+var _Hooks: Variant
+var _Log: Variant
+var _Marathon: Variant
+var _NpcPilot: Variant
 
 const TIMELINE_BUCKET_SECONDS := 15.0
 const LEAK_WAIT_FRAMES := 12
@@ -21,6 +23,10 @@ var _cfg: Dictionary = {}
 
 
 func _initialize() -> void:
+	_Hooks = load("res://scripts/test/combat_bench_hooks.gd")
+	_Log = load("res://scripts/test/combat_log.gd")
+	_Marathon = load("res://scripts/test/marathon_recorder.gd")
+	_NpcPilot = load("res://scripts/entity/ship/npc/npc_pilot.gd")
 	# 只有自动化启动器传入标记时静音，编辑器手动运行保留声音。
 	if OS.get_environment("AUTOMATED_TEST_MUTE_AUDIO") == "1":
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Master"), true)
@@ -77,7 +83,7 @@ func _run() -> void:
 		return
 	var root := packed.instantiate() as Node
 	var out := String(_cfg.get("out", ""))
-	var clog := _Log.of(root)
+	var clog: Node = _Log.of(root)
 	if clog and not out.is_empty():
 		clog.set("log_path", "%s/showcase.log" % out)
 		# 正式帧时不要被 HIT print/flush 污染
@@ -92,7 +98,7 @@ func _run() -> void:
 		return
 	await process_frame
 	await physics_frame
-	var hooks := _Hooks.host_of(root)
+	var hooks: Node = _Hooks.host_of(root)
 	if hooks and hooks.has_method("configure_benchmark"):
 		var opts: Dictionary = (_cfg["opts"] as Dictionary).duplicate(true)
 		if not out.is_empty():
@@ -228,7 +234,7 @@ func _run() -> void:
 		"probe_counters": _Probe.counters_line(),
 		"probe": _Probe.to_dict(),
 		"candidate_profile": roster.capture_stats.duplicate() if roster != null else {},
-		"npc_native_errors": NpcPilot.native_errors,
+		"npc_native_errors": int(_NpcPilot.native_errors),
 		"final_snapshot": hooks.call("benchmark_snapshot") if hooks and hooks.has_method("benchmark_snapshot") else {},
 		"timeline": [] if marathon_span else _timeline_rows(String(_cfg["case"]), timeline),
 		"marathon": marathon_span,
@@ -283,7 +289,7 @@ func _collect_env(root: Node) -> Dictionary:
 		"combat_projectile_backend": pool.active_simulation_backend() if pool != null else "unavailable",
 		"projectile_simulation_error": pool.simulation_last_error if pool != null else "",
 		"combat_sim_detail": OS.get_environment("COMBAT_SIM_DETAIL") == "1",
-		"npc_native_created": NpcPilot.native_created,
+		"npc_native_created": int(_NpcPilot.native_created),
 		"candidate_last_error": candidate_roster.last_error if candidate_roster != null else "",
 		"candidate_roster_script": candidate_roster.get_script().resource_path if candidate_roster != null else "",
 		"os": OS.get_name(),
