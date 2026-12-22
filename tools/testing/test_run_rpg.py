@@ -343,4 +343,6 @@ class RunnerTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # The documented direct quick gate must run the same architecture cases as discovery.
+    from test_civil_architecture import CivilDependencyTests
     unittest.main()
