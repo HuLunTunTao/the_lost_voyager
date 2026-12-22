@@ -137,7 +137,17 @@ func _round_trip_check() -> void:
 	var buy := s.buy_commodity(station, cid, 2)
 	var quote := s.preview_sell(station, cid, 2)
 	check(market.sell_price(cid) == quote.rows[0].unit_price, "单件卖价与报价不符")
-	var sell := s.sell_commodity(station, cid, 2)
+	var held := s.cargo_qty(cid)
+	var cash := s.credits
+	var sequence := s.ledger.sequence
+	var original_stock := market.stock_of(cid)
+	market.entries[cid].stock += 1
+	var stale := s.sell_commodity(station, cid, 2, quote.signature)
+	check(not stale.ok and stale.get("stale", false), "库存已变仍接受旧卖单")
+	check(s.ledger.sequence == sequence and s.credits == cash and s.cargo_qty(cid) == held and market.stock_of(cid) == original_stock + 1, "旧卖单产生了部分结算")
+	market.entries[cid].stock = original_stock
+	var sell := s.sell_commodity(station, cid, 2, quote.signature)
+	check(sell.ok and sell.receipt == quote.receipt and s.credits == quote.credits_after, "税收回执或实收金额与确认单不符")
 	check(buy.ok and sell.ok and sell.gain == quote.total and s.credits < before, "同站反向交易盈利或报价不符")
 	check(market.stock_of(cid) == 5 and s.cargo_qty(cid) == 0, "同站往返未复原库存")
 

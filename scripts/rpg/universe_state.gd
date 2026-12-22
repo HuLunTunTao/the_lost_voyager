@@ -180,20 +180,7 @@ func _on_clock_cycle_started(now_cycle: int) -> void:
 
 
 func record_event(event: EconomyEvent) -> void:
-	var affected := equity.settle(event.company, event.amount)
-	exchange.impact(self, event, affected)
-	if event.company == &"startup" and event.kind in [&"delivery", &"loss"]:
-		var trial: ConvoyState = economy.fleet.ships.get(event.asset)
-		if trial == null or trial.history.is_empty() or trial.history[0].qty > 0:
-			venture.settle(self, event.amount)
-	if event.kind == &"delivery" and event.asset != &"trial":
-		var vessel: ConvoyState = economy.fleet.ships.get(event.asset)
-		if vessel != null and not vessel.history.is_empty():
-			feed.record_delivery(event, vessel.history.front())
-		else:
-			feed.post(self, event)
-	else:
-		feed.post(self, event)
+	EnterpriseEventSettlement.apply(self, event)
 	market_changed.emit()
 
 func salvage(cid: StringName, qty: int) -> void:
@@ -490,205 +477,33 @@ func cargo_qty(commodity_id: StringName) -> int:
 	return int(cargo.get(commodity_id, 0))
 
 
-## 计算某商品的买入上限：库存、货舱空间与逐件累计后的余额三者取最小。
-## 返回各限制的件数与最终 max，供交易单说明“为什么最多只能买这么多”。
-func buy_limits(station_id: StringName, commodity_id: StringName) -> Dictionary:
-	var market := market_for(station_id)
-	var def := commodities.get(commodity_id) as CommodityDef
-	if market == null or def == null or not market.has_commodity(commodity_id):
-		return {"stock": 0, "space": 0, "credit": 0, "max": 0}
-	var stock := market.stock_of(commodity_id)
-	var space := int(free_cargo() / maxi(1, def.cargo_volume))
-	var credit := 0
-	var pending_stock := stock
-	var spent := 0
-	for _i in stock:
-		var price := market.buy_price_at_stock(commodity_id, pending_stock)
-		if spent + price > credits:
-			break
-		spent += price
-		credit += 1
-		pending_stock -= 1
-	return {
-		"stock": stock,
-		"space": space,
-		"credit": credit,
-		"max": mini(stock, mini(space, credit)),
-	}
-
-
-func buy_commodity(station_id: StringName, commodity_id: StringName, quantity: int) -> Dictionary:
-	if quantity <= 0:
-		return {"ok": false, "reason": "购买数量必须大于 0"}
-	var market := market_for(station_id)
-	var def := commodities.get(commodity_id) as CommodityDef
-	if market == null or def == null or not market.has_commodity(commodity_id):
-		return {"ok": false, "reason": "该站点未挂牌此商品"}
-	var stock := market.stock_of(commodity_id)
-	if stock < quantity:
-		return {"ok": false, "reason": "站点库存不足"}
-	var need_vol := quantity * def.cargo_volume
-	if need_vol > free_cargo():
-		return {"ok": false, "reason": "货舱剩余空间不足"}
-	# 先按当前价格试算总价，防止余额不足扣一半。
-	var preview_cost := _preview_buy_cost(market, commodity_id, quantity)
-	if preview_cost > credits:
-		return {"ok": false, "reason": "信用点不足（需要 %d）" % preview_cost}
-	var ref := "buy/%s/%d" % [station_id,ledger.sequence+1]
-	if not ledger.external("player",-preview_cost,"商品采购",ref,actor_context("player","个人决定")):
-		return {"ok":false,"reason":"采购款未结算，货物没有变更"}
-	var spent := market.execute_buy(commodity_id, quantity)
-	cargo[commodity_id] = cargo_qty(commodity_id) + quantity
-	if docked_station_id==station_id and current_well_id==station_well(station_id):
-		supply.note_trade(self,&"buy",station_id,commodity_id,quantity,ref,&"player",spent,0,spent)
-	_sync_cargo_quests()
-	market_changed.emit()
-	return {"ok": true, "spent": spent, "quantity": quantity, "ref":ref}
-
-
-func sell_limit(station_id: StringName, commodity_id: StringName) -> int:
-	var owned := cargo_qty(commodity_id)
-	var market := market_for(station_id)
-	return mini(owned,FreightRoutes.material_room(self,market,commodity_id)) if FreightRoutes.bounded_material(commodity_id) and market else owned
-
-
 ## Legacy script callers keep auto-matching. The trade UI picks market or an explicit tender.
 enum SaleIntent { AUTO, MARKET, TENDER }
 
-func _player_tender(station_id: StringName, commodity_id: StringName, quantity: int, intent: SaleIntent) -> RegionalSaleQuote:
-	if intent == SaleIntent.MARKET or docked_station_id != station_id or current_well_id != station_well(station_id):
-		return null
-	return supply.contract_quote(self,station_id,commodity_id,quantity,"",&"player")
+func buy_limits(station_id: StringName, commodity_id: StringName) -> Dictionary:
+	return PlayerMarketTrade.buy_limits(self, station_id, commodity_id)
 
-func _tender_refusal(station_id: StringName, commodity_id: StringName, quantity: int) -> Dictionary:
-	var reason := "须在双潮转运站实际停靠，并整批交付 %d 组民用船舶零件。" % CivilianSupply.CONTRACT_QTY
-	if station_id==CivilianSupply.YARD and commodity_id==CivilianSupply.COMPONENT and quantity==CivilianSupply.CONTRACT_QTY \
-		and docked_station_id==station_id and current_well_id==CivilianSupply.YARD_WELL:
-		reason = "公共采购不可交付："+CivilianSupply.TENDER_TEXT[supply.tender_state(self,&"player")]+"。"
-	return {"ok":false,"reason":reason,"stale":true}
+
+func buy_commodity(station_id: StringName, commodity_id: StringName, quantity: int) -> Dictionary:
+	return PlayerMarketTrade.buy_commodity(self, station_id, commodity_id, quantity)
+
+
+func sell_limit(station_id: StringName, commodity_id: StringName) -> int:
+	return PlayerMarketTrade.sell_limit(self, station_id, commodity_id)
 
 
 func sell_commodity(station_id: StringName, commodity_id: StringName, quantity: int, expected: Array = [],
 		intent: SaleIntent = SaleIntent.AUTO) -> Dictionary:
-	if quantity <= 0:
-		return {"ok": false, "reason": "卖出数量必须大于 0"}
-	var market := market_for(station_id)
-	if market == null or not market.has_commodity(commodity_id):
-		return {"ok": false, "reason": "该站点不收购此商品"}
-	var owned := cargo_qty(commodity_id)
-	if owned < quantity:
-		return {"ok": false, "reason": "货舱内数量不足"}
-	if quantity>sell_limit(station_id,commodity_id):
-		return {"ok":false,"reason":"燃料原料仓位不足（已预留在途货物）"}
-	var market_quote := market.preview_trade(commodity_id,quantity,false)
-	var contract := _player_tender(station_id,commodity_id,quantity,intent)
-	if intent == SaleIntent.TENDER and not contract:
-		return _tender_refusal(station_id,commodity_id,quantity)
-	var receipt := contract if contract else governance.quote_sale(self,station_well(station_id),market_quote.total)
-	var contract_id := CivilianSupply.CONTRACT_ID if contract else ""
-	if not receipt.ok:
-		return {"ok":false, "reason":"地区或成交金额无效"}
-	var signature := _sale_signature(station_id,commodity_id,quantity,owned,market_quote.stock_before,receipt) + [contract_id]
-	if not expected.is_empty() and signature != expected:
-		return {"ok":false,"reason":"价格、库存或政策已改变，请重新确认","stale":true}
-	var rows: Array = []
-	var contexts: Array = []
-	var ref := contract_id if contract else "sale/%s/%d" % [station_id,ledger.sequence+1]
-	governance.append_payment(rows,receipt,station_id,&"player",ref,"公共采购 · 履约" if contract else "商品出售",
-		self,actor_context("player","个人决定"),contexts,CivilianSupply.CONTRACT_ACCOUNT if contract else "")
-	if not ledger.batch(rows, "", contexts):
-		return {"ok":false,"reason":"结算失败，货物和库存未变更"}
-	if not contract:
-		market.execute_sell(commodity_id, quantity)
-	var left := owned - quantity
-	if left <= 0:
-		cargo.erase(commodity_id)
-	else:
-		cargo[commodity_id] = left
-	governance.record_sale(self,receipt,quantity,false)
-	if contract:
-		supply.accept_delivery(self,&"player",receipt)
-	if docked_station_id==station_id and current_well_id==station_well(station_id):
-		supply.note_trade(self,&"sell",station_id,commodity_id,quantity,ref,&"player",receipt.gross,receipt.tax,receipt.net)
-	_sync_cargo_quests()
-	market_changed.emit()
-	return {"ok":true,"gain":receipt.net,"quantity":quantity,"receipt":receipt.snapshot(),
-		"gross":receipt.gross,"tax":receipt.tax,"ref":ref,"contract":contract_id}
+	return PlayerMarketTrade.sell_commodity(self, station_id, commodity_id, quantity, expected, intent)
 
 
-func _sale_signature(station: StringName,item: StringName,quantity: int,owned: int,stock: int, receipt: RegionalSaleQuote) -> Array:
-	return [station,item,quantity,owned,stock] + receipt.signature()
-
-
-## 买入预览（只读）：数量按可买上限夹紧，返回逐件明细与玩家侧变化。
 func preview_buy(station_id: StringName, commodity_id: StringName, quantity: int) -> Dictionary:
-	var market := market_for(station_id)
-	var def := commodities.get(commodity_id) as CommodityDef
-	if market == null or def == null or not market.has_commodity(commodity_id):
-		return {"ok": false, "reason": "该站点未挂牌此商品"}
-	var limits := buy_limits(station_id, commodity_id)
-	var max_qty := int(limits["max"])
-	var qty := clampi(quantity, 0, max_qty)
-	var quote := market.preview_trade(commodity_id, qty, true)
-	var volume := maxi(1, def.cargo_volume)
-	quote["ok"] = true
-	quote["requested"] = quantity
-	quote["quantity"] = qty
-	quote["max"] = max_qty
-	quote["limits"] = limits
-	quote["cargo_volume"] = volume
-	quote["credits_after"] = credits - int(quote["total"])
-	quote["used_cargo_after"] = used_cargo() + qty * volume
-	quote["held_after"] = cargo_qty(commodity_id) + qty
-	return quote
+	return PlayerMarketTrade.preview_buy(self, station_id, commodity_id, quantity)
 
 
-## 卖出预览（只读）：数量按持有量夹紧，返回逐件明细与玩家侧变化。
 func preview_sell(station_id: StringName, commodity_id: StringName, quantity: int,
 		intent: SaleIntent = SaleIntent.AUTO) -> Dictionary:
-	var market := market_for(station_id)
-	var def := commodities.get(commodity_id) as CommodityDef
-	if market == null or def == null or not market.has_commodity(commodity_id):
-		return {"ok": false, "reason": "该站点不收购此商品"}
-	var owned := cargo_qty(commodity_id)
-	var allowed := sell_limit(station_id,commodity_id)
-	var qty := clampi(quantity,0,allowed)
-	var quote := market.preview_trade(commodity_id, qty, false)
-	var volume := maxi(1, def.cargo_volume)
-	quote["ok"] = true
-	quote["requested"] = quantity
-	quote["quantity"] = qty
-	quote["max"] = allowed
-	quote["limits"] = {"owned":owned}
-	quote["cargo_volume"] = volume
-	var contract := _player_tender(station_id,commodity_id,qty,intent)
-	if intent == SaleIntent.TENDER and (not contract or quantity != qty):
-		if owned < CivilianSupply.CONTRACT_QTY and station_id == CivilianSupply.YARD and commodity_id == CivilianSupply.COMPONENT \
-			and docked_station_id == station_id and current_well_id == CivilianSupply.YARD_WELL \
-			and supply.tender_state(self,&"player") == CivilianSupply.TenderState.READY:
-			return {"ok":false,"reason":"货舱不足 %d 组，不能拆分履约。" % CivilianSupply.CONTRACT_QTY}
-		return _tender_refusal(station_id,commodity_id,quantity)
-	var receipt := contract if contract else governance.quote_sale(self,station_well(station_id),quote.total)
-	var contract_id := CivilianSupply.CONTRACT_ID if contract else ""
-	if contract:
-		quote["rows"] = [{"quantity":qty,"unit_price":CivilianSupply.CONTRACT_UNIT,"subtotal":receipt.gross}]
-		quote["total"] = receipt.gross
-		quote["average"] = float(CivilianSupply.CONTRACT_UNIT)
-		quote["stock_after"] = quote.stock_before
-	quote["contract"] = contract_id
-	if not receipt.ok:
-		return {"ok":false,"reason":"地区或成交金额无效"}
-	quote["credits_after"] = credits + receipt.net
-	quote["receipt"] = receipt.snapshot()
-	quote["signature"] = _sale_signature(station_id,commodity_id,qty,owned,quote.stock_before,receipt) + [contract_id]
-	quote["used_cargo_after"] = used_cargo() - qty * volume
-	quote["held_after"] = owned - qty
-	return quote
-
-
-func _preview_buy_cost(market: StationMarketState, commodity_id: StringName, quantity: int) -> int:
-	# 与成交共用逐件定价，避免界面预览和真实扣款出现算法差异。
-	return int(market.preview_trade(commodity_id, quantity, true)["total"])
+	return PlayerMarketTrade.preview_sell(self, station_id, commodity_id, quantity, intent)
 
 
 func active_accepted_sizes() -> Array:
