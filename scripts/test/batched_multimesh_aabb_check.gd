@@ -68,9 +68,12 @@ func _check_laser_aabb() -> void:
 	_require_covered("laser batch", aabb, FAR_A, "far muzzle burst A")
 	_require_covered("laser batch", aabb, FAR_B, "far muzzle burst B")
 
-	_batch._particle_count = 0
+	_Assert.keep(_batch._particles.count() == 16, "两束光应各有八个粒子", _failures)
+	var data: PackedFloat32Array = _batch._particles.advance(0.15, Transform2D.IDENTITY).buffer
+	_Assert.keep(is_equal_approx(data[11], 0.5), "激光粒子半寿命透明度", _failures)
 	_batch._beams.clear()
-	_batch._upload()
+	_batch._upload(0.2)
+	_Assert.keep(_batch._particles.count() == 0, "超时粒子未释放", _failures)
 	var empty: AABB = _batch._multimesh.custom_aabb
 	_Assert.keep(not (empty.size.x > 0.0 or empty.size.y > 0.0), "laser batch: empty batch keeps non-zero custom_aabb %s" % empty, _failures)
 

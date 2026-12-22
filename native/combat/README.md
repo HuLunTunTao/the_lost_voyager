@@ -4,7 +4,7 @@
 
 项目使用 Godot 4.8 运行和验收。扩展仍按 `dependency.json` 锁定的 4.7 API 构建，`combat.gdextension` 中的 4.7 表示扩展最低兼容版本。
 
-本模块注册四个原生接口。所有平台都只走这些类；类不存在就是失败，没有脚本兜底。更新脚本后需要同步重建各目标库。iOS arm64 与 Intel Mac（x86_64）的 debug/release 库按 `combat.gdextension` 放在 `bin/`。没有做签名、真机或加载验收。
+本模块注册五个原生接口。所有平台都只走这些类；类不存在就是失败，没有脚本兜底。更新脚本后需要同步重建各目标库。iOS arm64 与 Intel Mac（x86_64）的 debug/release 库按 `combat.gdextension` 放在 `bin/`。没有做签名、真机或加载验收。
 
 | 接口 | 职责 | 接入方式 |
 |---|---|---|
@@ -12,6 +12,9 @@
 | `CombatCandidateQuery` | 保留空间桶顺序的数值 ID 索引 | 唯一候选查询 |
 | `NpcController` | 完整 NPC 决策，输出 ShipCommand | 唯一 NPC 决策 |
 | `CombatHull` | 形状距离、最近表面、射线和外接范围 | `NpcHull` 维护形状缓存，几何计算复用 `combat_support` |
+| `LaserParticles` | 激光粒子推进、存活压缩、局部边界及实例缓冲 | `LaserVfxBatch` 负责发射、随机方向、绘制和上传 |
+
+全场最近敌人查询直接读取名册，距离相同时按注册顺序选择。局部查询仍按空间桶顺序返回。弹丸批内只复用标准舰船、炮台的数值碰撞数据及建筑位置，每次命中后清空，候选通过数值筛选后仍走原有命中校验。
 
 动能弹在批内首次需要时通过 `CombatRoster.prepare_candidate_batch()` 准备索引，命中后失效。每颗弹仍按自身行程查询，范围校验在核心索引执行。空间站每三物理帧用同一索引筛选覆盖圈，按 `ship_index` 恢复名册顺序；炮台从这份短名单按实时坐标、阵营和存活状态选择目标。
 
