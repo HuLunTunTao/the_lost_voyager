@@ -1,0 +1,69 @@
+{
+  "id": "authored_tea_retail_reorder",
+  "seed": 47,
+  "cycles": 24,
+  "accounts": {
+    "bottler": 0,
+    "hauler": 2800,
+    "rim_shop": 3200,
+    "retail_buyer": 20000,
+    "unfunded_buyer": 0,
+    "captain": 0,
+    "freight_escrow": 0,
+    "operations": 0,
+    "treasury": 0
+  },
+  "treasury": "treasury",
+  "sites": {
+    "green_ear": {
+      "owner": "bottler",
+      "tax_bps": 375,
+      "goods": {
+        "culture_base": null,
+        "fusion_cell": null,
+        "synth_milk_tea": null
+      }
+    },
+    "shattered_outpost": {
+      "owner": "rim_shop",
+      "tax_bps": 375,
+      "goods": {
+        "synth_milk_tea": null
+      }
+    }
+  },
+  "reserves": {},
+  "routes": {
+    "bottled_tea": {
+      "origin": "green_ear",
+      "destination": "shattered_outpost",
+      "item": "synth_milk_tea",
+      "carrier": "hauler",
+      "capacity": 6,
+      "delay": 2,
+      "stock_goal": 9
+    }
+  },
+  "demands": {
+    "retail_tea": {
+      "site": "shattered_outpost",
+      "item": "synth_milk_tea",
+      "qty": 9,
+      "jitter": 0,
+      "every": 2
+    }
+  },
+  "civil_payments": {
+    "escrow": "freight_escrow",
+    "operations": "operations",
+    "captains": {
+      "bottled_tea": "captain"
+    },
+    "customers": {
+      "retail_tea": {
+        "payer": "retail_buyer",
+        "lot": 6
+      }
+    }
+  }
+}
