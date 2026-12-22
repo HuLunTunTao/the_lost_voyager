@@ -1,0 +1,164 @@
+{
+  "id": "shepherd_civil_chain",
+  "cycles": 36,
+  "seed": 47,
+  "treasury": "treasury",
+  "accounts": {
+    "battery_works": 0,
+    "bottler": 900,
+    "chip_works": 900,
+    "depot": 5000,
+    "carrier": 700,
+    "treasury": 0
+  },
+  "sites": {
+    "shepherd": {
+      "owner": "battery_works",
+      "tax_bps": 375,
+      "goods": {
+        "fusion_feedstock": {
+          "stock": 32,
+          "target": 20,
+          "base_price": 4,
+          "bias": 1
+        },
+        "red_iron_ore": {
+          "stock": 16,
+          "target": 12,
+          "base_price": 6,
+          "bias": 1
+        },
+        "fusion_cell": {
+          "stock": 0,
+          "target": 10,
+          "base_price": 12,
+          "bias": 1
+        }
+      }
+    },
+    "green_ear": {
+      "owner": "bottler",
+      "tax_bps": 375,
+      "goods": {
+        "culture_base": {
+          "stock": 0,
+          "target": 14,
+          "base_price": 8,
+          "bias": 1
+        },
+        "fusion_cell": {
+          "stock": 0,
+          "target": 6,
+          "base_price": 17,
+          "bias": 1
+        },
+        "synth_milk_tea": {
+          "stock": 0,
+          "target": 10,
+          "base_price": 13,
+          "bias": 1
+        }
+      }
+    },
+    "pier_seven": {
+      "owner": "chip_works",
+      "tax_bps": 375,
+      "goods": {
+        "recovered_substrate": {
+          "stock": 0,
+          "target": 14,
+          "base_price": 8,
+          "bias": 1
+        },
+        "fusion_cell": {
+          "stock": 0,
+          "target": 6,
+          "base_price": 17,
+          "bias": 1
+        },
+        "compute_chip": {
+          "stock": 0,
+          "target": 10,
+          "base_price": 18,
+          "bias": 1
+        }
+      }
+    },
+    "depot": {
+      "owner": "depot",
+      "tax_bps": 375,
+      "goods": {
+        "synth_milk_tea": {
+          "stock": 0,
+          "target": 12,
+          "base_price": 21,
+          "bias": 1
+        },
+        "compute_chip": {
+          "stock": 0,
+          "target": 10,
+          "base_price": 30,
+          "bias": 1
+        }
+      }
+    }
+  },
+  "reserves": {
+    "green_ear": 48,
+    "pier_seven": 48
+  },
+  "routes": {
+    "cells_east": {
+      "origin": "shepherd",
+      "destination": "green_ear",
+      "item": "fusion_cell",
+      "carrier": "carrier",
+      "capacity": 2,
+      "delay": 2,
+      "stock_goal": 4
+    },
+    "cells_west": {
+      "origin": "shepherd",
+      "destination": "pier_seven",
+      "item": "fusion_cell",
+      "carrier": "carrier",
+      "capacity": 2,
+      "delay": 3,
+      "stock_goal": 4
+    },
+    "chips": {
+      "origin": "pier_seven",
+      "destination": "depot",
+      "item": "compute_chip",
+      "carrier": "carrier",
+      "capacity": 3,
+      "delay": 2,
+      "stock_goal": 6
+    },
+    "tea": {
+      "origin": "green_ear",
+      "destination": "depot",
+      "item": "synth_milk_tea",
+      "carrier": "carrier",
+      "capacity": 4,
+      "delay": 2,
+      "stock_goal": 8
+    }
+  },
+  "demands": {
+    "chips": {
+      "site": "depot",
+      "item": "compute_chip",
+      "qty": 1,
+      "jitter": 1,
+      "every": 1
+    },
+    "tea": {
+      "site": "depot",
+      "item": "synth_milk_tea",
+      "qty": 2,
+      "jitter": 1,
+      "every": 1
+    }
+  }
+}
