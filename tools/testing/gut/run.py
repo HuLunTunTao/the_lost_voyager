@@ -30,6 +30,7 @@ SOURCES = (
     "scripts/rpg/account_ledger.gd",
     "scripts/rpg/facility_title.gd",
     "scripts/test/civil_economic_invariants.gd",
+    "scripts/rpg/civil_domain/provisioning_model.gd",
     "scripts/rpg/funds_journal.gd",
     "scripts/rpg/regional_state.gd",
     "scripts/rpg/industry_order.gd",
@@ -44,6 +45,7 @@ SOURCES = (
 
 # Only contract-critical coverage belongs here; additional tests need no registry.
 REQUIRED_CASES = {
+    ("tests/test_civil_economic_invariants.gd", "test_real_provisioning_reconciles_depot_market_inputs_output_and_duplicate_tick"),
     ("tests/test_civil_economic_invariants.gd", "test_cash_window_reconciles_split_settlement_external_flow_and_pruned_history"),
     ("tests/test_civil_economic_invariants.gd", "test_rejected_batch_is_atomic_and_balanced_replay_is_still_forbidden"),
     ("tests/test_civil_economic_invariants.gd", "test_recipe_consumption_and_single_handover_have_exact_per_good_deltas"),

@@ -93,3 +93,35 @@ func test_title_identity_is_per_asset_not_per_owner() -> void:
 	assert_string_contains(";".join(Rule.titles(titles, [&"forge", &"silver"])), "title.identity")
 	titles.erase(&"silver")
 	assert_string_contains(";".join(Rule.titles(titles, [&"forge", &"silver"])), "title.missing/silver")
+
+func _green_custody(model: CivilProvisioningModel, market: StationMarketState) -> Dictionary:
+	return {"finite_depot": {"culture_base": model.stored[&"green_ear"]},
+		"green_ear": {"culture_base": market.stock_of(&"culture_base"), "fusion_cell": market.stock_of(&"fusion_cell"),
+			"synth_milk_tea": market.stock_of(&"synth_milk_tea")}}
+
+func test_real_provisioning_reconciles_depot_market_inputs_output_and_duplicate_tick() -> void:
+	var model := CivilProvisioningModel.new()
+	var market := StationMarketState.new()
+	market.station_id = &"green_ear"
+	market.configure_entry(&"culture_base", 1, 0, 10)
+	market.configure_entry(&"fusion_cell", 1, 1, 10)
+	market.configure_entry(&"synth_milk_tea", 1, 0, 10)
+	var markets := {&"green_ear": market}
+	var opening := _green_custody(model, market)
+	# 真实生产入口：只给仓位 3。仓储向市场搬运本身净变化为零；领料消耗 2 原浆及 1 电池。
+	model.step(1, markets, {&"green_ear": 3})
+	var charged := _green_custody(model, market)
+	assert_eq(int(charged.finite_depot.culture_base), int(opening.finite_depot.culture_base)-3)
+	assert_eq(market.stock_of(&"culture_base"), 1)
+	assert_eq(Rule.material_window(opening, charged, {"culture_base": -2, "fusion_cell": -1}), PackedStringArray())
+	model.step(2, markets, {&"green_ear": 0})
+	assert_eq(_green_custody(model, market), charged)
+	model.step(3, markets, {&"green_ear": 0})
+	var delivered := _green_custody(model, market)
+	assert_eq(market.stock_of(&"synth_milk_tea"), 4)
+	assert_eq(Rule.material_window(charged, delivered, {"synth_milk_tea": 4}), PackedStringArray())
+	# 重放/倒序不应再次发料、扣储量或交付，且市场中的实物不能同时被算作买方实收。
+	model.step(3, markets)
+	model.step(2, markets)
+	assert_eq(_green_custody(model, market), delivered)
+	assert_eq(model.orders[&"green_drink"].batches, 1)
