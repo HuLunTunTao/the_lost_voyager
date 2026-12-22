@@ -40,6 +40,8 @@ SANDBOX = {
     "v2-analysis-tests": ("civil_sandbox/test_network_analysis.py", ()),
     "v3-payroll-tests": ("civil_sandbox/test_payroll.py", ()),
     "v3-paid-audit-tests": ("civil_sandbox/test_paid_audit.py", ()),
+    "v3-paid-compare-tests": ("civil_sandbox/test_paid_compare.py", ()),
+    "v3-retail-reorder-tests": ("civil_sandbox/test_retail_reorder.py", ()),
 }
 SHA = lambda data: hashlib.sha256(data).hexdigest()
 ANSI = re.compile(r"\x1b\[[0-9;]*m")

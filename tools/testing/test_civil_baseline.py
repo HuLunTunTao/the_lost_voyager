@@ -13,7 +13,7 @@ class BaselineEvidenceTests(unittest.TestCase):
         self.assertEqual(set(runner.CORE), {"gut","hud","clock","provisioning","world-catalog",
                                            "architecture","architecture-tests","scheduler-tests"})
         self.assertEqual(set(runner.SANDBOX), {"v1-verify","v2-verify","v1-audit-tests","v1-sweep-tests",
-                                               "v2-authored-tests","v2-analysis-tests","v3-payroll-tests","v3-paid-audit-tests"})
+                                               "v2-authored-tests","v2-analysis-tests","v3-payroll-tests","v3-paid-audit-tests","v3-paid-compare-tests","v3-retail-reorder-tests"})
         entries = [e[0] for e in {**runner.CORE,**runner.SANDBOX}.values()]
         self.assertEqual(len(set(entries)),len(entries))
 

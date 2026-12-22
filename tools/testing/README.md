@@ -12,7 +12,7 @@ Linux 仍可使用同一工具运行 headless 门禁，但不再作为 macOS 发
     python3 tools/testing/civil_baseline.py --jobs 1 --gut-archive /path/to/pinned-gut.zip
     python3 tools/testing/civil_baseline.py --include-sandbox --jobs 2 --output /tmp/voyager-civil-new-run
 
-默认 8 项：原有 GUT、民用供给回放、时钟、通知 HUD、目录依赖、静态架构、Python 架构和调度测试。另有 8 项可选检查：V1/V2 沙盘验证、V1 账务审计与参数扫描、V2 作者数据与网络分析，以及 V3 工资驱动的消费和逐笔有偿账务审计。调度器不重写测试逻辑；新加入当前 GUT 或 Python 套件的测试自动纳入。GUT 仍校验固定版本的上游归档与关键用例。离线时提供相同的归档。
+默认 8 项：原有 GUT、民用供给回放、时钟、通知 HUD、目录依赖、静态架构、Python 架构和调度测试。另有 10 项可选检查：V1/V2 沙盘验证、V1 账务审计与参数扫描、V2 作者数据与网络分析，以及 V3 工资驱动的消费、逐笔有偿账务审计、跨方案比较和同品连续补货。调度器不重写测试逻辑；新加入当前 GUT 或 Python 套件的测试自动纳入。GUT 仍校验固定版本的上游归档与关键用例。离线时提供相同的归档。
 
 `--jobs 1..4` 限制同时运行的**套件命令数**，不是 Godot 进程或操作系统线程数；部分沙盘套件自身也有并行。输出使用新的仓库外目录，路径在启动时打印。每项的日志、命令、耗时、退出码、日志与入口文件摘要都保留在 `report.json`；另附 GUT JUnit。非零退出、超时、标记缺失/重复、少跑或替换单测，都不能得到通过结果。默认要求开跑前工作树干净，结束时再次核对提交和状态；不要在运行期间切换分支或编辑源码。开发中可加 `--allow-dirty` 获取反馈，但报告始终标识 `frozen: false`，不能只凭提交号复现。
 
