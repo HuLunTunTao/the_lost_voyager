@@ -3,6 +3,7 @@ extends RefCounted
 
 ## 一个批次只能完整领料一次，交验和交付由同一状态机防止重放。
 enum Stage { MATERIALS, BUILDING, INSPECTION, COMPLETE }
+enum StockEvent { NONE, INPUTS_TAKEN, OUTPUT_DELIVERED }
 
 var station: StringName
 var inputs: Dictionary
@@ -44,6 +45,17 @@ func advance(market: StationMarketState, cycle: int, room: bool) -> bool:
 				batches += 1
 				return true
 	return false
+
+## 面向公共库存的循环生产；定制工程仍可直接 advance，由其指定容量和交付去向。
+func advance_repeating_stock(market: StationMarketState, cycle: int) -> StockEvent:
+	if not market: return StockEvent.NONE
+	if stage == Stage.COMPLETE: stage = Stage.MATERIALS
+	var before := stage
+	if advance(market, cycle, market.stock_of(output) + quantity <= 2 * market.target_stock_of(output)):
+		market.entries[output].stock += quantity
+		return StockEvent.OUTPUT_DELIVERED
+	if before == Stage.MATERIALS and stage == Stage.BUILDING: return StockEvent.INPUTS_TAKEN
+	return StockEvent.NONE
 
 func missing(market: StationMarketState, item: StringName) -> int:
 	return maxi(0, int(inputs.get(item, 0)) - (market.stock_of(item) if market else 0)) if stage == Stage.MATERIALS else 0

@@ -27,13 +27,7 @@ func advance(s: UniverseState, cycle: int) -> void:
 	last_cycle = cycle
 	var source := s.market_for(SOURCE)
 	if source and source.has_commodity(FEED):
-		var qty := mini(reserve,mini(RATE,FreightRoutes.material_room(s,source,FEED)))
-		source.entries[FEED].stock += qty
+		var qty := source.release_from_reserve(FEED,reserve,mini(RATE,FreightRoutes.material_room(s,source,FEED)))
 		reclaimed += qty
 		reserve -= qty
-	var target := s.market_for(DEST)
-	if not target: return
-	if batch.stage==IndustryOrder.Stage.COMPLETE:
-		batch.stage = IndustryOrder.Stage.MATERIALS
-	if batch.advance(target,cycle,target.stock_of(CHIPS)+batch.quantity<=2*target.target_stock_of(CHIPS)):
-		target.entries[CHIPS].stock += batch.quantity
+	batch.advance_repeating_stock(s.market_for(DEST), cycle)

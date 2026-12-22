@@ -46,6 +46,16 @@ func target_stock_of(commodity_id: StringName) -> int:
 	return int(entries[commodity_id]["target_stock"])
 
 
+## 有限货源转入市场；返回实际出库量，调用方据此扣减自己的储备和累计表。
+## limit 是本周期批量上限（可已扣除在途占位），不是仓储容量。
+func release_from_reserve(item: StringName, remaining: int, limit: int) -> int:
+	if not has_commodity(item): return 0
+	var room := maxi(0, 2 * target_stock_of(item) - stock_of(item))
+	var released := mini(remaining, clampi(limit, 0, room))
+	entries[item].stock += released
+	return released
+
+
 func price_multiplier(commodity_id: StringName) -> float:
 	if not entries.has(commodity_id):
 		return 1.0

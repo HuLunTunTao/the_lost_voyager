@@ -50,15 +50,10 @@ func step(cycle: int, markets: Dictionary, source_room: Dictionary = {}) -> void
 		var market := markets.get(site) as StationMarketState
 		var manifest: Dictionary = SOURCES[site]
 		if not market or not market.has_commodity(manifest.item): continue
-		var room := maxi(0,2 * market.target_stock_of(manifest.item) - market.stock_of(manifest.item))
-		room = clampi(int(source_room.get(site,room)),0,room)
-		var count := mini(stored[site],mini(manifest.rate,room))
-		market.entries[manifest.item].stock += count
-		stored[site] -= count
+		var limit := mini(manifest.rate,int(source_room.get(site,manifest.rate)))
+		stored[site] -= market.release_from_reserve(manifest.item,stored[site],limit)
 	for id in RECIPES:
 		var order := orders[id] as IndustryOrder
 		var market := markets.get(order.station) as StationMarketState
 		if not market or not market.has_commodity(order.output): continue
-		if order.stage==IndustryOrder.Stage.COMPLETE: order.stage = IndustryOrder.Stage.MATERIALS
-		if order.advance(market,cycle,market.stock_of(order.output)+order.quantity<=2*market.target_stock_of(order.output)):
-			market.entries[order.output].stock += order.quantity
+		order.advance_repeating_stock(market,cycle)

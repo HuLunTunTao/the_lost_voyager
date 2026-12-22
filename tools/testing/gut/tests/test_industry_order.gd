@@ -75,3 +75,22 @@ func test_inspection_and_handover_require_their_cycle_and_commit_once() -> void:
 	assert_eq(order.batches, 1)
 	assert_eq(market.stock_of(ORE), 4)
 	assert_eq(market.stock_of(POWER), 3)
+
+func test_public_stock_batch_observes_only_first_withdrawal_and_whole_delivery() -> void:
+	var market := _market(4,2)
+	market.configure_entry(COMPONENT,1,0,2)
+	var order := _order()
+	assert_eq(order.advance_repeating_stock(market,1),IndustryOrder.StockEvent.INPUTS_TAKEN)
+	assert_eq(order.advance_repeating_stock(market,2),IndustryOrder.StockEvent.NONE)
+	assert_eq(order.advance_repeating_stock(market,3),IndustryOrder.StockEvent.NONE)
+	market.entries[COMPONENT].stock = 2
+	assert_eq(order.advance_repeating_stock(market,4),IndustryOrder.StockEvent.NONE)
+	assert_eq(order.stage,IndustryOrder.Stage.INSPECTION)
+	market.entries[COMPONENT].stock = 1
+	assert_eq(order.advance_repeating_stock(market,5),IndustryOrder.StockEvent.OUTPUT_DELIVERED)
+	assert_eq([market.stock_of(COMPONENT),order.batches],[4,1])
+	assert_eq(order.advance_repeating_stock(null,6),IndustryOrder.StockEvent.NONE)
+	assert_eq(order.stage,IndustryOrder.Stage.COMPLETE)
+	assert_eq(order.advance_repeating_stock(market,7),IndustryOrder.StockEvent.NONE)
+	assert_eq([market.stock_of(COMPONENT),market.stock_of(ORE),order.batches,order.stage],
+		[4,2,1,IndustryOrder.Stage.MATERIALS])

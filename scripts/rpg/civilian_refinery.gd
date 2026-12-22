@@ -125,18 +125,10 @@ func advance(s: UniverseState, cycle: int) -> void:
 	if cycle<=last_cycle: return
 	last_cycle = cycle
 	var source := s.market_for(SOURCE)
-	if source and source.has_commodity(FEED):
-		var units := mini(reserve,mini(RATE,maxi(0,2*source.target_stock_of(FEED)-source.stock_of(FEED))))
-		source.entries[FEED].stock += units
+	if source:
+		var units := source.release_from_reserve(FEED,reserve,RATE)
 		harvested += units
 		reserve -= units
-	var target := s.market_for(DEST)
-	if target:
-		if batch.stage==IndustryOrder.Stage.COMPLETE:
-			batch.stage = IndustryOrder.Stage.MATERIALS
-		var before := batch.stage
-		if batch.advance(target,cycle,target.stock_of(FUEL)+batch.quantity<=2*target.target_stock_of(FUEL)):
-			target.entries[FUEL].stock += batch.quantity
-			s.supply.note_processing(s,batch,true)
-		elif before==IndustryOrder.Stage.MATERIALS and batch.stage==IndustryOrder.Stage.BUILDING:
-			s.supply.note_processing(s,batch,false)
+	match batch.advance_repeating_stock(s.market_for(DEST), cycle):
+		IndustryOrder.StockEvent.OUTPUT_DELIVERED: s.supply.note_processing(s,batch,true)
+		IndustryOrder.StockEvent.INPUTS_TAKEN: s.supply.note_processing(s,batch,false)
