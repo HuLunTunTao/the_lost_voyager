@@ -66,12 +66,16 @@ func _boundaries() -> void:
 		competing.orders.qiming_chip.stage==IndustryOrder.Stage.MATERIALS and port.stock_of(Model.WAFER)==2,
 		"shared scarce battery goes to the first authored line only")
 
-func _snapshot(sim: Model, markets: Dictionary) -> String:
+## 同一份库存观测既做逐物料守恒，也写入历史摘要；不要为同一断言再扫描一遍全部库存。
+func _snapshot(sim: Model, markets: Dictionary, totals: Dictionary = {}) -> String:
 	var row := [sim.last_cycle,sim.stored.values()]
 	for o: IndustryOrder in sim.orders.values(): row.append([o.stage,o.next_cycle,o.batches])
 	for m: StationMarketState in markets.values():
 		var values := []
-		for item in GOODS: values.append(m.stock_of(item))
+		for item in GOODS:
+			var stock := m.stock_of(item)
+			values.append(stock)
+			if totals.has(item): totals[item] += stock
 		row.append(values)
 	return JSON.stringify(row)
 
@@ -86,22 +90,24 @@ func _replay(seed_value: int, length: int) -> String:
 	var available := {}
 	for item in GOODS: available[item] = markets.size()*5
 	for site in Model.SOURCES: available[Model.SOURCES[site].item] += int(sim.stored[site])
+	var sites := markets.keys()
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
 	for cycle in range(1,length+1):
-		var site: StringName = markets.keys()[rng.randi_range(0,markets.size()-1)]
+		var site: StringName = sites[rng.randi_range(0,sites.size()-1)]
 		var market := markets[site] as StationMarketState
 		var item: StringName = GOODS[rng.randi_range(0,GOODS.size()-1)]
 		var delta := maxi(-market.stock_of(item),rng.randi_range(-4,4))
 		market.entries[item].stock += delta
 		available[item] += delta
-		var visible := markets.duplicate()
-		if cycle%17==0: visible.erase(site)
+		var visible := markets
+		if cycle%17==0:
+			visible = markets.duplicate()
+			visible.erase(site)
 		sim.step(cycle,visible,{&"summer_port":0 if cycle%3 else 2})
 		var actual := {}
 		for good in GOODS: actual[good] = 0
-		for m: StationMarketState in markets.values():
-			for good in GOODS: actual[good] += m.stock_of(good)
+		var observation := _snapshot(sim,markets,actual)
 		for source in Model.SOURCES: actual[Model.SOURCES[source].item] += int(sim.stored[source])
 		var expected := available.duplicate()
 		for order: IndustryOrder in sim.orders.values():
@@ -109,5 +115,5 @@ func _replay(seed_value: int, length: int) -> String:
 			for good in order.inputs: expected[good] -= starts*int(order.inputs[good])
 			expected[order.output] += order.quantity*order.batches
 		_check(actual==expected,"material balance at cycle %d" % cycle)
-		digest.update((_snapshot(sim,markets)+"\n").to_utf8_buffer())
+		digest.update((observation+"\n").to_utf8_buffer())
 	return digest.finish().hex_encode()
