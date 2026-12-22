@@ -19,7 +19,12 @@ func _launch() -> void:
 		return
 	for frame in 30: await process_frame
 	var ground := current_scene as GravityWellGround
-	var ready := ground != null and ground.scene_file_path == path and ground._well != null and ground._well.well_id == id and ground._jump_gate != null and ground._player != null
+	var session := root.get_node_or_null("RpgSession")
+	var state: UniverseState = session.state if session else null
+	var ready := ground != null and ground.scene_file_path == path and ground._well != null and ground._well.well_id == id and ground._jump_gate != null and ground._player != null \
+		and state != null and is_same(ground._state, state) and state.current_well_id == id \
+		and state.docked_station_id == &"" and state.last_well_entry_mode == &"jump_gate" \
+		and state.tablet.messages.get_signal_connection_list("posted").size() == 1
 	if ready: print("world_scene_launch OK: "+path)
 	else: push_error("直接启动未进入目标重力井 "+str(id))
 	await SceneManager.request_quit(0 if ready else 1)

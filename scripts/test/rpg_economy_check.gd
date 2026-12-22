@@ -14,6 +14,7 @@ func check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	_ship_switch_check()
+	_weapon_equip_check()
 	_delivery_check()
 	_round_trip_check()
 	_order_quote_check()
@@ -169,3 +170,50 @@ func _order_quote_check() -> void:
 	var trade: Dictionary = exchange.trades[0]
 	check(trade.liquidation and trade.released == 100 and trade.realized == -600, "强平流水缺少保证金或盈亏")
 	check(trade.fee == 0 and trade.nominal_fee == 4 and trade.shortfall == 500 and trade.cash == 0 and s.credits == before, "强平亏损封顶或手续费错误")
+
+
+## E05：换装两处共同动作的固定结果（四槽、规格、索引、空备件、钱不足、旧件回仓、弹药 -1）。
+func _weapon_equip_check() -> void:
+	var s := UniverseState.create_new()
+	check(s.active_loadout().weapons.size() == 4, "起始战机固定四槽")
+	var cash := s.credits
+	check(not s.buy_and_equip_weapon(&"rapid_gun", -1).ok and not s.buy_and_equip_weapon(&"rapid_gun", 4).ok
+		and s.credits == cash, "无效槽位索引被拒且不扣款")
+	check(not s.equip_owned_weapon(0, 4).ok and not s.equip_owned_weapon(-1, 0).ok
+		and not s.equip_owned_weapon(0, -1).ok, "无效槽位或备件索引被拒")
+	s.credits = 5000
+	var reject := s.buy_and_equip_weapon(&"heavy_railgun", 0)
+	check(not reject.ok and reject.reason == "当前舰船硬点拒绝 重型 规格（需先换装巡洋舰）" and s.credits == 5000,
+		"战机拒绝重型规格且不扣款")
+	var original_slot0 := s.active_loadout().weapons[0]
+	var original_slot1 := s.active_loadout().weapons[1]
+	s.active_ship_weapon_ammo[0] = 7
+	s.credits = 0
+	var poor := s.buy_and_equip_weapon(&"rapid_gun", 0)
+	check(not poor.ok and poor.reason == "信用点不足（需要 420）" and s.active_ship_weapon_ammo[0] == 7
+		and s.owned_weapons.is_empty(), "钱不足被拒且不动槽位或弹药")
+	s.credits = 5000
+	var bought := s.buy_and_equip_weapon(&"rapid_gun", 0)
+	check(bought.ok and bought.spent == 420 and s.credits == 4580
+		and s.active_loadout().weapons[0].display_name == "轻型速射机炮"
+		and s.active_ship_weapon_ammo[0] == -1 and s.owned_weapons.size() == 1
+		and is_same(s.owned_weapons[0], original_slot0), "购买换装扣款、旧武器回仓、指定槽弹药 -1")
+	check(not is_same(s.active_loadout().weapons[0], s.weapon_shop[0]["loadout"]), "购买路径深拷贝商店模板")
+	s.active_ship_weapon_ammo[1] = 5
+	var spare := s.owned_weapons[0]
+	var equipped := s.equip_owned_weapon(0, 1)
+	check(equipped.ok and is_same(s.active_loadout().weapons[1], spare) and s.active_ship_weapon_ammo[1] == -1
+		and s.owned_weapons.size() == 1 and is_same(s.owned_weapons[0], original_slot1),
+		"仓库换装用原对象、旧件回仓、指定槽弹药 -1")
+	check(not s.equip_owned_weapon(99, 0).ok, "仓库无此备件被拒")
+	s.owned_weapons.append(null)
+	var empty := s.equip_owned_weapon(s.owned_weapons.size() - 1, 0)
+	check(not empty.ok and empty.reason == "当前舰船硬点拒绝 重型 规格", "空备件被拒")
+	s.owned_weapons.pop_back()
+	var loadout := s.active_loadout()
+	loadout.weapons.resize(2)
+	var padded := s.buy_and_equip_weapon(&"ap_cannon", 3)
+	check(padded.ok and loadout.weapons.size() == 4 and loadout.weapons[2] == null
+		and loadout.weapons[3].display_name == "轻型穿甲重弹", "购买换装补足四槽")
+	check(s.credits == 4060 and s.owned_weapons.size() == 1 and is_same(s.owned_weapons[0], original_slot1),
+		"补足四槽不误回收空槽")

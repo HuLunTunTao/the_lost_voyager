@@ -431,22 +431,14 @@ func distribute(s: UniverseState, actor: String, id: String, amount: int, q: Dic
 
 func _pay_dividend(s: UniverseState, co: CompanyState, amount: int, automatic := false) -> Dictionary:
 	var id := co.id
-	var parts := {}
-	var fractions := {}
-	var left := amount
 	for holder in s.equity.owners[id]:
 		if not s.ledger.balances.has(holder):
 			return _fail("股东账户不存在")
-		var exact: float = amount * s.equity.owners[id][holder] / EquityGraph.TOTAL
-		parts[holder] = floori(exact)
-		fractions[holder] = exact - floori(exact)
-		left -= int(parts[holder])
-	var ids := parts.keys()
-	ids.sort_custom(func(a, b): return str(a) < str(b) if is_equal_approx(fractions[a], fractions[b]) else fractions[a] > fractions[b])
-	if left < 0 or left > ids.size():
+	var split := DividendSplit.split(amount, s.equity.owners[id], EquityGraph.TOTAL)
+	if split.is_empty():
 		return _fail("股权行异常")
-	for i in left:
-		parts[ids[i]] += 1
+	var parts: Dictionary = split.parts
+	var ids: Array = split.order
 	var rows := []
 	var contexts := []
 	var decision := s.actor_context("","按企业自动派息方针结算") if automatic else manager_context(s,co,"经理决定")

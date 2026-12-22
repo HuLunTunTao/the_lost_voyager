@@ -57,6 +57,22 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 	s.facilities.advance(s)
 	s.corporate_governance.advance(s)
 	s.venture.start(s)
+	_advance_industry(s)
+	s.forge_refit.advance(s,now_cycle)
+	s.supply.advance(s,now_cycle)
+	s.forge_commerce.advance(s,now_cycle)
+	s.refinery.advance(s,now_cycle)
+	s.fabrication.advance(s,now_cycle)
+	s.provisioning.advance(s,now_cycle)
+	_rotate_fleet(s, now_cycle)
+	_update_shortages(s)
+	s.exchange.close_cycle(s, rng)
+	s.enterprise.review(s)
+	s.market_changed.emit()
+
+
+## INDUSTRY 旧市场的两遍更新：先判能否运行，再按配方增减；有限储备走 release_from_reserve。
+func _advance_industry(s: UniverseState) -> void:
 	for station in INDUSTRY:
 		var market := s.market_for(station)
 		if not market:
@@ -80,21 +96,17 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 				continue
 			var change: int = recipe[cid]
 			var stock := market.stock_of(cid)
-			var room := maxi(0,market.target_stock_of(cid)*2-stock)
 			if change > 0 and raw.has(StringName(cid)):
-				var n := mini(change,mini(room,int(raw[StringName(cid)])))
-				market.entries[cid].stock += n
+				var n := market.release_from_reserve(StringName(cid), int(raw[StringName(cid)]), change)
 				raw[StringName(cid)] -= n
 			elif change > 0 and can_run:
 				market.entries[cid].stock += change
 			elif change < 0 and (not processing or can_run):
 				market.entries[cid].stock = maxi(0,stock+change)
-	s.forge_refit.advance(s,now_cycle)
-	s.supply.advance(s,now_cycle)
-	s.forge_commerce.advance(s,now_cycle)
-	s.refinery.advance(s,now_cycle)
-	s.fabrication.advance(s,now_cycle)
-	s.provisioning.advance(s,now_cycle)
+
+
+## 船队按原字典顺序与 (i + now_cycle - 1) % size 轮换派单；保留公务预留与已计划目的地例外。
+func _rotate_fleet(s: UniverseState, now_cycle: int) -> void:
 	# 轮换调度优先级，避免同一艘船抢走所有高收益航线。
 	var all := fleet.ships.values()
 	for i in all.size():
@@ -106,6 +118,10 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 				break
 		if not reserved or not vessel.planned_destination.is_empty():
 			fleet.dispatch(s, vessel)
+
+
+## 短缺阈值 stock*4 < target、恢复 stock*2 >= target，即时 record_event（不合并到帧末）。
+func _update_shortages(s: UniverseState) -> void:
 	for station in INDUSTRY:
 		var market := s.market_for(station)
 		if not market:
@@ -121,6 +137,3 @@ func begin_cycle(s: UniverseState, now_cycle: int) -> void:
 			elif stock * 2 >= target and shortages.has(key):
 				shortages.erase(key)
 				s.record_event(EconomyEvent.new(&"recovery", market.company_id, 100, label + " 恢复供应", station))
-	s.exchange.close_cycle(s, rng)
-	s.enterprise.review(s)
-	s.market_changed.emit()

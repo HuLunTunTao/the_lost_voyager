@@ -237,6 +237,9 @@ func _run() -> void:
 	check(is_equal_approx(Engine.time_scale, before), "连续开关不改变时间")
 	await _check_large_map()
 	await _check_quest_board(s)
+	_check_quest_preloaded()
+	_check_quest_knowledge()
+	_check_pirate_progress()
 	done("tablet")
 
 
@@ -327,3 +330,135 @@ func _check_large_map() -> void:
 	check(not panel.can_reach(&"well_199"), "无限航程仍不能抵达独立航网")
 	preview.queue_free()
 	await process_frame
+
+
+## E07a：先有货再接取——accept_quest 先设 ACTIVE，再 _sync_cargo_quests(false)，
+## 进度与状态已更新，只抑制额外进度通知；随后正常交付。另测 0/3 组、超过 4 组上限、读档与重复交付。
+func _check_quest_preloaded() -> void:
+	var s := UniverseState.create_new()
+	var q := s.quest_for(&"quest_startup_cells")
+	check(q != null and q.status == RpgQuestState.Status.AVAILABLE, "独立新局电池委托初始可接取")
+	var before_messages := s.tablet.messages.entries.size()
+	s.cargo[&"fusion_cell"] = 4
+	var posted: Array = []
+	s.tablet.messages.posted.connect(func(row: Dictionary) -> void: posted.append(row))
+	check(s.accept_quest(&"quest_startup_cells"), "先备好 4 组电池仍可接取")
+	check(q.progress == 4 and q.status == RpgQuestState.Status.READY_TO_TURN_IN, "接取即同步货舱进度与可交付状态")
+	check(posted.size() == 1 and s.tablet.messages.entries.size() == before_messages + 1, "接取只发布一条该任务通知")
+	if posted.size() == 1:
+		var row: Dictionary = posted[0]
+		check(row.text == "已接取 · 小明的种子轮电池 · 已达到交付条件，返回启明港领取奖励。", "先有货接取的通知文本")
+		check(row.target.app == &"quest" and row.target.subject == "quest_startup_cells", "接取通知 target 指向该任务")
+	var credits := s.credits
+	var turned := s.turn_in_quest(&"quest_startup_cells")
+	check(turned.get("ok", false) and int(turned.get("reward", 0)) == 950 and s.credits == credits + 950,
+		"不再买货即可交付并领 950 奖励")
+	check(not s.cargo.has(&"fusion_cell") and q.status == RpgQuestState.Status.COMPLETED, "交付扣目标数量、空键移除并完成")
+	check(s.story_flags.get("xingjian_angel_voucher", false) and s.venture.active, "交付设置凭证并启动创投")
+	var again := s.turn_in_quest(&"quest_startup_cells")
+	check(not again.ok and s.credits == credits + 950, "重复交付不再领奖")
+	var saved := RpgSaveStore.snapshot(s)
+	check(saved.ok, "已完成任务的会话可写档")
+	if saved.ok:
+		var loaded := RpgSaveStore.from_snapshot(saved.data)
+		check(loaded.ok, "已完成任务的存档可读回")
+		if loaded.ok:
+			var restored: UniverseState = loaded.state
+			check(restored.quest_for(&"quest_startup_cells").status == RpgQuestState.Status.COMPLETED
+				and restored.story_flags.get("xingjian_angel_voucher", false)
+				and not restored.cargo.has(&"fusion_cell") and restored.credits == credits + 950
+				and restored.venture.active, "读档后已完成状态、凭证、货舱、奖励与创投保留")
+			check(not restored.turn_in_quest(&"quest_startup_cells").ok, "读档后重复交付不再领奖")
+	# 已有 0 组：接取后 0/4 进行中，通知文本不是可交付。
+	var zero := UniverseState.create_new()
+	var zero_posted: Array = []
+	zero.tablet.messages.posted.connect(func(row: Dictionary) -> void: zero_posted.append(row))
+	check(zero.accept_quest(&"quest_startup_cells"), "空舱接取电池委托")
+	check(zero.quest_for(&"quest_startup_cells").progress == 0
+		and zero.quest_for(&"quest_startup_cells").status == RpgQuestState.Status.ACTIVE
+		and zero_posted.size() == 1 and zero_posted[0].text.begins_with("已接取 · 小明的种子轮电池 · 0 / 4"),
+		"空舱接取保持 0/4 进行中")
+	# 已有 3 组：接取后 3/4 进行中；补到第 4 组才发一条进度通知，进度不变不再重复通知。
+	var three := UniverseState.create_new()
+	three.cargo[&"fusion_cell"] = 3
+	var three_posted: Array = []
+	three.tablet.messages.posted.connect(func(row: Dictionary) -> void: three_posted.append(row))
+	check(three.accept_quest(&"quest_startup_cells"), "已有 3 组仍可接取")
+	check(three.quest_for(&"quest_startup_cells").progress == 3
+		and three.quest_for(&"quest_startup_cells").status == RpgQuestState.Status.ACTIVE
+		and three_posted.size() == 1 and three_posted[0].text.begins_with("已接取 · 小明的种子轮电池 · 3 / 4"),
+		"已有 3 组接取后 3/4 进行中")
+	three.cargo[&"fusion_cell"] = 4
+	three._sync_cargo_quests()
+	check(three.quest_for(&"quest_startup_cells").progress == 4
+		and three.quest_for(&"quest_startup_cells").status == RpgQuestState.Status.READY_TO_TURN_IN
+		and three_posted.size() == 2, "补足第 4 组才推进到可交付并发进度通知")
+	three._sync_cargo_quests()
+	check(three_posted.size() == 2, "进度不变不再重复通知")
+	# 超过 4 组：进度取目标上限，交付只扣 4 组并保留剩余。
+	var over := UniverseState.create_new()
+	over.cargo[&"fusion_cell"] = 6
+	over.accept_quest(&"quest_startup_cells")
+	check(over.quest_for(&"quest_startup_cells").progress == 4
+		and over.quest_for(&"quest_startup_cells").status == RpgQuestState.Status.READY_TO_TURN_IN, "超过 4 组时进度取目标上限")
+	var over_credits := over.credits
+	var over_turn := over.turn_in_quest(&"quest_startup_cells")
+	check(over_turn.ok and over.credits == over_credits + 950 and over.cargo_qty(&"fusion_cell") == 2
+		and over.quest_for(&"quest_startup_cells").status == RpgQuestState.Status.COMPLETED,
+		"超过 4 组交付只扣 4 组并保留剩余")
+	# E07b：电池按当前库存重算，从 4 组卖掉一组会退回进行中并只发一条进度通知。
+	var shrink := UniverseState.create_new()
+	shrink.cargo[&"fusion_cell"] = 4
+	shrink.accept_quest(&"quest_startup_cells")
+	var shrink_posted: Array = []
+	shrink.tablet.messages.posted.connect(func(row: Dictionary) -> void: shrink_posted.append(row))
+	shrink.cargo[&"fusion_cell"] = 3
+	shrink._sync_cargo_quests()
+	check(shrink.quest_for(&"quest_startup_cells").progress == 3
+		and shrink.quest_for(&"quest_startup_cells").status == RpgQuestState.Status.ACTIVE
+		and shrink_posted.size() == 1 and shrink_posted[0].text.begins_with("进行中 (3/4) · 小明的种子轮电池"),
+		"从 4 组卖掉一组退回进行中并发进度通知")
+	shrink._sync_cargo_quests()
+	check(shrink_posted.size() == 1, "退回进行中后进度不变不再通知")
+
+
+## E07a：quest_done 知识门禁只在任务 COMPLETED 后放行（临时探针词条，用后移除）。
+func _check_quest_knowledge() -> void:
+	var s := UniverseState.create_new()
+	var kb := s.knowledge()
+	var key := "lore/quest_done_probe"
+	var notes := KnowledgeNotes.new()
+	notes.requires = PackedStringArray(["quest_done/quest_startup_cells"])
+	var article := KnowledgeArticle.new()
+	article.key = key
+	article.title = "任务完成探针"
+	article.notes = notes
+	KnowledgeService.ARTICLES.articles.append(article)
+	check(not kb.can_open(key), "未完成任务时 quest_done 词条不可见")
+	s.cargo[&"fusion_cell"] = 4
+	s.accept_quest(&"quest_startup_cells")
+	check(not kb.can_open(key), "已接取未完成时 quest_done 词条仍不可见")
+	s.turn_in_quest(&"quest_startup_cells")
+	check(kb.can_open(key), "任务完成后 quest_done 词条可见")
+	KnowledgeService.ARTICLES.articles.erase(article)
+	kb._invalidate()
+	check(not kb.can_open(key), "移除探针词条后不可见")
+
+
+## E07b：海盗只在 shattered_rim 且任务 ACTIVE 时逐次累加；3 次达标，后续击杀无效。
+func _check_pirate_progress() -> void:
+	var s := UniverseState.create_new()
+	var q := s.quest_for(&"quest_rim_pirates")
+	check(q != null and q.status == RpgQuestState.Status.AVAILABLE, "新局海盗委托可接取")
+	s.record_pirate_kill(&"shattered_rim")
+	check(q.progress == 0 and q.status == RpgQuestState.Status.AVAILABLE, "未接取时击杀不计进度")
+	s.accept_quest(&"quest_rim_pirates")
+	s.record_pirate_kill(&"qiming_hub")
+	check(q.progress == 0 and q.status == RpgQuestState.Status.ACTIVE, "非碎星边缘击杀不计进度")
+	s.record_pirate_kill(&"shattered_rim")
+	s.record_pirate_kill(&"shattered_rim")
+	check(q.progress == 2 and q.status == RpgQuestState.Status.ACTIVE, "两次击杀进度 2/3 仍进行中")
+	s.record_pirate_kill(&"shattered_rim")
+	check(q.progress == 3 and q.status == RpgQuestState.Status.READY_TO_TURN_IN, "第 3 次击杀达标可交付")
+	s.record_pirate_kill(&"shattered_rim")
+	check(q.progress == 3 and q.status == RpgQuestState.Status.READY_TO_TURN_IN, "达标后后续击杀无效")

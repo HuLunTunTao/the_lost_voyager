@@ -45,6 +45,9 @@ var _departing := false
 var _in_gate_zone: bool = false
 var _active_modal: Control = null
 var _active_modal_id: StringName = &""
+## SceneManager 在 change_scene_to_node 之前注入的会话引用与目标井 ID（仅未入树实例一次）。
+var _configured_state: UniverseState
+var _configured_well_id: StringName
 
 var _top_bar: RpgTopBar
 var _weapon_btn: Button
@@ -63,13 +66,31 @@ var _enclave_marker: EnclaveRosterMarker
 var _enclave_button: Button
 
 
+## 入树前由 SceneManager 注入本次切换的会话与目标井；不改会话、不连信号、不生成实体。
+func configure_world(universe: UniverseState, requested_well_id: StringName) -> void:
+	_configured_state = universe
+	_configured_well_id = requested_well_id
+
+
 func _enter_tree() -> void:
-	var direct := RpgSession.state == null
-	_state = RpgSession.ensure_state()
-	if direct and initial_config:
-		_state.current_well_id = initial_config.well_id
-		_state.docked_station_id = &""
-		_state.last_well_entry_mode = &"jump_gate"
+	var injected := _configured_state
+	var requested := _configured_well_id
+	_configured_state = null
+	_configured_well_id = &""
+	if injected != null:
+		_state = injected
+		if not is_same(RpgSession.state, _state) or _state.current_well_id != requested:
+			push_error("重力井场景与会话不匹配: %s (%s)" % [scene_file_path, _state.current_well_id])
+			_well = null
+			process_mode = Node.PROCESS_MODE_DISABLED
+			return
+	else:
+		var direct := RpgSession.state == null
+		_state = RpgSession.ensure_state()
+		if direct and initial_config:
+			_state.current_well_id = initial_config.well_id
+			_state.docked_station_id = &""
+			_state.last_well_entry_mode = &"jump_gate"
 	_well = _state.current_well()
 	if not _well or (initial_config and initial_config.well_id != _state.current_well_id):
 		push_error("重力井场景与会话不匹配: %s (%s)" % [scene_file_path, _state.current_well_id])
@@ -289,9 +310,7 @@ func can_open_notification(target: TabletOpenRequest) -> bool:
 	if _state != RpgSession.state or not RpgSession.valid_notification_target(target): return false
 	if not is_instance_valid(_player) or _player.is_dead: return false
 	if target.app in [&"trade",&"refit"] and not (_active_modal is TabletShell): return false
-	if _active_modal is TabletShell:
-		return (_active_modal as TabletShell).can_open_notification(target)
-	return not is_instance_valid(_active_modal) and not PlayerInputService.blocks_notification_hud()
+	return TabletShell.notification_access(_active_modal, target)
 
 
 func open_notification(target: TabletOpenRequest) -> bool:

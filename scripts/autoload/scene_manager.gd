@@ -107,6 +107,11 @@ func change_scene(scene_name: String) -> Error:
 
 func change_world_scene(well_id: StringName, universe: UniverseState = null) -> Error:
 	if not universe: universe = RpgSession.ensure_state()
+	return _change_world_scene_to(well_id, universe)
+
+
+## 内部交接：入树前把会话与目标井注入未入树实例；发布与写回仍由 RpgSession 在同一调用栈完成。
+func _change_world_scene_to(well_id: StringName, universe: UniverseState) -> Error:
 	if not universe.get_well(well_id): return ERR_DOES_NOT_EXIST
 	var source := RpgCatalog.scene_path_for(well_id)
 	var packed := GRAVITY_WELL_GROUND
@@ -120,6 +125,7 @@ func change_world_scene(well_id: StringName, universe: UniverseState = null) -> 
 		instance.free()
 		push_error("重力井场景和目标不符: %s (%s)" % [source,well_id])
 		return ERR_INVALID_DATA
+	ground.configure_world(universe, well_id)
 	var result := get_tree().change_scene_to_node(instance)
 	if result != OK:
 		instance.free()

@@ -1,4 +1,4 @@
-extends "res://scripts/test/supply_route_playthrough_check.gd"
+extends "res://scripts/test/supply_route_test_kit.gd"
 
 const CASH_OWNER := ForgeCommerce.OWNER
 const CASH_EARNED := ForgeCommerce.EARNED

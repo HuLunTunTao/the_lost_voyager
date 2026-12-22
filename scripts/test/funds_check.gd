@@ -291,6 +291,57 @@ func _ui() -> void:
 	await process_frame
 	check(shell.get_active_app_node() == funds and funds.tab == 1 and funds.org_id == str(co_id),
 		"资金页跨应用保留组织与页签")
+	# U01：分页、内部划转、无人物（系统自动结算、无社交跳转）与标题行排版。
+	for i in 10:
+		s.ledger.external("player", 100 + i, "分页夹具 %d" % i, "page-%d" % i, s.actor_context("player", "个人决定"))
+	funds._set_tab(0)
+	await process_frame
+	check(s.ledger.journal.history("player").size() > 8, "个人流水超过一页夹具")
+	funds._step_tx(1)
+	await process_frame
+	check(funds.tx_page == 1 and _label_texts(funds).contains("个人流水  2 / 2  ·  共 "), "个人流水分页前进")
+	funds._step_tx(-1)
+	await process_frame
+	check(funds.tx_page == 0 and _label_texts(funds).contains("个人流水  1 / 2  ·  共 "), "个人流水分页后退")
+	var gov_index := -1
+	for i in funds._orgs.size():
+		if funds._orgs[i].kind == "government":
+			gov_index = i
+			break
+	check(gov_index >= 0, "界面夹具存在政府组织")
+	if gov_index >= 0:
+		funds._set_tab(1)
+		funds._select_org(gov_index)
+		await process_frame
+		var accounts: Array = funds._org.get("accounts", [])
+		check(accounts.size() >= 2, "政府组织至少两个账户用于内部划转")
+		if accounts.size() >= 2:
+			var probe := VBoxContainer.new()
+			root.add_child(probe)
+			funds._org_trade(probe, {"cycle": 1, "reason": "内部划转夹具", "src": str(accounts[0]),
+				"dst": str(accounts[1]), "amount": 777, "actor": "", "actor_name": "", "actor_title": "",
+				"decision": "", "ref": "internal-1"})
+			var cycle_label: Label = null
+			var reason_label: Label = null
+			var amount_label: Label = null
+			for raw in probe.find_children("*", "Label", true, false):
+				var label := raw as Label
+				if label.text == GameCalendar.short_label(1):
+					cycle_label = label
+				elif label.text == "内部划转夹具":
+					reason_label = label
+				elif label.text == TabletReceipt.credits(777):
+					amount_label = label
+			check(cycle_label != null and cycle_label.custom_minimum_size.x == 82
+				and cycle_label.get_theme_font_size("font_size") == 18, "标题行周期 82 宽 18 号字")
+			check(reason_label != null and reason_label.get_theme_font_size("font_size") == 21, "标题行原因 21 号字")
+			check(amount_label != null and amount_label.get_theme_font_size("font_size") == 24
+				and amount_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT
+				and amount_label.text == TabletReceipt.credits(777), "内部划转金额无正负号且右对齐 24 号字")
+			check(_label_texts(probe).contains("组织内部划转") and _label_texts(probe).contains("系统自动结算"),
+				"内部划转标注且无人物行显示系统自动结算")
+			check(probe.find_children("*", "Button", true, false).is_empty(), "无人物组织交易没有社交跳转")
+			probe.queue_free()
 	shell.restore_time()
 	shell.queue_free()
 	await process_frame

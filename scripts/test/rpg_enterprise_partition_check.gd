@@ -11,8 +11,6 @@ func _run() -> void:
 		if partition=="fixed":
 			simulate(47,scenario,true,true)
 		else:
-			var first := simulate(int(partition),scenario,false,true)
-			var replay := simulate(int(partition),scenario,false,false)
-			check(first==replay,"一致性: "+partition+" "+scenario)
+			compare_replay(int(partition),scenario,"一致性: "+partition+" "+scenario)
 		await process_frame
 	done("rpg_enterprise_long/"+partition)

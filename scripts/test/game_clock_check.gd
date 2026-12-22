@@ -1,26 +1,6 @@
-extends "res://scripts/test/automated_check_tree.gd"
+extends "res://scripts/test/counted_check_tree.gd"
 
 const Fields := preload("res://scripts/rpg/save/civil_field_contract.gd")
-
-var failures := 0
-var checks := 0
-
-
-func _initialize() -> void:
-	_run.call_deferred()
-
-
-func check(ok: bool, message: String) -> void:
-	checks += 1
-	if not ok:
-		failures += 1
-		if failures < 8:
-			push_error(message)
-
-
-func done(label: String) -> void:
-	print(label, " COMPLETE checks=", checks, " failures=", failures, " muted=",AudioServer.is_bus_mute(0))
-	finish_check(1 if failures else 0)
 
 
 func _run() -> void:
@@ -130,3 +110,36 @@ func _check_notification_restore() -> void:
 	var empty := {"_active": {}, "_offers": {}, "_meetings": {}}
 	check(store.restore_reference_ids(empty) and store.save_reference_ids() == empty
 		and store.entries.size() == 2, "合法空索引不清除通知正文")
+	check(store.restore_reference_ids(valid) and store.save_reference_ids() == valid, "重新恢复有效索引供坏行校验")
+	store.quest_update(3, quest, "第三条")
+	var third: Dictionary = store.entries[0]
+	check(third.id == 3 and store._serial == 3, "新增通知的 ID 与序号连续")
+	var baseline := store.save_reference_ids()
+	var bad_rows: Array = []
+	var duplicate: Dictionary = third.duplicate()
+	duplicate.id = older.id
+	bad_rows.append(["重复通知 ID", duplicate])
+	var zero: Dictionary = third.duplicate()
+	zero.id = 0
+	bad_rows.append(["非正通知 ID", zero])
+	var future: Dictionary = third.duplicate()
+	future.id = 999
+	bad_rows.append(["超出序号的 ID", future])
+	var bad_target: Dictionary = third.duplicate()
+	bad_target.target = {}
+	bad_rows.append(["非请求目标", bad_target])
+	var bad_pending: Dictionary = third.duplicate()
+	bad_pending.pending = 1
+	bad_rows.append(["非布尔 pending", bad_pending])
+	var bad_read: Dictionary = third.duplicate()
+	bad_read.read = "false"
+	bad_rows.append(["非布尔 read", bad_read])
+	for item in bad_rows:
+		store.entries.append(item[1])
+		check(not store.restore_reference_ids(valid) and store.save_reference_ids() == baseline
+			and is_same(store._active.get("one"), older) and is_same(store._meetings.get(8), newer),
+			"%s 应拒绝且原索引不变" % item[0])
+		store.entries.pop_back()
+	check(not store.restore_reference_ids({"_active": {}, "_offers": {}}) and store.save_reference_ids() == baseline
+		and is_same(store._active.get("one"), older) and is_same(store._meetings.get(8), newer),
+		"缺任一索引映射应拒绝且原索引不变")

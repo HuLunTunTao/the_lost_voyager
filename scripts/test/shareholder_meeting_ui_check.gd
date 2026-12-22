@@ -65,6 +65,10 @@ func _run() -> void:
 	check(panel.section == EnterprisePanel.Section.MEETINGS,"提交后返回股东会")
 	check(company.manager == "xiaohu","议案未表决前不更换经理")
 	check(not s.corporate_governance.active_for(s,id).is_empty(),"议案进入待表决")
+	var active_count := s.corporate_governance.active_for(s,id).size()
+	panel.get_node("Confirm/Actions/Yes").pressed.emit()
+	await process_frame
+	check(s.corporate_governance.active_for(s,id).size() == active_count, "重复确认不重复提交议案")
 	var proposal: CompanyProposal = s.corporate_governance.active_for(s,id)[0]
 	check(_contains_label(panel,GameCalendar.short_label(proposal.created_cycle))
 		and _contains_label(panel,GameCalendar.short_label(proposal.deadline_cycle)),
@@ -88,6 +92,11 @@ func _run() -> void:
 		scroll.scroll_vertical = 0
 	_press(panel,"赞成")
 	await process_frame
+	check(proposal.ballots.get(&"player",-1) == CompanyProposal.Vote.YES, "玩家赞成票入册")
+	var tally_before := proposal.tally()
+	panel._meeting_vote(proposal.id,&"player",CompanyProposal.Vote.NO)
+	check(proposal.ballots.get(&"player",-1) == CompanyProposal.Vote.YES and proposal.tally() == tally_before,
+		"重复表决不改变已投选票与计票")
 	check(company.manager == "xiaohu","20% 赞成不能通过经理议案")
 	check(not s.corporate_governance.active_for(s,id).is_empty(),"20% 赞成后仍待其他股东")
 	s.corporate_governance.cast_vote(s,proposal.id,&"bailu",CompanyProposal.Vote.YES,&"bailu")

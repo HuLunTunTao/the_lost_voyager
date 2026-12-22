@@ -34,6 +34,7 @@ SOURCES = (
     "scripts/test/civil_economic_invariants.gd",
     "scripts/rpg/civil_domain/provisioning_model.gd",
     "scripts/rpg/civil_domain/sale_settlement.gd",
+    "scripts/rpg/civil_domain/dividend_split.gd",
     "scripts/rpg/regional_sale_quote.gd",
     "scripts/rpg/funds_journal.gd",
     "scripts/rpg/regional_state.gd",
@@ -42,8 +43,8 @@ SOURCES = (
     "scripts/rpg/save/civil_field_contract.gd",
     "scripts/rpg/station_market_state.gd",
     "scripts/rpg/rpg_quest_state.gd",
-    "scripts/ui/component/tablet/tablet_open_request.gd",
-    "scripts/ui/component/tablet/notification/tablet_notification_links.gd",
+    "scripts/rpg/tablet/tablet_open_request.gd",
+    "scripts/rpg/tablet/notification/tablet_notification_links.gd",
 )
 
 
@@ -158,7 +159,7 @@ def main() -> int:
             project = scratch / "project"
             project.mkdir()
             install_gut(project, args.gut_archive)
-            shutil.copyfile(SUITE / "project.godot", project / "project.godot")
+            shutil.copyfile(SUITE / "project.template.godot", project / "project.godot")
             (project / "tests").mkdir()
             (project / "tests" / "root_fields.json").write_text(json.dumps(root_field_names()), encoding="utf-8")
             tests = sorted((SUITE / "tests").glob("test_*.gd"))

@@ -3,13 +3,18 @@ extends "res://scripts/test/enterprise_checks.gd"
 func _run() -> void:
 	for seed_value in [47, 9, 131]:
 		for scenario in ["A","B","C","D"]:
-			var first := simulate(seed_value, scenario, false, true)
-			var replay := simulate(seed_value, scenario, false, false)
-			check(first == replay, "重放不同 %s/%s" % [seed_value,scenario])
+			compare_replay(seed_value, scenario, "重放不同 %s/%s" % [seed_value,scenario])
 			await process_frame
 	for scenario in ["A","B","C","D"]:
 		simulate(47, scenario, true, true)
 	done("rpg_enterprise_long")
+
+## 单情景“首次、重放、比较”：两版入口共用；错误文本由调用方传入以保留原标签。
+func compare_replay(seed_value: int, scenario: String, message: String) -> void:
+	var first := simulate(seed_value, scenario, false, true)
+	var replay := simulate(seed_value, scenario, false, false)
+	check(first == replay, message)
+
 
 func simulate(seed_value: int, scenario: String, fixed: bool, verbose: bool) -> Dictionary:
 	var s := UniverseState.create_new(seed_value)

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const NoticeLinks := preload("res://scripts/ui/component/tablet/notification/tablet_notification_links.gd")
+const NoticeLinks := preload("res://scripts/rpg/tablet/notification/tablet_notification_links.gd")
 
 ## 当前存档协议的民事记录。PERSISTED 的顺序也是写档顺序；改名、删项、改类型均须迁移。
 ## 只允许显式字段进入载荷；不因运行时反射发现新 var 就自动写盘。

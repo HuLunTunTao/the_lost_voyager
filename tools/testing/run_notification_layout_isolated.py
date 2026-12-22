@@ -18,7 +18,7 @@ ASSETS = (
     "resource/ui/tablet/aviation_icons/governance.svg",
     "scripts/ui/hud/input_prompt.gd",
     "scripts/ui/hud/notification_hud.gd",
-    "scripts/ui/component/tablet/tablet_open_request.gd",
+    "scripts/rpg/tablet/tablet_open_request.gd",
     "scripts/ui/component/tablet/notification/notification_look.gd",
     "scripts/test/notification_layout_cache_check.gd",
     "scripts/test/notification_service_check.gd",

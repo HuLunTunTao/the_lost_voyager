@@ -32,6 +32,16 @@ func select_tab(index: int) -> void:
 	scroller.scroll_vertical = 0
 	refresh()
 
+## 应用自己解释打开请求：股票走交易所页，其余走公司/股权页；共享面板不依赖平板 shell。
+func open_request(request: TabletOpenRequest) -> void:
+	if request.page == &"stock":
+		select_tab(0)
+		select_stock(StringName(request.subject))
+	else:
+		select_tab(1)
+		select_company(StringName(request.subject))
+
+
 func _inspect(id: StringName) -> void:
 	select_tab(1)
 	select_company(id)

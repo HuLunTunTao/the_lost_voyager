@@ -1,5 +1,7 @@
 extends "res://scripts/test/enterprise_checks.gd"
 
+const Voyages := preload("res://scripts/ui/component/tablet/app/enterprise/enterprise_voyages.gd")
+
 func _contains_label(node: Node, value: String) -> bool:
 	for item in node.find_children("*","Label",true,false):
 		if item.is_visible_in_tree() and item.text.contains(value):
@@ -214,6 +216,7 @@ func _policy_commands(state: UniverseState, app: Control, id: String) -> void:
 
 
 func _run() -> void:
+	_voyage_query_check()
 	var state := KnowledgeFixtures.large()
 	await _picker(state)
 	state.credits = 70000
@@ -361,3 +364,49 @@ func _run() -> void:
 	shell.queue_free()
 	await process_frame
 	done("enterprise_ui")
+
+
+## U03：航次查询（收集/排序/定向/搜索）在提取后维持原结果。
+func _voyage_query_check() -> void:
+	var commodities := UniverseState.create_new().commodities
+	var wells := {&"qiming_hub": "启明港", &"red_iron_belt": "赤铁矿带"}
+	var a := ConvoyState.new()
+	a.id = &"alpha"; a.title = "甲船"; a.phase = ConvoyState.Phase.OUTBOUND
+	a.origin = &"qiming_hub"; a.destination = &"red_iron_belt"; a.commodity = &"fusion_cell"; a.trip = 7
+	a.history = [
+		{"trip": 3, "from": &"qiming_hub", "to": &"red_iron_belt", "item": &"fusion_cell"},
+		{"trip": 5, "from": &"red_iron_belt", "to": &"qiming_hub", "item": &"compute_chip"},
+	]
+	var b := ConvoyState.new()
+	b.id = &"beta"; b.title = "乙船"; b.phase = ConvoyState.Phase.JUMPING
+	b.origin = &"qiming_hub"; b.destination = &"red_iron_belt"; b.commodity = &"fusion_cell"; b.trip = 5
+	b.history = [{"trip": 9, "from": &"qiming_hub", "to": &"red_iron_belt", "item": &"fusion_cell"}]
+	var ships: Array = [a, b]
+	var collected := Voyages.collect(ships, "")
+	var in_flight: Array = collected.in_flight
+	var history: Array = collected.history
+	check(history.size() == 3 and in_flight.size() == 2, "航次收集：历史 3 条、在途 2 条")
+	check(history[0].ship.id == &"alpha" and history[0].trip == 5 and history[1].trip == 3
+		and history[2].ship.id == &"beta" and history[2].trip == 9, "历史按船 ID、同船 trip 倒序")
+	var plain := Voyages.rows(history, in_flight, 0, "", commodities, wells)
+	check(plain.size() == 5 and plain[0].ship.id == &"alpha" and plain[0].trip == 7
+		and plain[1].ship.id == &"beta" and plain[1].trip == 5 and plain[2].trip == 5
+		and plain[2].ship.id == &"alpha", "普通列表先在途，历史在后")
+	check(Voyages.rows(history, in_flight, 1, "", commodities, wells).size() == 2
+		and Voyages.rows(history, in_flight, 2, "", commodities, wells).size() == 3, "仅进行中/仅历史过滤")
+	check(Voyages.locate(history, in_flight, 5).ship.id == &"alpha"
+		and Voyages.locate(history, in_flight, 7).ship.id == &"alpha", "定向优先历史再在途")
+	check(Voyages.locate(history, in_flight, 999).is_empty(), "记录淘汰或缺失航次不串")
+	check(Voyages.collect(ships, "missing").history.is_empty()
+		and Voyages.rows([], [], 0, "", commodities, wells).is_empty(), "缺船无结果")
+	var multi := Voyages.rows(history, in_flight, 0, "甲船 廉价聚变电池", commodities, wells)
+	check(multi.size() == 2 and multi.all(func(item: Dictionary) -> bool: return item.ship.id == &"alpha"),
+		"多词搜索同时命中船名与货物")
+	check(Voyages.rows(history, in_flight, 0, "不存在词", commodities, wells).is_empty(), "无匹配返回空")
+	# 当前航次已入历史时不重复出现在在途。
+	a.history.append({"trip": 7, "from": &"qiming_hub", "to": &"red_iron_belt", "item": &"fusion_cell"})
+	var dedup := Voyages.collect(ships, "")
+	check(dedup.in_flight.size() == 1 and dedup.in_flight[0].ship.id == &"beta"
+		and dedup.history.size() == 4, "当前航次已入历史不重复")
+	check(Voyages.collect(ships, "alpha").in_flight.is_empty() and Voyages.collect(ships, "alpha").history.size() == 3,
+		"按船筛选只看该船")

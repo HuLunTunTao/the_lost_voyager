@@ -93,3 +93,54 @@ func test_bookmark_restore_validates_both_lists_before_publishing() -> void:
 	assert_true(book.restore(book.recent, book.favorites), "allow aliased input views")
 	assert_eq(view.size(), 0)
 	assert_eq(book.recent, ["legacy", "legacy", "missing:article"])
+
+
+func test_notification_links_reject_bad_rows_and_missing_indexes_before_resolving() -> void:
+	var Links := preload("res://scripts/rpg/tablet/notification/tablet_notification_links.gd")
+	var rows: Array[Dictionary] = [
+		{"id": 1, "target": TabletOpenRequest.new(&"quest", &"notice", "quest_rim_pirates"), "pending": true, "read": false},
+		{"id": 2, "target": TabletOpenRequest.new(&"trade", &"notice"), "pending": false, "read": true},
+	]
+	var refs := {"_active": {"a": 1}, "_offers": {7: 2}, "_meetings": {}}
+	var resolved: Dictionary = Links.resolve(rows, 2, refs)
+	assert_eq(resolved.size(), 3)
+	assert_true(is_same(resolved["_active"]["a"], rows[0]))
+	assert_true(is_same(resolved["_offers"][7], rows[1]))
+	assert_true(resolved["_meetings"].is_empty())
+	var duplicate: Dictionary = rows[0].duplicate()
+	duplicate.id = 2
+	var duplicate_rows: Array[Dictionary] = [rows[0], rows[1], duplicate]
+	assert_eq(Links.resolve(duplicate_rows, 2, refs), {}, "duplicate id")
+	var zero: Dictionary = rows[0].duplicate()
+	zero.id = 0
+	var zero_rows: Array[Dictionary] = [zero]
+	assert_eq(Links.resolve(zero_rows, 2, refs), {}, "non-positive id")
+	var future: Dictionary = rows[0].duplicate()
+	future.id = 3
+	var future_rows: Array[Dictionary] = [future]
+	assert_eq(Links.resolve(future_rows, 2, refs), {}, "id beyond serial")
+	var bad_target: Dictionary = rows[0].duplicate()
+	bad_target.target = {}
+	var bad_target_rows: Array[Dictionary] = [bad_target]
+	assert_eq(Links.resolve(bad_target_rows, 2, refs), {}, "target must be TabletOpenRequest")
+	var bad_pending: Dictionary = rows[0].duplicate()
+	bad_pending.pending = 1
+	var bad_pending_rows: Array[Dictionary] = [bad_pending]
+	assert_eq(Links.resolve(bad_pending_rows, 2, refs), {}, "pending must be bool")
+	var bad_read: Dictionary = rows[0].duplicate()
+	bad_read.read = "false"
+	var bad_read_rows: Array[Dictionary] = [bad_read]
+	assert_eq(Links.resolve(bad_read_rows, 2, refs), {}, "read must be bool")
+	for missing in ["_active", "_offers", "_meetings"]:
+		var partial := refs.duplicate()
+		partial.erase(missing)
+		assert_eq(Links.resolve(rows, 2, partial), {}, "missing " + missing)
+	var list_index := {"_active": {"a": 1}, "_offers": {7: 2}, "_meetings": []}
+	assert_eq(Links.resolve(rows, 2, list_index), {}, "index must be a dictionary")
+	var unknown := {"_active": {"a": 1}, "_offers": {7: 2}, "_meetings": {8: 999}}
+	assert_eq(Links.resolve(rows, 2, unknown), {}, "unknown id")
+	assert_eq(Links.resolve(rows, 2, {}), {}, "empty dictionary is a failure")
+	var empty := {"_active": {}, "_offers": {}, "_meetings": {}}
+	assert_eq(Links.resolve(rows, 2, empty), empty, "three empty maps are valid")
+	var no_rows: Array[Dictionary] = []
+	assert_eq(Links.resolve(no_rows, 2, empty), empty, "no entries with empty indexes")

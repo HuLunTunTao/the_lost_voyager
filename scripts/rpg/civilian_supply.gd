@@ -77,8 +77,7 @@ func advance(s: UniverseState, cycle: int) -> void:
 	last_cycle = cycle
 	var mine := s.market_for(MINE)
 	if mine and mine.has_commodity(ORE):
-		var output := mini(MINING_RATE, mini(deposit, maxi(0, 2 * mine.target_stock_of(ORE) - mine.stock_of(ORE))))
-		mine.entries[ORE].stock += output
+		var output := mine.release_from_reserve(ORE, deposit, MINING_RATE)
 		deposit -= output
 		mined += output
 		if output>0:

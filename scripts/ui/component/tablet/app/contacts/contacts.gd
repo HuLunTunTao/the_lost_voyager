@@ -34,6 +34,20 @@ func _refresh(preserve_profile_view: bool = true) -> void:
 	super()
 
 
+## 应用自己解释打开请求：仅由经理在原 subject 非空分支调用，不放在 _ready。
+func open_request(request: TabletOpenRequest) -> void:
+	profile_id = ""
+	selected = request.subject
+	asset = request.vessel
+	section = 1 if not request.vessel.is_empty() else 0
+	trip_target = request.trip
+	mode = str(request.app)
+	clear_query()
+	cancel_pending()
+	if not request.page.is_empty():
+		reveal_offer.call_deferred(request.page)
+
+
 func _open_profile(id: String) -> void:
 	if not PersonDirectory.visible_person(state,id):
 		return

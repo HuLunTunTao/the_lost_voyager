@@ -1,7 +1,7 @@
 class_name TabletNotificationStore
 extends RefCounted
 
-const SaveLinks := preload("res://scripts/ui/component/tablet/notification/tablet_notification_links.gd")
+const SaveLinks := preload("res://scripts/rpg/tablet/notification/tablet_notification_links.gd")
 
 signal changed
 signal posted(row: Dictionary)

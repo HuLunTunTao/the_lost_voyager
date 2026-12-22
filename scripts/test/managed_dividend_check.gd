@@ -429,6 +429,55 @@ func _natural_split() -> void:
 	restricted.restore_time()
 	restricted.queue_free()
 	await process_frame
+	_split_cases()
+
+## E04：先锁定整数分红拆分的边界（等余数、零份额、公司股东、缺账户、余额不足）。
+func _split_cases() -> void:
+	var s := UniverseState.create_new(47)
+	var service := s.enterprise
+	var made := service.register(s, "player", "分红拆分核对", 1000, service.quote(s))
+	check(made.ok, "建立分红拆分核对企业")
+	if not made.ok:
+		return
+	var id: StringName = made.id
+	var co := service.company(s, id)
+	for name_text in ["alpha", "zeta", "beta"]:
+		s.ledger.open(name_text)
+	# 等余数：alpha 与 zeta 同余（0.6），按字符串 ID 升序先补 alpha；zeta 份额 0 不进分录。
+	s.equity.owners[id] = {"alpha": 3000.0, "zeta": 3000.0, "beta": 4000.0}
+	var seq := s.ledger.sequence
+	var split := service._pay_dividend(s, co, 2)
+	var alpha := s.ledger.journal.history("alpha")
+	var zeta := s.ledger.journal.history("zeta")
+	var beta := s.ledger.journal.history("beta")
+	check(split.ok and s.ledger.sequence == seq + 2 and alpha.size() == 1 and beta.size() == 1
+		and alpha[0].amount == 1 and beta[0].amount == 1 and zeta.is_empty(),
+		"等余数按字符串 ID 升序补 1，零份额不产生分录")
+	check(s.ledger.cash("alpha") == 1 and s.ledger.cash("beta") == 1 and s.ledger.cash("zeta") == 0
+		and s.ledger.cash(id) == 998 and co.paid == 2 and int(co.payouts.get("alpha", 0)) == 1
+		and int(co.payouts.get("zeta", -1)) == 0, "整数分配与到账、payouts 一致")
+	# 公司股东：股息计入其 realized，不二次分配；余额不足或缺账户时整单拒绝、不部分结算。
+	var holder_company: CompanyState = s.equity.companies.get("holding")
+	if holder_company and not s.ledger.balances.has("holding"):
+		s.ledger.open("holding")
+	var holding_before := s.ledger.cash("holding")
+	var realized_before := holder_company.realized if holder_company else 0
+	s.equity.owners[id] = {"player": 5000.0, "holding": 5000.0}
+	var company_part := service._pay_dividend(s, co, 100)
+	check(company_part.ok and holder_company != null and holder_company.realized == realized_before + 50
+		and s.ledger.cash("holding") == holding_before + 50 and s.ledger.cash("player") == 50
+		and co.paid == 102, "公司股东股息入账并累计 realized")
+	var before_seq := s.ledger.sequence
+	var before_paid := co.paid
+	s.equity.owners[id] = {"player": 9000.0, "ghost": 1000.0}
+	var missing := service._pay_dividend(s, co, 100)
+	check(not missing.ok and missing.reason == "股东账户不存在" and s.ledger.sequence == before_seq
+		and co.paid == before_paid, "缺股东账户时拒绝且不写账")
+	s.equity.owners[id] = {"player": 10000.0}
+	var cash_before := s.ledger.cash(id)
+	var over := service._pay_dividend(s, co, cash_before + 1)
+	check(not over.ok and over.reason == "分红未入账" and s.ledger.sequence == before_seq
+		and co.paid == before_paid and s.ledger.cash(id) == cash_before, "余额不足拒绝整单且不部分结算")
 
 func _enterprise(id := "") -> EnterprisePanel:
 	var current := current_scene

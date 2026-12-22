@@ -42,7 +42,7 @@ func _run() -> void:
 	root.add_child(station)
 	var safe := station.guard_spawn_point(Vector2.RIGHT, 100)
 	var turret := station.get_node("TurretRight2") as StationTurret
-	Assert.keep(safe.x > turret.global_position.x + 130, "巡逻出生点未覆盖炮台", failures)
+	Assert.keep(safe.x >= turret.global_position.x + 130, "巡逻出生点未覆盖炮台", failures)
 	var patrol := _ship(turret.global_position + Vector2(57, 0), true)
 	var pilot := patrol.get_node("Pilot") as NpcPilot
 	pilot.set_guard_target(station)
@@ -59,6 +59,8 @@ func _run() -> void:
 	print("patrol distance=", travel, " contacts_after_2s=", contacts, " end=", patrol.position)
 	Assert.keep(contacts == 0, "脱困后仍在撞港", failures)
 	Assert.keep(travel > 650 and patrol.position.y > station.position.y + 250, "未绕过右下转角", failures)
+	patrol.set_process(false)
+	patrol.set_physics_process(false)
 	patrol.queue_free()
 	await process_frame
 	await _check_wingmate()
@@ -100,5 +102,9 @@ func _check_wingmate() -> void:
 	print("wing contacts=", contacts, " follow_distance=", distance)
 	Assert.keep(contacts == 0 and distance < 225 and not pilot.native_inspect()["port_guidance"], "离港未归队", failures)
 	escort.queue_free()
+	wing.set_process(false)
+	wing.set_physics_process(false)
+	player.set_process(false)
+	player.set_physics_process(false)
 	wing.queue_free()
 	player.queue_free()

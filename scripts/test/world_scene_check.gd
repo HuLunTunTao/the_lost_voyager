@@ -124,4 +124,68 @@ func _run() -> void:
 	RpgSession.start_new_session(false)
 	var fresh := await _ground(&"qiming_hub")
 	check(fresh!=null and RpgSession.state!=session and fresh._station_nodes.has(removed),"新局恢复原场景和主站")
+	await _timing_identity()
+	await _configure_before_tree()
 	done("world_scene")
+
+
+## W02b：入树前注入——候选与全局不同也能完成配置，配置不改任一对象；入树消费注入。
+func _configure_before_tree() -> void:
+	RpgSession.reset()
+	var global := RpgSession.ensure_state()
+	var candidate := UniverseState.create_new()
+	candidate.current_well_id = &"amber_forge"
+	var seq := candidate.ledger.sequence
+	var entries := candidate.tablet.messages.entries.size()
+	var path := RpgCatalog.scene_path_for(&"amber_forge")
+	var ground := (load(path) as PackedScene).instantiate() as GravityWellGround
+	check(not is_same(candidate, global), "候选与已发布会话不同")
+	ground.configure_world(candidate, &"amber_forge")
+	check(is_same(ground._configured_state, candidate) and ground._configured_well_id == &"amber_forge",
+		"入树前配置只保存引用与目标 ID")
+	check(is_same(RpgSession.state, global) and candidate.current_well_id == &"amber_forge"
+		and candidate.ledger.sequence == seq and candidate.tablet.messages.entries.size() == entries,
+		"配置不发布会话也不修改任一对象")
+	check(ground._station_nodes.is_empty() and ground._player == null, "配置不生成实体")
+	RpgSession.state = candidate
+	check(change_scene_to_node(ground) == OK, "注入后交树")
+	var live := await _ground(&"amber_forge")
+	check(live == ground and is_same(ground._state, candidate) and ground._configured_state == null
+		and ground._configured_well_id == &"" and ground._well != null and ground._well.well_id == &"amber_forge",
+		"入树消费注入并绑定候选会话")
+
+
+## W02a：新局/续档的会话身份与时序——调用返回即已发布会话，目标 Ground 首次入树后身份一致。
+func _timing_identity() -> void:
+	RpgSession.reset()
+	var old := RpgSession.ensure_state()
+	old.credits = 12345
+	old.docked_station_id = &"qiming_station"
+	old.current_well_id = &"qiming_hub"
+	var old_credits := old.credits
+	var old_well := old.current_well_id
+	var old_docked := old.docked_station_id
+	var old_seq := old.ledger.sequence
+	var entered: Array = []
+	var observer := func(node: Node) -> void:
+		if node is GravityWellGround: entered.append(node)
+	node_added.connect(observer)
+	RpgSession.start_new_session(false)
+	var candidate := RpgSession.state
+	check(candidate != null and not is_same(candidate, old), "新局调用返回即发布新会话对象")
+	check(entered.is_empty(), "change_scene_to_node 返回时目标 Ground 尚未入树")
+	check(candidate.current_well_id == &"qiming_hub" and candidate.docked_station_id == &""
+		and candidate.last_well_entry_mode == &"undock", "调用返回时会话已提交目标井/离港/进入模式")
+	check(old.credits == old_credits and old.current_well_id == old_well and old.docked_station_id == old_docked
+		and old.ledger.sequence == old_seq, "旧对象未被候选数据覆盖")
+	await process_frame
+	await process_frame
+	node_added.disconnect(observer)
+	check(entered.size() == 1, "目标 Ground 首次入树一次")
+	var ground := current_scene as GravityWellGround
+	check(ground != null and ground == entered[0], "入树观察到的就是当前 Ground")
+	if ground:
+		check(is_same(ground._state, candidate) and is_same(RpgSession.state, candidate)
+			and ground._well.well_id == candidate.current_well_id, "Ground、会话与目标井身份一致")
+	check(old.tablet.messages.get_signal_connection_list("posted").is_empty(), "旧会话 posted 已解绑")
+	check(candidate.tablet.messages.get_signal_connection_list("posted").size() == 1, "新会话 posted 仅连接一次")

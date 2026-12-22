@@ -16,11 +16,12 @@ SOURCES = (
     "scripts/rpg/game_clock.gd",
     "scripts/rpg/game_calendar.gd",
     "scripts/rpg/save/civil_field_contract.gd",
-    "scripts/ui/component/tablet/tablet_session_state.gd",
-    "scripts/ui/component/tablet/notification/tablet_notification_links.gd",
+    "scripts/rpg/tablet/tablet_session_state.gd",
+    "scripts/rpg/tablet/notification/tablet_notification_links.gd",
     "scripts/rpg/rpg_quest_state.gd",
-    "scripts/ui/component/tablet/tablet_open_request.gd",
-    "scripts/ui/component/tablet/notification/tablet_notification_store.gd",
+    "scripts/rpg/tablet/tablet_open_request.gd",
+    "scripts/rpg/tablet/notification/tablet_notification_store.gd",
+    "scripts/test/counted_check_tree.gd",
     "scripts/test/game_clock_check.gd",
 )
 

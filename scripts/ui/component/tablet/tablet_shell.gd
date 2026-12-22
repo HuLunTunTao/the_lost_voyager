@@ -280,6 +280,13 @@ func _accepts(request: TabletOpenRequest) -> bool:
 	return request.station_id.is_empty() or request.station_id == _state.docked_station_id
 
 
+## 已有平板交由 shell 判定；否则要求没有活跃模态且输入未阻塞（两 Ground 共用；参数只有 modal 与 target）。
+static func notification_access(modal: Node, target: TabletOpenRequest) -> bool:
+	if modal is TabletShell:
+		return (modal as TabletShell).can_open_notification(target)
+	return not is_instance_valid(modal) and not PlayerInputService.blocks_notification_hud()
+
+
 func notification_surface_clear() -> bool:
 	if not manager or overlay.visible: return false
 	var app := get_active_app_node()

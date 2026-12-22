@@ -17,6 +17,7 @@ func _run() -> void:
 	_expiry()
 	_people()
 	_natural()
+	_observations()
 	done("coherent_economy")
 
 func _open_trade(s: UniverseState, site: StringName) -> TradePanel:
@@ -321,3 +322,113 @@ func _natural() -> void:
 		print("coherent natural seed=",seed," mined=",s.supply.mined," production=",s.supply.plant.batches,
 			" procurement=",s.supply.procurement," match_mine_last20=",tracks)
 		check(s.supply.mined > 0 and s.supply.plant.batches > 0 and same_accounts(s),"自然种子经济可运行")
+
+
+## E01：固定 seed 的可比较业务投影（只读；不建第二个模拟器，大整数不经浮点 JSON 往返）。
+func _projection_text(s: UniverseState) -> String:
+	return JSON.stringify(_projection_value(s))
+
+
+func _projection_value(s: UniverseState) -> Dictionary:
+	var balances := []
+	for account in s.ledger.balances:
+		balances.append([str(account), int(s.ledger.balances[account])])
+	var journal := []
+	for account in s.ledger.journal.entries:
+		for row: Dictionary in s.ledger.journal.entries[account]:
+			journal.append([str(account), int(row.get("seq", 0)), int(row.get("cycle", 0)),
+				str(row.get("src", "")), str(row.get("dst", "")), int(row.get("amount", 0)),
+				str(row.get("reason", "")), str(row.get("ref", ""))])
+	var regions := []
+	for wid in s.governance.regions:
+		var region := s.governance.regions[wid] as RegionalState
+		regions.append([str(wid), region.tax_bps, int(region.activity.get("tax", 0)),
+			int(region.activity.get("share", 0)), int(region.activity.get("retained", 0)),
+			int(region.activity.get("closing", 0)), int(region.procurement_deliveries), str(region.treasury)])
+	var markets := []
+	for station in s.markets:
+		var market := s.market_for(station) as StationMarketState
+		var entries := []
+		for cid in market.entries:
+			entries.append([str(cid), int(market.entries[cid]["stock"]), int(market.entries[cid]["target_stock"])])
+		markets.append([str(station), str(market.company_id), entries])
+	var trace := []
+	for row: Dictionary in s.supply.trace:
+		trace.append([int(row.id), int(row.cycle), str(row.action), str(row.station), str(row.item),
+			int(row.quantity), str(row.ref), int(row.gross), int(row.tax), int(row.net)])
+	var fleet := []
+	for id in s.economy.fleet.ships:
+		var c := s.economy.fleet.ships[id] as ConvoyState
+		fleet.append([str(id), c.trip, int(c.phase), c.fee, c.remaining, c.quantity,
+			str(c.well), str(c.destination), str(c.station), str(c.contract), str(c.commodity)])
+	var notices := []
+	for row: Dictionary in s.tablet.messages.entries:
+		notices.append([int(row.id), str(row.kind), str(row.get("economic_ref", "")),
+			str(row.target.app), str(row.target.page), str(row.target.filter_id), str(row.target.subject)])
+	return {
+		"clock": [s.clock.cycle, s.clock.seconds, s.clock.remainder],
+		"ledger": [s.ledger.cycle, s.ledger.sequence, s.ledger.net, balances, journal],
+		"regions": regions,
+		"markets": markets,
+		"supply": [s.supply.deposit, s.supply.mined, s.supply.plant.stage, s.supply.plant.batches,
+			s.supply.yard.stage, s.supply.yard.batches, s.supply.procurement, s.supply.deadline,
+			s.supply.hull_serial, s.supply.delivered_hull, s.supply.commissioned, trace],
+		"fleet": fleet,
+		"equity": [s.equity.revision, s.equity.owners],
+		"notices": notices,
+		"rng": [s.economy.rng.seed, s.economy.rng.state],
+	}
+
+
+func _observations() -> void:
+	for seed: int in [47, 9, 131]:
+		var s := UniverseState.create_new(seed)
+		var fresh := _projection_text(s)
+		check(not fresh.is_empty(), "E01 %d 新局投影" % seed)
+		var quote := s.preview_sell(P, IRON, 2)
+		s.preview_buy(M, IRON, 2)
+		check(not quote.is_empty() and _projection_text(s) == fresh, "E01 %d 交易预览不写状态" % seed)
+		var rejected := s.sell_commodity(P, IRON, 2)
+		check(not rejected.ok and _projection_text(s) == fresh, "E01 %d 失败交易没有部分结算" % seed)
+		s.advance_time(12.0)
+		var after_12 := _projection_text(s)
+		check(after_12 != fresh, "E01 %d 跨 12 秒状态变化" % seed)
+		var stepwise := UniverseState.create_new(seed)
+		for i in 12:
+			stepwise.advance_time(1.0)
+		check(_projection_text(stepwise) == after_12, "E01 %d 周期相同的快进与逐秒观察一致" % seed)
+		for i in 3:
+			s.advance_time(12.0)
+		var multi := _projection_text(s)
+		var delivered := false
+		for ship: ConvoyState in s.economy.fleet.ships.values():
+			if ship.history.is_empty():
+				continue
+			var stamp := _projection_text(s)
+			s.economy.fleet.arrive(s, ship, int(ship.history.front().trip))
+			check(_projection_text(s) == stamp, "E01 %d 同一交货不重复结算" % seed)
+			delivered = true
+			break
+		check(delivered, "E01 %d 多周期内有实际交付可复核" % seed)
+		var saved := RpgSaveStore.snapshot(s)
+		check(saved.ok, "E01 %d 写档快照成功" % seed)
+		if not saved.ok:
+			continue
+		var loaded := RpgSaveStore.from_snapshot(saved.data)
+		check(loaded.ok, "E01 %d 写档可读" % seed)
+		if not loaded.ok:
+			continue
+		var reloaded: UniverseState = loaded.state
+		var before_reload := _projection_value(s)
+		var after_reload := _projection_value(reloaded)
+		for key in before_reload:
+			if JSON.stringify(before_reload[key]) != JSON.stringify(after_reload[key]):
+				print("E01 DIFF seed=", seed, " key=", key)
+				print("  before=", JSON.stringify(before_reload[key]).substr(0, 400))
+				print("  after =", JSON.stringify(after_reload[key]).substr(0, 400))
+		check(_projection_text(reloaded) == multi, "E01 %d 写档再读业务投影一致" % seed)
+		reloaded.advance_time(12.0)
+		var continued := _projection_text(reloaded)
+		check(continued != multi, "E01 %d 读档继续推进" % seed)
+		print("E01 seed=", seed, " fresh=", fresh.sha256_text(), " after12=", after_12.sha256_text(),
+			" multi=", multi.sha256_text(), " continued=", continued.sha256_text())

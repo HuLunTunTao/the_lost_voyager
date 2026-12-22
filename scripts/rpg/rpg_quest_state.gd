@@ -33,3 +33,10 @@ func status_label() -> String:
 			return "已完成"
 		_:
 			return ""
+
+
+## 只做“进度取目标上限、达到目标设为可交付（否则进行中）”的状态更新。
+## 电池按当前库存重算、海盗逐次累加仍由调用方各自决定，不合并两种计数器。
+func apply_progress(value: int) -> void:
+	progress = mini(target, value)
+	status = Status.READY_TO_TURN_IN if progress >= target else Status.ACTIVE

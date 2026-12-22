@@ -46,10 +46,19 @@ func _run() -> void:
 		done("rpg_flight_save")
 		return
 	ground._player.position = Vector2(400,400)
+	var previous_session := s
 	check(RpgSession.continue_saved_game(SAVE).ok,"从磁盘读档跳回轨道")
+	var candidate := RpgSession.state
+	check(candidate != null and not is_same(candidate, previous_session), "续档调用返回即发布新会话对象")
 	for i in 6: await process_frame
 	ground = current_scene as GravityWellGround
 	s = RpgSession.state
+	check(ground != null and is_same(ground._state, candidate) and is_same(s, candidate)
+		and ground._well.well_id == WELL, "续档 Ground、会话与目标井身份一致")
+	check(previous_session.current_well_id == WELL and previous_session.docked_station_id == &""
+		and previous_session.tablet.messages.get_signal_connection_list("posted").is_empty(),
+		"续档后旧会话未被候选覆盖且 posted 已解绑")
+	check(candidate.tablet.messages.get_signal_connection_list("posted").size() == 1, "续档新会话 posted 仅连接一次")
 	check(ground!=null and ground._player.position.distance_to(position)<2.0
 		and is_equal_approx(ground._player.rotation,0.5) and ground._player.hp==711 and s.clock.remainder==original,"恢复真实玩家位置、朝向、船体和时钟")
 	var restored := s.station_in(WELL,PORT)

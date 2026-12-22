@@ -1,4 +1,4 @@
-extends "res://scripts/test/supply_route_playthrough_check.gd"
+extends "res://scripts/test/supply_route_test_kit.gd"
 
 const SAVE := "user://parts_delivery_once.sav"
 const SNAPSHOT := "user://parts_delivery_expect.json"

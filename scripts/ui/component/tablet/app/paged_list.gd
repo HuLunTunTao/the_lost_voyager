@@ -18,7 +18,6 @@ var search: LineEdit
 var company_name: LineEdit
 var capital: SpinBox
 var picker: OptionButton
-var _shipping_choice := -1
 var _payout_choice := -1
 var pending := false
 var service: EnterpriseService
@@ -212,7 +211,6 @@ func _page(step: int) -> void:
 func _choose(key: String, tab: int = 0) -> void:
 	if key != selected:
 		feedback.text = ""
-		_shipping_choice = -1
 		_payout_choice = -1
 	selected = key
 	section = tab

@@ -335,14 +335,9 @@ func _personal_trade(parent: VBoxContainer, raw: Dictionary) -> void:
 	var row: Dictionary = raw
 	var incoming: bool = int(row.delta) > 0
 	var card := _card(parent, Color("#3c6268") if incoming else Color("#665744"))
-	var line := _row(card)
-	var cycle := _label(line, GameCalendar.short_label(int(row.cycle)), MUTED, 18)
-	cycle.custom_minimum_size.x = 82
-	var reason := _label(line, str(row.reason), INK, 21)
-	reason.size_flags_horizontal = SIZE_EXPAND_FILL
-	var amount := _label(line, ("+" if incoming else "-") + TabletReceipt.credits(absi(int(row.delta))),
-		MINT if incoming else OUT, 24)
-	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_trade_header(card, int(row.cycle), str(row.reason),
+		("+" if incoming else "-") + TabletReceipt.credits(absi(int(row.delta))),
+		MINT if incoming else OUT)
 	var counterparty := str(row.src) if incoming else str(row.dst)
 	var facts := "对手方  %s  ·  余额 %s" % [
 		FundsService.account_title(state, counterparty), TabletReceipt.credits(int(row.balance))]
@@ -373,13 +368,7 @@ func _org_trade(parent: VBoxContainer, raw: Dictionary) -> void:
 		tone = OUT
 		sign_text = "-"
 	var card := _card(parent, Color("#3c6268") if incoming else Color("#665744") if outgoing else LINE)
-	var line := _row(card)
-	var cycle := _label(line, GameCalendar.short_label(int(row.cycle)), MUTED, 18)
-	cycle.custom_minimum_size.x = 82
-	var reason := _label(line, str(row.reason), INK, 21)
-	reason.size_flags_horizontal = SIZE_EXPAND_FILL
-	var amount := _label(line, sign_text + TabletReceipt.credits(int(row.amount)), tone, 24)
-	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_trade_header(card, int(row.cycle), str(row.reason), sign_text + TabletReceipt.credits(int(row.amount)), tone)
 	var route := "%s  →  %s" % [
 		FundsService.account_title(state, src), FundsService.account_title(state, dst)]
 	if internal:
@@ -398,6 +387,18 @@ func _org_trade(parent: VBoxContainer, raw: Dictionary) -> void:
 	if not PersonDirectory.visible_person(state,actor): return
 	var jump := _button(attribution, "社交档案 · %s" % str(row.actor_name), _open_person.bind(actor))
 	jump.tooltip_text = "在社交 app 查看 %s 的人物详情" % str(row.actor_name)
+
+## 个人交易与组织交易共用的标题行：周期 82 宽 / 原因 21 字号 / 金额 24 字号右对齐。
+func _trade_header(parent: Control, cycle: int, reason: String, amount_text: String, tone: Color) -> HBoxContainer:
+	var line := _row(parent)
+	var cycle_label := _label(line, GameCalendar.short_label(cycle), MUTED, 18)
+	cycle_label.custom_minimum_size.x = 82
+	var reason_label := _label(line, reason, INK, 21)
+	reason_label.size_flags_horizontal = SIZE_EXPAND_FILL
+	var amount := _label(line, amount_text, tone, 24)
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return line
+
 
 func _open_person(actor: String) -> void:
 	if not PersonDirectory.visible_person(state,actor):

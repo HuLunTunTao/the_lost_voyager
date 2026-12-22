@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://scripts/test/automated_check_tree.gd"
 
 ## Headless：合批 MultiMesh 的 custom_aabb 必须覆盖当前所有实例。
 ## 相机远离原点后 AABB 过期会让弹体/激光粒子被视锥剔除，看起来"不显示"。
@@ -37,11 +37,11 @@ func _run() -> void:
 	_check_laser_aabb()
 	if _failures.is_empty():
 		print("batched_multimesh_aabb_check: OK")
-		quit(0)
+		finish_check(0)
 	else:
 		for line in _failures:
 			push_error("batched_multimesh_aabb_check: " + line)
-		quit(1)
+		finish_check(1)
 
 
 func _check_pool_aabb() -> void:

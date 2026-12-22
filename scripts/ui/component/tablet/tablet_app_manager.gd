@@ -130,23 +130,9 @@ func open(req: TabletOpenRequest) -> void:
 			&"enterprise":
 				view.open_request(req)
 			&"contacts":
-				view.profile_id = ""
-				view.selected = req.subject
-				view.asset = req.vessel
-				view.section = 1 if not req.vessel.is_empty() else 0
-				view.trip_target = req.trip
-				view.mode = str(id)
-				view.clear_query()
-				view.cancel_pending()
-				if id == &"contacts" and not req.page.is_empty():
-					view.reveal_offer.call_deferred(req.page)
+				view.open_request(req)
 			&"finance":
-				if req.page == &"stock":
-					view.select_tab(0)
-					view.select_stock(req.subject)
-				else:
-					view.select_tab(1)
-					view.select_company(req.subject)
+				view.open_request(req)
 			&"trade":
 				view._select_commodity(req.subject)
 			&"social":

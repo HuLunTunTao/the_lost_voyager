@@ -486,9 +486,7 @@ func notification_tablet() -> TabletShell:
 func can_open_notification(target: TabletOpenRequest) -> bool:
 	if _state != RpgSession.state or not RpgSession.valid_notification_target(target): return false
 	if target.app in [&"trade",&"refit"] and not _state.station_in(_state.current_well_id,_state.docked_station_id): return false
-	if _active_modal is TabletShell:
-		return (_active_modal as TabletShell).can_open_notification(target)
-	return not is_instance_valid(_active_modal) and not PlayerInputService.blocks_notification_hud()
+	return TabletShell.notification_access(_active_modal, target)
 
 
 func open_notification(target: TabletOpenRequest) -> bool:

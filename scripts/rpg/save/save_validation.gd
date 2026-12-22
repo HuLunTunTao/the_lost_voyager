@@ -29,35 +29,12 @@ static func check(s: UniverseState) -> String:
 			return "货舱"
 	if s.used_cargo()>s.cargo_capacity():
 		return "货舱容量"
-	for id in s.markets:
-		var m := s.markets[id] as StationMarketState
-		if not m or not s.get_station(id) or m.station_id!=id or not s.equity.companies.has(m.company_id):
-			return "市场身份"
-		for cid in m.entries:
-			if not s.commodities.has(cid) or not m.entries[cid] is Dictionary: return "市场商品"
-			var row: Dictionary = m.entries[cid]
-			if not _whole(row,"stock",0,10000000) or not _whole(row,"target_stock",1,10000000) 					or not _whole(row,"base_price",1,10000000) or not row.get("bias") is float or row.bias<0.4 or row.bias>2.5:
-				return "市场库存或报价"
-	for site in s.economy.raw_reserves:
-		if not s.economy.raw_reserves[site] is Dictionary:
-			return "原料储量"
-		for cid in s.economy.raw_reserves[site]:
-			var raw: Variant = s.economy.raw_reserves[site][cid]
-			if not s.commodities.has(cid) or not raw is int or raw<0 or raw>10000000:
-				return "原料储量"
-	for id in s.quests:
-		var q := s.quests[id] as RpgQuestState
-		if not q or q.quest_id!=id or q.status<0 or q.status>RpgQuestState.Status.COMPLETED or q.progress<0 or q.target<1:
-			return "任务与奖励状态"
-	for id in s.equity.owners:
-		if not s.equity.owners[id] is Dictionary: return "股权行"
-		var shares := 0.0
-		for holder in s.equity.owners[id]:
-			var owned: Variant = s.equity.owners[id][holder]
-			if not (owned is int or owned is float) or owned<0 or owned>EquityGraph.TOTAL:
-				return "股权比例"
-			shares += owned
-		if not is_equal_approx(shares,EquityGraph.TOTAL): return "股份总数"
+	var issue := _market_reserves(s)
+	if not issue.is_empty(): return issue
+	issue = _quests(s)
+	if not issue.is_empty(): return issue
+	issue = _equity(s)
+	if not issue.is_empty(): return issue
 	var fares := 0
 	for id in s.economy.fleet.ships:
 		var ship := s.economy.fleet.ships[id] as ConvoyState
@@ -325,6 +302,50 @@ static func check(s: UniverseState) -> String:
 		if not assigned or supply.shipment_ref!="%s/%d" % [assigned.id,assigned.trip] or assigned.contract!=CivilianSupply.CONTRACT_ID:
 			return "公共订单承运"
 	return ""
+
+## 市场身份、商品、库存报价与原料储量；按原调用位置顺序返回首个错误，成功返回空串。
+static func _market_reserves(s: UniverseState) -> String:
+	for id in s.markets:
+		var m := s.markets[id] as StationMarketState
+		if not m or not s.get_station(id) or m.station_id!=id or not s.equity.companies.has(m.company_id):
+			return "市场身份"
+		for cid in m.entries:
+			if not s.commodities.has(cid) or not m.entries[cid] is Dictionary: return "市场商品"
+			var row: Dictionary = m.entries[cid]
+			if not _whole(row,"stock",0,10000000) or not _whole(row,"target_stock",1,10000000) 					or not _whole(row,"base_price",1,10000000) or not row.get("bias") is float or row.bias<0.4 or row.bias>2.5:
+				return "市场库存或报价"
+	for site in s.economy.raw_reserves:
+		if not s.economy.raw_reserves[site] is Dictionary:
+			return "原料储量"
+		for cid in s.economy.raw_reserves[site]:
+			var raw: Variant = s.economy.raw_reserves[site][cid]
+			if not s.commodities.has(cid) or not raw is int or raw<0 or raw>10000000:
+				return "原料储量"
+	return ""
+
+
+## 任务与奖励状态；按原调用位置返回首个错误，成功返回空串。
+static func _quests(s: UniverseState) -> String:
+	for id in s.quests:
+		var q := s.quests[id] as RpgQuestState
+		if not q or q.quest_id!=id or q.status<0 or q.status>RpgQuestState.Status.COMPLETED or q.progress<0 or q.target<1:
+			return "任务与奖励状态"
+	return ""
+
+
+## 股权行、比例与总数；按原调用位置返回首个错误，成功返回空串。
+static func _equity(s: UniverseState) -> String:
+	for id in s.equity.owners:
+		if not s.equity.owners[id] is Dictionary: return "股权行"
+		var shares := 0.0
+		for holder in s.equity.owners[id]:
+			var owned: Variant = s.equity.owners[id][holder]
+			if not (owned is int or owned is float) or owned<0 or owned>EquityGraph.TOTAL:
+				return "股权比例"
+			shares += owned
+		if not is_equal_approx(shares,EquityGraph.TOTAL): return "股份总数"
+	return ""
+
 
 static func _organization(s: UniverseState, id: StringName) -> bool:
 	return s.equity.companies.has(id) or s.governance.governments.has(id)

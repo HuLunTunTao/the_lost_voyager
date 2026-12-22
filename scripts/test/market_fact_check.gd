@@ -1,4 +1,4 @@
-extends "res://scripts/test/supply_route_playthrough_check.gd"
+extends "res://scripts/test/supply_route_test_kit.gd"
 
 const LISTED := &"qiming_commerce"
 const CARRIER := &"stlg"

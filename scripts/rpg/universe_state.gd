@@ -486,6 +486,18 @@ func can_equip_size_on_active_ship(size: WeaponLoadout.Size) -> bool:
 	return active_accepted_sizes().has(size)
 
 
+## 换装共同动作：四槽不足时用 null 补齐（购买与仓库换装共用，不改其它槽）。
+func _pad_weapon_slots(loadout: ShipLoadout) -> void:
+	while loadout.weapons.size() < 4:
+		loadout.weapons.append(null)
+
+
+## 换装共同动作：把指定槽的弹药计数复位为 -1（表示该槽改用新武器默认弹药）。
+func _reset_weapon_ammo(slot_index: int) -> void:
+	if slot_index < active_ship_weapon_ammo.size():
+		active_ship_weapon_ammo[slot_index] = -1
+
+
 func buy_and_equip_weapon(shop_weapon_id: StringName, slot_index: int) -> Dictionary:
 	if slot_index < 0 or slot_index >= 4:
 		return {"ok": false, "reason": "无效武器槽位"}
@@ -505,14 +517,12 @@ func buy_and_equip_weapon(shop_weapon_id: StringName, slot_index: int) -> Dictio
 		return {"ok": false, "reason": "信用点不足（需要 %d）" % price}
 	ledger.external("player", -price, "换装", "", actor_context("player", "个人决定"))
 	var loadout := active_loadout()
-	while loadout.weapons.size() < 4:
-		loadout.weapons.append(null)
+	_pad_weapon_slots(loadout)
 	var previous := loadout.weapons[slot_index]
 	if previous != null:
 		owned_weapons.append(previous)
 	loadout.weapons[slot_index] = template.duplicate(true) as WeaponLoadout
-	if slot_index < active_ship_weapon_ammo.size():
-		active_ship_weapon_ammo[slot_index] = -1
+	_reset_weapon_ammo(slot_index)
 	push_news("机库改装", "自由舰长在启明港完成 %s 换装" % template.display_name, "小红点评：至少这次没用胶带绑炮管。")
 	return {"ok": true, "spent": price, "weapon_name": template.display_name}
 
@@ -529,15 +539,13 @@ func equip_owned_weapon(owned_index: int, slot_index: int) -> Dictionary:
 			"reason": "当前舰船硬点拒绝 %s 规格" % RpgCatalog.size_label(candidate.size if candidate else WeaponLoadout.Size.HEAVY),
 		}
 	var loadout := active_loadout()
-	while loadout.weapons.size() < 4:
-		loadout.weapons.append(null)
+	_pad_weapon_slots(loadout)
 	var previous := loadout.weapons[slot_index]
 	loadout.weapons[slot_index] = candidate
 	owned_weapons.remove_at(owned_index)
 	if previous != null:
 		owned_weapons.append(previous)
-	if slot_index < active_ship_weapon_ammo.size():
-		active_ship_weapon_ammo[slot_index] = -1
+	_reset_weapon_ammo(slot_index)
 	return {"ok": true, "weapon_name": candidate.display_name}
 
 
@@ -647,9 +655,8 @@ func record_pirate_kill(well_id: StringName) -> void:
 		return
 	if q.status != RpgQuestState.Status.ACTIVE:
 		return
-	q.progress = mini(q.target, q.progress + 1)
+	q.apply_progress(q.progress + 1)
 	if q.progress >= q.target:
-		q.status = RpgQuestState.Status.READY_TO_TURN_IN
 		push_news("空域战报", "碎星边缘海盗小队遭自由编队重创", "酒馆赏金板已点亮结算标记。")
 
 	tablet.messages.quest_update(clock.cycle, q, q.status_label())
@@ -708,8 +715,7 @@ func _sync_cargo_quests(notify: bool = true) -> void:
 	if q.status != RpgQuestState.Status.ACTIVE and q.status != RpgQuestState.Status.READY_TO_TURN_IN:
 		return
 	var before := q.progress
-	q.progress = mini(q.target, cargo_qty(&"fusion_cell"))
-	q.status = RpgQuestState.Status.READY_TO_TURN_IN if q.progress >= q.target else RpgQuestState.Status.ACTIVE
+	q.apply_progress(cargo_qty(&"fusion_cell"))
 	if notify and before != q.progress:
 		tablet.messages.quest_update(clock.cycle, q, q.status_label())
 

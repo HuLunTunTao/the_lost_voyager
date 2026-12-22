@@ -3,16 +3,18 @@ extends "res://scripts/ui/component/tablet/app/paged_list.gd"
 
 enum Section { OVERVIEW, ASSETS, VOYAGES, PEOPLE, MONEY, POLICY, INVESTMENTS, MEETINGS }
 const Activity := preload("res://scripts/rpg/company_activity.gd")
+const Voyages := preload("res://scripts/ui/component/tablet/app/enterprise/enterprise_voyages.gd")
+const Meeting := preload("res://scripts/ui/component/tablet/app/enterprise/enterprise_meeting.gd")
 const CompanyLine := preload("res://scripts/ui/component/tablet/app/company_line.gd")
 const PAGE_LENGTH := 8
 const MANAGER_PAGE_LENGTH := 8
 const TABS := ["概况","货运资产","货运航次","人事","财务与股权","经营方针","对外投资","股东会"]
-const MEETING_GOLD := Color("#f0d490")
-const MEETING_MINT := Color("#89dbcc")
-const MEETING_PALE := Color("#b4ced6")
-const MEETING_INK := Color("#e5eee9")
-const MEETING_NO := Color("#ff9b83")
-const MEETING_MUTED := Color("#738d96")
+const MEETING_GOLD := Meeting.GOLD
+const MEETING_MINT := Meeting.MINT
+const MEETING_PALE := Meeting.PALE
+const MEETING_INK := Meeting.INK
+const MEETING_NO := Meeting.NO
+const MEETING_MUTED := Meeting.MUTED
 ## 每种已实现的业务用一个分组接入；不展示尚不存在的行业或按钮。
 const OPERATIONS := [
 	{"id":"freight","title":"货运","assets":Section.ASSETS,"voyages":Section.VOYAGES},
@@ -717,7 +719,7 @@ func _step_voyages(step: int) -> void:
 
 
 func _on_voyage(ship: ConvoyState) -> bool:
-	return ship.phase in [ConvoyState.Phase.OUTBOUND,ConvoyState.Phase.JUMPING,ConvoyState.Phase.INBOUND]
+	return Voyages.on_voyage(ship)
 
 
 func _voyages(_co: CompanyState) -> void:
@@ -749,22 +751,6 @@ func _voyages(_co: CompanyState) -> void:
 	_render_voyage_rows()
 
 
-func _search_voyage(item: Dictionary, q: String) -> bool:
-	if q.is_empty(): return true
-	var ship: ConvoyState = item.ship
-	var entry: Dictionary = item.get("entry",{})
-	var origin: StringName = entry.get("from",ship.origin if not ship.origin.is_empty() else ship.well)
-	var destination: StringName = entry.get("to",ship.destination)
-	var commodity: StringName = entry.get("item",ship.commodity)
-	var good: CommodityDef = state.commodities.get(commodity)
-	var fields := "%s %s %s %s %s %s %s %s #%d" % [
-		ship.id,ship.title,origin,_well_name(origin),destination,_well_name(destination),commodity,
-		good.display_name if good else "空载",item.trip]
-	for part in q.split(" ",false):
-		if not fields.containsn(part): return false
-	return true
-
-
 func _render_voyage_rows() -> void:
 	for child in _voyage_rows.get_children():
 		_voyage_rows.remove_child(child)
@@ -772,28 +758,17 @@ func _render_voyage_rows() -> void:
 	if trip_target >= 0 and asset.is_empty():
 		_note(_voyage_rows,"航次号须配合船舶定位。可用筛选器查阅全部航次。")
 		return
-	var in_flight: Array[Dictionary] = []
-	var history: Array[Dictionary] = []
-	for ship: ConvoyState in service.assets(state,selected):
-		if not asset.is_empty() and asset != ship.id: continue
-		if _on_voyage(ship) and not ship.history.any(func(entry: Dictionary) -> bool: return int(entry.trip)==ship.trip):
-			in_flight.append({"ship":ship,"trip":ship.trip})
-		for trip: Dictionary in ship.history:
-			history.append({"ship":ship,"trip":int(trip.trip),"entry":trip})
-	history.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
-		if a.ship.id == b.ship.id: return a.trip > b.trip
-		return String(a.ship.id) < String(b.ship.id))
+	var found := Voyages.collect(service.assets(state,selected), asset)
+	var in_flight: Array[Dictionary] = found.in_flight
+	var history: Array[Dictionary] = found.history
 	if trip_target >= 0:
-		for item: Dictionary in history+in_flight:
-			if item.trip == trip_target:
-				_voyage_card(item,true)
-				return
-		_note(_voyage_rows,"该航次不再可查；可返回全部航次查看当前记录。")
+		var located := Voyages.locate(history, in_flight, trip_target)
+		if not located.is_empty():
+			_voyage_card(located,true)
+		else:
+			_note(_voyage_rows,"该航次不再可查；可返回全部航次查看当前记录。")
 		return
-	var rows := []
-	if voyage_filter != 2: rows.append_array(in_flight)
-	if voyage_filter != 1: rows.append_array(history)
-	rows = rows.filter(func(item: Dictionary) -> bool: return _search_voyage(item,_voyage_query.strip_edges()))
+	var rows := Voyages.rows(history, in_flight, voyage_filter, _voyage_query, state.commodities, _well_names())
 	if rows.is_empty():
 		_note(_voyage_rows,"没有符合筛选条件的航次。")
 		return
@@ -806,6 +781,13 @@ func _render_voyage_rows() -> void:
 func _well_name(id: StringName) -> String:
 	var well := state.get_well(id)
 	return well.display_name if well else String(id)
+
+
+func _well_names() -> Dictionary:
+	var names := {}
+	for well: GravityWellDef in state.wells.values():
+		names[well.well_id] = well.display_name
+	return names
 
 
 func _voyage_card(item: Dictionary, highlighted := false) -> void:
@@ -1039,34 +1021,20 @@ func _meeting_badge(parent: Control, value: String, tint: Color) -> Label:
 	return label
 
 
-func _meeting_rule_icon(parent: Control, value: String, tint: Color) -> void:
-	_meeting_badge(parent,value,tint)
-
-
 func _meeting_proposal_subject(proposal: CompanyProposal) -> String:
-	if proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER:
-		return "任命 %s 为企业经理" % OrganizationAccess.title(state,proposal.candidate)
-	return "罢免现任经理"
+	return Meeting.proposal_subject(proposal, state)
 
 
 func _meeting_proposal_short(proposal: CompanyProposal) -> String:
-	if proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER:
-		return "任命 " + OrganizationAccess.title(state,proposal.candidate)
-	return "罢免经理"
+	return Meeting.proposal_short(proposal, state)
 
 
 func _meeting_status_color(proposal: CompanyProposal) -> Color:
-	if proposal.status == CompanyProposal.Status.PASSED:
-		return MEETING_MINT
-	if proposal.status == CompanyProposal.Status.REJECTED:
-		return MEETING_NO
-	if proposal.status == CompanyProposal.Status.UNEXECUTED:
-		return MEETING_GOLD
-	return MEETING_GOLD
+	return Meeting.status_color(proposal)
 
 
 func _meeting_rule_label(proposal: CompanyProposal) -> String:
-	return "重大议案 · 至少三分之二" if proposal.rule == CompanyProposal.Rule.SUPERMAJORITY else "普通议案 · 超过 50%"
+	return Meeting.rule_label(proposal)
 
 
 func _meeting_select(proposal_id: int) -> void:
@@ -1085,9 +1053,9 @@ func _meeting(co: CompanyState) -> void:
 	rules.add_theme_constant_override("h_separation",8)
 	rules.add_theme_constant_override("v_separation",6)
 	header.add_child(rules)
-	_meeting_rule_icon(rules,"一股一票",MEETING_MINT)
-	_meeting_rule_icon(rules,"普通议案超过 50%",MEETING_GOLD)
-	_meeting_rule_icon(rules,"重大议案至少三分之二",MEETING_PALE)
+	_meeting_badge(rules,"一股一票",MEETING_MINT)
+	_meeting_badge(rules,"普通议案超过 50%",MEETING_GOLD)
+	_meeting_badge(rules,"重大议案至少三分之二",MEETING_PALE)
 	_meeting_label(header,"达到不可逆结果立即结算；截止时未投按弃权。",MEETING_PALE,16)
 	var current := _row(header)
 	var current_caption := _meeting_label(current,"现任经理",MEETING_PALE,16)
@@ -1314,21 +1282,7 @@ func _meeting_proposal(proposal: CompanyProposal) -> void:
 
 
 func _meeting_vote_parts(votes: Dictionary) -> Array[Dictionary]:
-	var parts: Array[Dictionary] = [
-		{"label":"赞成","value":float(votes.get("yes",0.0)),"color":MEETING_MINT},
-		{"label":"反对","value":float(votes.get("no",0.0)),"color":MEETING_NO},
-		{"label":"主动弃权","value":float(votes.get("abstain",0.0)),"color":MEETING_GOLD},
-	]
-	for key in ["pending","unreached","unvoted","no_representative"]:
-		var value := float(votes.get(key,0.0))
-		if value <= 0.0:
-			continue
-		var label: String = {
-			"pending":"未投票","unreached":"未及投票",
-			"unvoted":"逾期未投","no_representative":"无表决代表",
-		}[key]
-		parts.append({"label":label,"value":value,"color":MEETING_MUTED})
-	return parts
+	return Meeting.vote_parts(votes)
 
 
 func _meeting_stat(parent: Control, value: String, caption: String, color: Color) -> void:
