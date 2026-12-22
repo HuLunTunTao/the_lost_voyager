@@ -24,3 +24,6 @@ CLAUDE.md
 /native/combat/.cache/
 /native/combat/**/*.o
 /native/combat/**/*.os
+
+# Local promotional posters and backups
+/docs/images/voyager_posters/
