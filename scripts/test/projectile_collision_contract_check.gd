@@ -58,6 +58,7 @@ func _run() -> void:
 	for mode in ["native"]:
 		_Probe.enabled = false
 		_check_batch(mode)
+		_check_ship_batch(mode)
 		_check_candidate_order(mode)
 		_check_step_order(mode)
 		_check_death_and_swap(mode)
@@ -117,6 +118,24 @@ func _expect(condition: bool, message: String) -> void:
 func _finish_case(fixture: Fixture, mode: String) -> void:
 	_expect(fixture.combat_roster.last_error.is_empty(), mode + ": native query error")
 	fixture.free()
+
+
+func _check_ship_batch(mode: String) -> void:
+	var fixture := _fixture(mode)
+	var ship := preload("res://scene/entity/ship/ship.tscn").instantiate() as Ship
+	ship.use_player_pilot = false
+	ship.npc_profile = null
+	ship.team_id = 1
+	fixture.add_child(ship)
+	ship.global_position = Vector2(40, 0)
+	fixture.combat_roster.register(ship)
+	ship.took_hit.connect(func() -> void: ship.team_id = 0)
+	_spawn(fixture)
+	_spawn(fixture)
+	fixture.projectile_pool.tick(0.1)
+	_expect(ship.team_id == 0 and fixture.projectile_pool.kinetic_count() == 1,
+		"换队后下一颗弹不能沿用旧的敌舰碰撞数据")
+	_finish_case(fixture, mode)
 
 
 func _check_batch(mode: String) -> void:

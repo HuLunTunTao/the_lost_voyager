@@ -3,6 +3,7 @@
 #include "core/projectile_travel.h"
 #include "godot/candidate/combat_candidate_query.h"
 #include "godot/shared/combat_support.h"
+#include "godot/shared/interface_names.h"
 #include <algorithm>
 #include <cmath>
 #include <godot_cpp/classes/capsule_shape2d.hpp>
@@ -12,6 +13,7 @@
 #include <godot_cpp/classes/rectangle_shape2d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <limits>
+#include <unordered_map>
 
 namespace {
 using namespace godot;
@@ -28,6 +30,79 @@ double segment_distance(Vector2 p, Vector2 a, Vector2 b) {
 	const double t = length > 0.0001 ? std::clamp(double((p - a).dot(ab)) / length, 0.0, 1.0) : 0.0;
 	return p.distance_squared_to(a + ab * npc::to_real(t));
 }
+double collision_radius_squared(Node2D *node, bool ship) {
+	double radius;
+	if (ship) {
+		radius = std::max(double(node->call(npc::symbols().hull_radius)), 16.0);
+	} else {
+		const auto scale = node->get_global_scale();
+		radius = 30.0 * std::max(std::abs(double(scale.x)), std::abs(double(scale.y)));
+	}
+	radius += 7.0;
+	return radius * radius;
+}
+
+// 仅在本 tick 两次伤害回调之间借用数值。自定义脚本仍逐次执行原来的存活、几何查询。
+struct CircleTarget {
+	Vector2 origin;
+	double radius_squared;
+	int64_t team;
+	uint64_t parent;
+};
+class CollisionBatch {
+	std::unordered_map<uint64_t, CircleTarget> _circles;
+	struct BuildingPosition {
+		uint64_t id;
+		Vector2 origin;
+	};
+	std::vector<BuildingPosition> _buildings;
+	bool _ready = false;
+
+public:
+	void invalidate() {
+		_circles.clear();
+		_buildings.clear();
+		_ready = false;
+	}
+	const auto &buildings(const Array &list) {
+		if (!_ready) {
+			for (int64_t i = 0; i < list.size(); ++i) {
+				auto *node = Object::cast_to<Node2D>(npc::validated_object(list[i]));
+				if (node)
+					_buildings.push_back({npc::id(node), node->get_global_position()});
+			}
+			_ready = true;
+		}
+		return _buildings;
+	}
+	const CircleTarget *find(uint64_t handle) const {
+		auto it = _circles.find(handle);
+		return it == _circles.end() ? nullptr : &it->second;
+	}
+	bool collect(uint64_t handle) {
+		if (find(handle))
+			return true;
+		auto *node = Object::cast_to<Node2D>(npc::resolve(handle));
+		if (!node)
+			return false;
+		Ref<Script> script = node->get_script();
+		const auto name = script.is_valid() ? script->get_global_name() : StringName();
+		const bool ship = name == npc::symbols().type_ship || name == npc::symbols().type_battlecruiser;
+		if (!ship && (name != npc::symbols().type_station_turret || !node->is_in_group("station_turret")))
+			return npc::live(node) != nullptr;
+		if (npc::boolean(node, ship ? npc::symbols().is_dead : npc::symbols().is_destroyed))
+			return false;
+		const auto origin = node->get_global_position();
+		const auto team = npc::integer(node, npc::symbols().team_id);
+		const auto parent = ship ? 0 : npc::id(node->get_parent());
+		const double radius_squared = collision_radius_squared(node, ship);
+		if (!npc::resolve(handle))
+			return false;
+		_circles.emplace(handle, CircleTarget{origin, radius_squared, team, parent});
+		return true;
+	}
+};
+
 bool body_hit(uint64_t handle, Vector2 a, Vector2 b) {
 	Object *body = npc::resolve(handle);
 	auto *node = Object::cast_to<Node2D>(body);
@@ -37,18 +112,8 @@ bool body_hit(uint64_t handle, Vector2 a, Vector2 b) {
 	const bool ship = npc::kind(body, "Ship");
 	if (ship || node->is_in_group("station_turret")) {
 		const Vector2 origin = node->get_global_position();
-		double radius = 24.0;
-		if (ship) {
-			radius = std::max(double(body->call("hull_radius")), 16.0);
-			if (!npc::resolve(handle)) {
-				return false;
-			}
-		} else {
-			const auto scale = node->get_global_scale();
-			radius = 30.0 * std::max(std::abs(double(scale.x)), std::abs(double(scale.y)));
-		}
-		radius += 7.0;
-		return segment_distance(origin, a, b) <= radius * radius;
+		const double radius_squared = collision_radius_squared(node, ship);
+		return npc::resolve(handle) && segment_distance(origin, a, b) <= radius_squared;
 	}
 	const auto shapes = npc::shapes(body);
 	for (const auto &shape : shapes) {
@@ -201,6 +266,7 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 	bool ok = true;
 	// 同批未命中时复用索引；伤害回调可能注销、移动或新增实体。
 	Ref<CombatCandidateQuery> query;
+	CollisionBatch batch;
 	std::size_t index = 0;
 	while (index < _storage.size() && !_cancel_requested && npc::resolve(bridge_id)) {
 		_storage.at(index).life = static_cast<float>(double(_storage.at(index).life) - delta);
@@ -244,8 +310,8 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 				if (_cancel_requested) {
 					break;
 				}
-				if (auto *live = npc::live(npc::resolve(static_cast<uint64_t>(id)))) {
-					_candidates.push_back(npc::id(live));
+				if (batch.collect(static_cast<uint64_t>(id))) {
+					_candidates.push_back(static_cast<uint64_t>(id));
 				}
 			}
 		}
@@ -257,6 +323,12 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 		for (int32_t s = 0; s < steps && !hit && !_cancel_requested; ++s) {
 			const Vector2 b = a + step;
 			for (const auto id : _candidates) {
+				if (const auto *circle = batch.find(id)) {
+					if (circle->team == bullet.team || id == bullet.owner ||
+						(bullet.host && (bullet.host == id || bullet.host == circle->parent)) ||
+						!(segment_distance(circle->origin, a, b) <= circle->radius_squared))
+						continue;
+				}
 				Object *target = npc::resolve(id);
 				if (target && !npc::kind(target, "Building") &&
 					try_target(bullet, id, a, b, bridge_id, _cancel_requested)) {
@@ -264,11 +336,11 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 					break;
 				}
 			}
-			for (int64_t n = 0; n < buildings.size() && !hit && !_cancel_requested; ++n) {
-				Object *target = npc::validated_object(buildings[n]);
-				if (Object::cast_to<Node2D>(target) && a.distance_squared_to(npc::position(target)) <= 250000.0) {
-					hit = try_target(bullet, npc::id(target), a, b, bridge_id, _cancel_requested);
-				}
+			for (const auto &building : batch.buildings(buildings)) {
+				if (hit || _cancel_requested)
+					break;
+				if (a.distance_squared_to(building.origin) <= 250000.0)
+					hit = try_target(bullet, building.id, a, b, bridge_id, _cancel_requested);
 			}
 			if (!hit && !_cancel_requested) {
 				auto *space = Object::cast_to<PhysicsDirectSpaceState2D>(npc::resolve(space_id));
@@ -296,6 +368,7 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 		}
 		_storage.at(index).position = value(a);
 		if (hit) {
+			batch.invalidate();
 			query.unref();
 			_storage.retire(index);
 			++_retired;
