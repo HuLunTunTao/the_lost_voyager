@@ -97,6 +97,15 @@ func _initialize() -> void:
 		_Assert.keep(roster.ships.has(ships[2]), "revived ship was not re-registered", failures)
 
 		_check_team_buckets(roster, failures)
+		# 注销再注册后，数组交换删除的顺序不一定是首次注册顺序。
+		for ship in ships:
+			ship.team_id = 0
+		ships[1].team_id = 1
+		ships[2].team_id = 1
+		ships[1].global_position = Vector2(-100, 0)
+		ships[2].global_position = Vector2(100, 0)
+		_Assert.keep(roster.nearest_hostile_combatant(Vector2.ZERO, 0, null) == ships[1], "同距按注册顺序", failures)
+		_Assert.keep(roster.nearest_hostile_combatant(Vector2.ZERO, 0, ships[1]) == ships[2], "排除自身", failures)
 		# 构造旧的提前结束反例，不从名册读取参照。
 		ships[0].global_position = Vector2(-1, 128)
 		ships[0].team_id = 1

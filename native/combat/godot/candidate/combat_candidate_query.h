@@ -24,6 +24,8 @@ protected:
 	static void _bind_methods();
 
 public:
+	static godot::Object *nearest_combatant(const godot::Array &units, const godot::Dictionary &entries,
+											godot::Vector2 origin, int64_t team, godot::Object *except, double radius);
 	static godot::Object *nearest_station_ship(const godot::Array &ships, godot::Vector2 origin, int64_t team,
 											   double radius);
 	enum class QueryStatus : uint8_t { OK, NOT_READY, INVALID_INPUT, UNSUPPORTED_RANGE, OUTPUT_FAILURE };

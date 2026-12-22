@@ -35,7 +35,43 @@ godot::Object *CombatCandidateQuery::nearest_station_ship(const godot::Array &sh
 	return npc::resolve(target);
 }
 
+// 全场感知不遍历 129×129 个格子。只对可能更近的单位查阵营、存活及原注册顺序。
+godot::Object *CombatCandidateQuery::nearest_combatant(const godot::Array &units, const godot::Dictionary &entries,
+													   godot::Vector2 origin, int64_t team, godot::Object *except,
+													   double radius) {
+	if (!origin.is_finite() || !std::isfinite(radius) || radius < 0)
+		return nullptr;
+	double best = radius * radius;
+	uint64_t target = 0;
+	int64_t best_order = std::numeric_limits<int64_t>::max();
+	for (int64_t i = 0; i < units.size(); ++i) {
+		auto *node = godot::Object::cast_to<godot::Node2D>(npc::validated_object(units[i]));
+		if (!node || node == except)
+			continue;
+		const double distance = origin.distance_squared_to(node->get_global_position());
+		if (!(distance < best || (target && distance == best)))
+			continue;
+		const auto handle = npc::id(node);
+		if (npc::integer(node, npc::symbols().team_id) == team || !npc::live(npc::resolve(handle)))
+			continue;
+		const godot::Variant entry = entries.get(handle, godot::Variant());
+		if (entry.get_type() != godot::Variant::DICTIONARY)
+			continue;
+		const int64_t order = godot::Dictionary(entry).get("order", 0);
+		if (distance == best && order >= best_order)
+			continue;
+		best_order = order;
+		best = distance;
+		target = handle;
+	}
+	return npc::resolve(target);
+}
+
 void CombatCandidateQuery::_bind_methods() {
+	godot::ClassDB::bind_static_method(
+		"CombatCandidateQuery",
+		godot::D_METHOD("nearest_combatant", "units", "entries", "origin", "team", "except", "radius"),
+		&CombatCandidateQuery::nearest_combatant);
 	godot::ClassDB::bind_static_method("CombatCandidateQuery",
 									   godot::D_METHOD("nearest_station_ship", "ships", "origin", "team", "radius"),
 									   &CombatCandidateQuery::nearest_station_ship);

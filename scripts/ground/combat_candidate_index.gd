@@ -44,7 +44,7 @@ func active_backend() -> String:
 	return "native"
 
 
-func collect(cells: Dictionary, entry_count: int, cell_size: float, from: Vector2, radius: float, out: Array) -> int:
+func validate_query(cell_size: float, from: Vector2, radius: float) -> int:
 	var backend := active_backend()
 	if backend != "native":
 		return _candidate_fail("CombatCandidateQuery unavailable")
@@ -54,6 +54,13 @@ func collect(cells: Dictionary, entry_count: int, cell_size: float, from: Vector
 	if cell_radius > 64 or absf(floor(from.x / cell_size)) > 2147483647 - cell_radius or absf(floor(from.y / cell_size)) > 2147483647 - cell_radius:
 		last_query_status = "unsupported_range"
 		last_error = "candidate query outside native range"
+		return REJECTED
+	last_query_status = "ok"
+	return HANDLED
+
+
+func collect(cells: Dictionary, entry_count: int, cell_size: float, from: Vector2, radius: float, out: Array) -> int:
+	if validate_query(cell_size, from, radius) != HANDLED:
 		return REJECTED
 	if not _prepare_candidate_index(cells, entry_count, cell_size):
 		return REJECTED

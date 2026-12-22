@@ -156,7 +156,7 @@ func nearest_hostile_ship(from: Vector2, team_id: int, max_range: float) -> Ship
 	_flush_pending()
 	if detailed_stats_enabled:
 		query_stats["queries"] += 1
-	var found := _nearest_from_native(from, team_id, max_range, true, null) as Ship
+	var found := _nearest_ship_from_native(from, team_id, max_range)
 	_Probe.end(&"CombatRoster.nearest_hostile_ship", started)
 	return found
 
@@ -166,7 +166,9 @@ func nearest_hostile_combatant(from: Vector2, team_id: int, except: Combatant) -
 	_flush_pending()
 	if detailed_stats_enabled:
 		query_stats["queries"] += 1
-	var found := _nearest_from_native(from, team_id, INF, false, except) as Combatant
+	var found: Combatant
+	if _candidates.validate_query(CELL, from, NATIVE_MAX_RADIUS) == CandidateResult.HANDLED:
+		found = CombatCandidateQuery.nearest_combatant(combatants, _entries, from, team_id, except, NATIVE_MAX_RADIUS) as Combatant
 	_Probe.end(&"CombatRoster.nearest_hostile_combatant", started)
 	return found
 
@@ -436,7 +438,7 @@ func _cell(pos: Vector2) -> Vector2i:
 	return Vector2i(int(floor(pos.x / CELL)), int(floor(pos.y / CELL)))
 
 
-func _nearest_from_native(from: Vector2, team_id: int, max_range: float, ships_only: bool, except: Combatant):
+func _nearest_ship_from_native(from: Vector2, team_id: int, max_range: float) -> Ship:
 	var radius := NATIVE_MAX_RADIUS if max_range == INF or max_range > NATIVE_MAX_RADIUS else max_range
 	var found: Array = []
 	if _collect_native_candidates(from, radius, found) != CandidateResult.HANDLED:
@@ -445,14 +447,8 @@ func _nearest_from_native(from: Vector2, team_id: int, max_range: float, ships_o
 	var best_d := radius * radius
 	var best_order := 9223372036854775807
 	for item in found:
-		var live := item as Combatant
-		if live == null or live == except or live.team_id == team_id:
-			continue
-		if ships_only and not (live is Ship):
-			continue
-		if not ships_only and live.is_combat_dead():
-			continue
-		if ships_only and (live as Ship).is_dead:
+		var live := item as Ship
+		if live == null or live.team_id == team_id or live.is_dead:
 			continue
 		var d := from.distance_squared_to(live.global_position)
 		if max_range < INF and d > max_range * max_range:
