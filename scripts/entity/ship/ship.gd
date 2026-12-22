@@ -288,8 +288,9 @@ func _toward_aim(delta: float) -> void:
 		return
 	var angle := toward_direction.angle()
 	var max_step := rotation_speed * delta
-	var delta_angle := wrapf(angle - rotation_node.rotation, -PI, PI)
-	rotation_node.rotation += clamp(delta_angle, -max_step, max_step)
+	var current := rotation_node.rotation
+	var delta_angle := wrapf(angle - current, -PI, PI)
+	rotation_node.rotation = current + clampf(delta_angle, -max_step, max_step)
 
 
 func set_weapons_armed(armed: bool) -> void:
@@ -334,25 +335,29 @@ func _try_fire(cmd: ShipCommand) -> void:
 		return
 	if bool(get_meta(&"bench_block_fire", false)):
 		return
-	var direction := facing_direction()
+	# 同一条指令的齐射共享开火前朝向，空闲时不计算方向。
+	var direction := Vector2.ZERO
 	for i in mini(4, weapon_slots.size()):
 		if i < cmd.fire_slots.size() and cmd.fire_slots[i]:
+			if direction == Vector2.ZERO:
+				direction = facing_direction()
 			weapon_slots[i].try_fire(direction, team_id)
 
 
 func _tick_heat(delta: float, thrust_amount: float) -> void:
-	if overheat_disabled or heat_capacity <= 0.0:
-		cooling_remaining = heat_capacity
+	var capacity := heat_capacity
+	if overheat_disabled or capacity <= 0.0:
+		cooling_remaining = capacity
 		overheated = false
 		return
 	# 满热后必须先散热到一半，避免持续按住时在临界值反复切换。
 	if thrust_amount > 0.0:
 		cooling_remaining = maxf(0.0, cooling_remaining - loadout.heat_per_second * thrust_amount * delta)
 	else:
-		cooling_remaining = minf(heat_capacity, cooling_remaining + loadout.cooling_per_second * delta)
+		cooling_remaining = minf(capacity, cooling_remaining + loadout.cooling_per_second * delta)
 	if cooling_remaining <= 0.0:
 		overheated = true
-	elif cooling_remaining >= heat_capacity * 0.5:
+	elif cooling_remaining >= capacity * 0.5:
 		overheated = false
 
 
@@ -441,15 +446,16 @@ func is_combat_dead() -> bool:
 
 
 func _tick_shield(delta: float) -> void:
-	if is_dead or shield_max <= 0.0:
+	var maximum := shield_max
+	if is_dead or maximum <= 0.0:
 		return
 	_since_last_hit += delta
 	if _since_last_hit < shield_regen_delay:
 		return
-	if shield >= shield_max:
-		shield = shield_max
+	if shield >= maximum:
+		shield = maximum
 		return
-	shield = minf(shield_max, shield + shield_regen_per_sec * delta)
+	shield = minf(maximum, shield + shield_regen_per_sec * delta)
 
 
 func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:

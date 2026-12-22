@@ -129,9 +129,11 @@ func unregister(combatant: Combatant) -> void:
 
 
 func mark_transform_dirty(combatant: Combatant) -> void:
+	if combatant == null:
+		return
 	var started := Time.get_ticks_usec() if detailed_stats_enabled else 0
-	if combatant != null and _entries.has(combatant.get_instance_id()):
-		var id := combatant.get_instance_id()
+	var id := combatant.get_instance_id()
+	if _entries.has(id):
 		if detailed_stats_enabled:
 			query_stats["transform_notifications"] += 1
 			if _pending_transforms.has(id):
@@ -376,9 +378,10 @@ func _flush_pending() -> void:
 		if not is_instance_valid(item):
 			continue
 		var combatant: Combatant = item
-		if not _entries.has(combatant.get_instance_id()):
+		var id := combatant.get_instance_id()
+		if not _entries.has(id):
 			continue
-		var entry: Dictionary = _entries[combatant.get_instance_id()]
+		var entry: Dictionary = _entries[id]
 		var new_cell := _cell(combatant.global_position)
 		if new_cell == entry["cell"]:
 			continue
@@ -435,7 +438,7 @@ func _grid_remove(grid: Dictionary, cell: Vector2i, node: Combatant) -> void:
 
 
 func _cell(pos: Vector2) -> Vector2i:
-	return Vector2i(int(floor(pos.x / CELL)), int(floor(pos.y / CELL)))
+	return Vector2i(floori(pos.x / CELL), floori(pos.y / CELL))
 
 
 func _nearest_ship_from_native(from: Vector2, team_id: int, max_range: float) -> Ship:
