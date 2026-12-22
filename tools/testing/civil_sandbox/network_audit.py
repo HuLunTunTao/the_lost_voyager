@@ -28,7 +28,7 @@ def verify_snapshot(state, snap, cycle):
             raise ValueError(f"T{cycle}.{k}: expected {state[k]!r}, got {snap[k]!r}")
 
 
-def reconcile(report, cfg):
+def reconcile(report, cfg, payments=None):
     state = reset_state(cfg)
     verify_snapshot(state,field(report,"opening","report"),0)
     stock, cash, cargo = state["stock"],state["balances"],state["cargo"]
@@ -63,13 +63,21 @@ def reconcile(report, cfg):
         due_routes={r for r,c in cargo.items() if c["qty"] and c["due"]<=t}
         pivot=(t-1)%len(scheduled)
         dispatch_queue=iter(scheduled[pivot:]+scheduled[:pivot])
+        if payments:
+            payments.begin(t)
         last_phase=-1
         for i,e in enumerate(groups[t]):
             p = f"T{t}.events[{i}]"; kind = field(e,"kind",p)
             action=e.get("action") if kind=="blocked" else kind
+            if payments and action=="consume_blocked":
+                action="consume"
             phase={"demand":0,"source_release":1,"batch_started":1,"batch_completed":1,"delivery":2,"consume":3,"dispatch":4}.get(action,-1)
             check(phase>=0 and phase>=last_phase,p,"unknown action or inconsistent cycle phase")
             last_phase=phase
+            if payments:
+                payments.observe(e,p,state,wants,reserved,phase)
+                if kind=="consume_blocked":
+                    continue
             if action=="dispatch":
                 expected=next((r for r in dispatch_queue if wants(r)),None)
                 exact(e["route"],expected,p+".dispatch_due")
@@ -160,6 +168,8 @@ def reconcile(report, cfg):
                     breakdown[cfg["treasury"]]["tax_receipts"]+=tax
                     suffix="sale"
                 exact(e["ref"],f"{rid}/{shipment}/{suffix}",p+".ref")
+                if payments:
+                    continue  # extended postings already reconciled, including escrow
                 state["ledger_sequence"],delta=balances_from_legs(e,[l for l in legs if l[2]],state["ledger_sequence"],p)
                 for account,n in delta.items():
                     cash[account]+=n
@@ -179,6 +189,8 @@ def reconcile(report, cfg):
         for s,goods in stock.items():
             for g,n in goods.items():
                 check(n+reserved[s][g]<=2*scenarios[s]["goods"][g]["target"],f"T{t}.{s}.{g}","market + incoming exceeds room")
+        if payments:
+            payments.finish(state)
         verify_snapshot(state,snap,t)
     verify_snapshot(state,report["final"],cycles)
     for r,m in metrics.items():
@@ -192,6 +204,8 @@ def reconcile(report, cfg):
     actual_needs = joint_input_needs(sunk,bounds["prefabricated_or_released"],bounds["shared_input_rules"])
     for g,n in actual_needs.items():
         check(n<=bounds["per_good_units_ever_available_cap"][g],g,"joint consumption violates the shared input envelope")
+    if payments:
+        breakdown = payments.breakdown
     for a,flows in breakdown.items():
         exact(cash[a]-cash_open[a],sum(flows.values()),a+".cash_source_breakdown")
     gross_by_good, carrier_margin = Counter(),Counter()
@@ -213,19 +227,25 @@ def reconcile(report, cfg):
 BLOCKED={("dispatch",s) for s in ("source_stock","carrier_cash","destination_room","capacity")} | {("delivery","buyer_cash")}
 
 
-def summarize(report,cfg):
+def verify_identity(report,cfg,schema,model):
     import network
     network.validate(cfg)
+    exact("civil_payments" in cfg, schema == 3, "scenario.payment_schema")
     exact(canonical(report["scenario"]),canonical(cfg),"network.scenario")
     exact(report["scenario_sha256"],digest(cfg),"network.scenario_sha256")
-    exact(integer(report["schema_version"],"schema_version"),2,"schema_version")
+    exact(integer(report["schema_version"],"schema_version"),schema,"schema_version")
     for k in ("cycles","seed"):
         exact(integer(report[k],k),cfg[k],k)
-    source_provenance(report,network.MODEL)
+    source_provenance(report,model)
     support={network.SUPPORT:hashlib.sha256((ROOT/network.SUPPORT).read_bytes()).hexdigest()}
     exact(report["support_sha256"],support,"network.support_sha256")
     check(type(report.get("engine")) is str and report["engine"],"report.engine","missing engine identity")
     exact(report["driver_sha256"],hashlib.sha256((HERE/"network.py").read_bytes()).hexdigest(),"network.driver_sha256")
+
+
+def summarize(report,cfg):
+    import network
+    verify_identity(report,cfg,2,network.MODEL)
     result=reconcile(report,cfg)
     result.update(scenario_sha256=report["scenario_sha256"],trace_fingerprint=digest(report),engine=report["engine"])
     return result
