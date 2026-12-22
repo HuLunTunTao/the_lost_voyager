@@ -31,10 +31,10 @@ var SCHEMA := {
 	"forge_refit": [PublicForgeRefit,CivilFields.PERSISTED.forge_refit],
 	"industry": [IndustryOrder,CivilFields.PERSISTED.industry],
 	"market": [StationMarketState,CivilFields.PERSISTED.market],
-	"quest": [RpgQuestState,"quest_id title description giver_person_id status progress target reward_credits reward_note"],
+	"quest": [RpgQuestState,CivilFields.PERSISTED.quest],
 	"organization": [MilitaryOrganization,"id title superior office commander"],
-	"tablet": [TabletSessionState,"running recent desktop service_station pages wallpaper widgets messages"],
-	"messages": [TabletNotificationStore,"entries _serial"],
+	"tablet": [TabletSessionState,CivilFields.PERSISTED.tablet],
+	"messages": [TabletNotificationStore,CivilFields.PERSISTED.messages],
 	"disputes": [JurisdictionDisputes,CivilFields.PERSISTED.disputes],
 	"dispute": [JurisdictionCase,CivilFields.PERSISTED.dispute],
 	"refinery": [CivilianRefinery,CivilFields.PERSISTED.refinery],
@@ -57,7 +57,7 @@ var SCHEMA := {
 	"facility_registry": [FacilityRegistry,CivilFields.PERSISTED.facility_registry],
 	"facility_title": [FacilityTitle,CivilFields.PERSISTED.facility_title],
 	"facility_offer": [FacilityOffer,CivilFields.PERSISTED.facility_offer],
-	"request": [TabletOpenRequest,"app source subject vessel trip filter_id page station_id well_id company_id term_id previous"],
+	"request": [TabletOpenRequest,CivilFields.PERSISTED.request],
 }
 
 var error := ""

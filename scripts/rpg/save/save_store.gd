@@ -37,31 +37,10 @@ static func _sha(bytes: PackedByteArray) -> PackedByteArray:
 	return hasher.finish()
 
 static func _refs(messages: TabletNotificationStore) -> Dictionary:
-	var out := {}
-	for name in ["_active","_offers","_meetings"]:
-		var map := {}
-		for key in messages.get(name):
-			var row: Dictionary = messages.get(name)[key]
-			if messages.entries.has(row):
-				map[key] = row.id
-		out[name] = map
-	return out
+	return messages.save_reference_ids()
 
 static func _restore_refs(messages: TabletNotificationStore, refs: Dictionary) -> bool:
-	var ids := {}
-	for row in messages.entries:
-		if not row.get("id") is int or row.id<=0 or row.id>messages._serial or ids.has(row.id) or not row.get("target") is TabletOpenRequest:
-			return false
-		if not row.get("pending") is bool or not row.get("read") is bool: return false
-		ids[row.id] = row
-	for name in ["_active","_offers","_meetings"]:
-		if not refs.get(name) is Dictionary: return false
-		var map := {}
-		for key in refs[name]:
-			if not ids.has(refs[name][key]): return false
-			map[key] = ids[refs[name][key]]
-		messages.set(name,map)
-	return true
+	return messages.restore_reference_ids(refs)
 
 static func snapshot(s: UniverseState) -> Dictionary:
 	if s.has_meta(CIVIC_BENCH_EPHEMERAL):

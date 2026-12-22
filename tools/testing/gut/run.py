@@ -34,11 +34,15 @@ SOURCES = (
     "scripts/rpg/save/save_catalog_growth.gd",
     "scripts/rpg/save/civil_field_contract.gd",
     "scripts/rpg/station_market_state.gd",
+    "scripts/rpg/rpg_quest_state.gd",
+    "scripts/ui/component/tablet/tablet_open_request.gd",
+    "scripts/ui/component/tablet/notification/tablet_notification_links.gd",
 )
 
 
 # Only contract-critical coverage belongs here; additional tests need no registry.
 REQUIRED_CASES = {
+    ("tests/test_civil_field_contract.gd", "test_root_projections_never_shadow_their_persistent_authority"),
     ("tests/test_civil_field_contract.gd", "test_new_registry_tag_cannot_bypass_the_contract_by_omission"),
     ("tests/test_civil_field_contract.gd", "test_actual_civil_models_have_one_owner_per_instance_field"),
     ("tests/test_civil_field_contract.gd", "test_undeclared_or_removed_property_fails_without_changing_wire_format"),

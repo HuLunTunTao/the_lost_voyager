@@ -1,6 +1,8 @@
 class_name TabletNotificationStore
 extends RefCounted
 
+const SaveLinks := preload("res://scripts/ui/component/tablet/notification/tablet_notification_links.gd")
+
 signal changed
 signal posted(row: Dictionary)
 
@@ -9,6 +11,22 @@ var _active: Dictionary = {}
 var _offers: Dictionary = {}
 var _meetings: Dictionary = {}
 var _serial := 0
+
+
+## 这里是三个通知索引的唯一恢复入口；读取同一记录的多个索引保留别名。
+func save_reference_ids() -> Dictionary:
+	var indexes := {}
+	for name: String in SaveLinks.FIELDS:
+		indexes[name] = get(name)
+	return SaveLinks.encode(entries, indexes)
+
+func restore_reference_ids(refs: Dictionary) -> bool:
+	var resolved := SaveLinks.resolve(entries, _serial, refs)
+	if resolved.is_empty():
+		return false
+	for name: String in SaveLinks.FIELDS:
+		set(name, resolved[name])
+	return true
 
 
 ## text 供标题栏和桌面使用，消息中心保留事件发生时的来源、标题与摘要。

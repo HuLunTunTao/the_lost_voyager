@@ -1,5 +1,7 @@
 extends "res://scripts/test/automated_check_tree.gd"
 
+const Fields := preload("res://scripts/rpg/save/civil_field_contract.gd")
+
 var failures := 0
 var checks := 0
 
@@ -59,6 +61,7 @@ func _run() -> void:
 	check(s.clock.cycle == 1 and s.ledger.cycle == 1, "时钟周期边界仍驱动经济系统")
 	check(s.clock.cycle == 1, "经济系统不另行推进周期")
 	_check_receipt_at_publication(s)
+	_check_notification_restore()
 	var small_steps := _offer_transitions(false)
 	var large_step := _offer_transitions(true)
 	check(small_steps == [[1, true, &"900001"], [2, false, &""]], "短时待办保留产生与过期两次通知")
@@ -104,3 +107,26 @@ func _offer_transitions(batched: bool) -> Array[Array]:
 	check(rows.size() == 2 and rows.all(func(row: Dictionary) -> bool: return not row.pending),
 		"快进后历史保留两项，已过期待办不可重复执行")
 	return seen
+
+
+## 存档读写门禁：三个索引共享正文，但坏的末尾索引不能污染已存在的会话。
+func _check_notification_restore() -> void:
+	var store := TabletNotificationStore.new()
+	var quest := RpgQuestState.new()
+	store.quest_update(1, quest, "已接受")
+	store.quest_update(2, quest, "有进展")
+	var newer: Dictionary = store.entries[0]
+	var older: Dictionary = store.entries[1]
+	var valid := {"_active": {"one": older.id}, "_offers": {7: older.id}, "_meetings": {8: newer.id}}
+	check(Fields.audit_script("messages", TabletNotificationStore).is_empty()
+		and Fields.audit_script("tablet", TabletSessionState).is_empty(), "通知、平板实例属性完整分类")
+	check(store.restore_reference_ids(valid) and store.save_reference_ids() == valid, "仅凭现有通知 ID 恢复所有索引")
+	check(is_same(store._active.get("one"), older) and is_same(store._offers.get(7), older)
+		and is_same(store._meetings.get(8), newer), "同一通知的多个索引别名指向 entries 中的原记录")
+	var invalid := {"_active": {"replacement": newer.id}, "_offers": {}, "_meetings": {8: 9999}}
+	check(not store.restore_reference_ids(invalid), "最后一个映射含未知通知应拒绝")
+	check(store.save_reference_ids() == valid and is_same(store._active.get("one"), older)
+		and is_same(store._meetings.get(8), newer), "拒绝时所有原有引用保持不变")
+	var empty := {"_active": {}, "_offers": {}, "_meetings": {}}
+	check(store.restore_reference_ids(empty) and store.save_reference_ids() == empty
+		and store.entries.size() == 2, "合法空索引不清除通知正文")

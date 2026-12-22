@@ -1,5 +1,7 @@
 extends RefCounted
 
+const NoticeLinks := preload("res://scripts/ui/component/tablet/notification/tablet_notification_links.gd")
+
 ## 当前存档协议的民事记录。PERSISTED 的顺序也是写档顺序；改名、删项、改类型均须迁移。
 ## 只允许显式字段进入载荷；不因运行时反射发现新 var 就自动写盘。
 const PERSISTED := {
@@ -42,19 +44,23 @@ const PERSISTED := {
 	"facility_registry": "titles offers next_id",
 	"facility_title": "station owner serial date source",
 	"facility_offer": "id station seller buyer awaiting revised title_serial compensation deadline answer_at status note",
+	"quest": "quest_id title description giver_person_id status progress target reward_credits reward_note",
+	"tablet": "running recent desktop service_station pages wallpaper widgets messages",
+	"messages": "entries _serial",
+	"request": "app source subject vessel trip filter_id page station_id well_id company_id term_id previous",
 }
 
 ## 这些既有记录仍由各自原有协议管理。本阶段不接管它们；新增 tag 必须显式选择归属。
 const OTHER_RECORDS := [
-	"universe", "quest", "organization", "tablet", "messages", "public_security", "public_security_crew",
-	"enclave_watch", "peer_service", "rack_liaison", "peer_claim", "request",
+	"universe", "organization", "public_security", "public_security_crew",
+	"enclave_watch", "peer_service", "rack_liaison", "peer_claim",
 ]
 
 const PROFILE_WIRE_KEY := "profile_id"
 # 跨边界的对象按 ID 重连，不把作者资源写进记录。值是现行协议的额外 wire 键。
 const AUTHOR_REFERENCES := {"government": {"profile": PROFILE_WIRE_KEY}}
 # 这些字段有意不由通用记录编解码；每个分类说明谁负责恢复它。
-const ENVELOPE := {"economy": {"rng": "save_store 顶层 rng_seed / rng_state"}}
+const ENVELOPE := {"economy": {"rng": "save_store 顶层 rng_seed / rng_state"}, "messages": NoticeLinks.FIELDS}
 const DERIVED := {
 	"equity": {"_cache": "由股权图查询重算", "_investments": "由 owners 反向索引重建"},
 	"governance": {"_company_profiles": "由地区持有人资料按需重建"},
@@ -88,16 +94,41 @@ static func audit_names(tag: String, declared: PackedStringArray) -> PackedStrin
 			errors.append(tag + "/" + field + ": 已声明但脚本不存在")
 	return errors
 
-static func audit_script(tag: String, script: Script) -> PackedStringArray:
+static func _script_names(script: Script) -> PackedStringArray:
 	var names := PackedStringArray()
 	for property: Dictionary in script.get_script_property_list():
 		if (int(property.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0:
 			names.append(String(property.name))
-	return audit_names(tag, names)
+	return names
+
+static func audit_script(tag: String, script: Script) -> PackedStringArray:
+	return audit_names(tag, _script_names(script))
+
+## 混合根记录不整体接管，仅标记可独立验证的民事投影；不把其余字段误列为可丢弃。
+const ROOT_PROJECTIONS := {
+	"credits": "余额由 ledger 的 player 账户计算",
+	"_stations": "由井与站点定义重建的 ID 索引",
+	"_station_wells": "由同一目录重建的站点到井的索引",
+	"_knowledge": "运行时服务；收藏及最近访问另由顶层载荷恢复",
+}
+
+static func audit_root_projection(declared: PackedStringArray, persisted: PackedStringArray) -> PackedStringArray:
+	var errors := PackedStringArray()
+	for field: String in ROOT_PROJECTIONS:
+		if not declared.has(field) or persisted.has(field):
+			errors.append("universe/" + field + ": 民事投影缺失或被重复写入记录")
+	if not persisted.has("ledger"):
+		errors.append("universe/ledger: 玩家余额必须保留账本权威")
+	return errors
 
 ## 用真实注册表审计全部民事记录；不实例化世界，不改玩家状态。
 static func audit_registry(schema: Dictionary) -> PackedStringArray:
 	var errors := PackedStringArray()
+	var root: Variant = schema.get("universe")
+	if root is Array and root.size() == 2 and root[0] is Script and root[1] is String:
+		errors.append_array(audit_root_projection(_script_names(root[0]), String(root[1]).split(" ")))
+	else:
+		errors.append("universe: 无法验证民事投影边界")
 	for tag: String in schema:
 		if not PERSISTED.has(tag) and not tag in OTHER_RECORDS:
 			errors.append(tag + ": 新记录未指定协议归属")

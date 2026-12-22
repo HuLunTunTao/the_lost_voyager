@@ -4,7 +4,8 @@ const Contract := preload("res://scripts/rpg/save/civil_field_contract.gd")
 
 func test_actual_civil_models_have_one_owner_per_instance_field() -> void:
 	for row: Array in [["ledger", AccountLedger], ["journal", FundsJournal], ["region", RegionalState],
-			["industry", IndustryOrder], ["market", StationMarketState]]:
+			["industry", IndustryOrder], ["market", StationMarketState],
+			["quest", RpgQuestState], ["request", TabletOpenRequest]]:
 		assert_eq(Contract.audit_script(row[0], row[1]), PackedStringArray(), row[0])
 
 func test_undeclared_or_removed_property_fails_without_changing_wire_format() -> void:
@@ -31,4 +32,13 @@ func test_runtime_lease_and_author_objects_are_not_persisted_by_reflection() -> 
 func test_new_registry_tag_cannot_bypass_the_contract_by_omission() -> void:
 	var errors := Contract.audit_registry({"unassigned_record": [AccountLedger, Contract.PERSISTED.ledger]})
 	assert_true(errors.has("unassigned_record: 新记录未指定协议归属"))
-	assert_false(Contract.audit_registry({"quest": []}).has("quest: 新记录未指定协议归属"))
+	assert_false(Contract.audit_registry({"organization": []}).has("organization: 新记录未指定协议归属"))
+
+func test_root_projections_never_shadow_their_persistent_authority() -> void:
+	var declared := PackedStringArray(["credits", "_stations", "_station_wells", "_knowledge"])
+	assert_eq(Contract.audit_root_projection(declared, PackedStringArray(["ledger"])), PackedStringArray())
+	for field in declared:
+		var errors := Contract.audit_root_projection(declared, PackedStringArray(["ledger", field]))
+		assert_eq(errors.size(), 1)
+		assert_string_contains(errors[0], "universe/" + field + ":")
+	assert_false(Contract.audit_root_projection(declared, PackedStringArray()).is_empty())
