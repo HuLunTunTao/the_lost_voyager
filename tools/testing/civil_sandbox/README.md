@@ -20,3 +20,5 @@ python3 tools/testing/civil_sandbox/verify.py
 **读报告：** `scenario` 是覆盖参数后的完整输入；`scenario_sha256`、`model_sha256`、`driver_sha256` 和 `engine` 固定输入与代码来源。`periods` 是每周期末的库存、有限储量、在途、在制品、累计需求/消费、资金与账本序号。`events` 逐条记录原料释放、投产/完工、受阻原因、运输与消费；每个 `dispatch / delivery` 含唯一行程号、业务引用与真实账本 `legs`。重放是启动另一个独立进程重新执行、逐字段核对整个报告，不会把旧结果当作输入。`verify.py` 还刻意篡改回放结果以确认拒绝。对照实验应保留相同的种子、引擎和业务脚本版本，只更改被研究的参数。
 
 以当前默认 18 周期为例：青穗出 6 批、8 次采购发运、7 次到港交割，满足 29 份需求中的 18 份，收税 30 Cr；还有 2 件在途。这说明该参数组通过了连续有偿成交，不表示该公司能在普通存档中自行跑通此线。
+
+[参数对照与逐期对账](ANALYZE.md)：运行 `python3 tools/testing/civil_sandbox/analyze.py --variant tax_bps=1000 --csv periods.csv`，可复跑基线并比较同种子下的税收、交付与承运人已实现毛利。
