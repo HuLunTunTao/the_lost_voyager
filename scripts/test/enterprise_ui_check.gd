@@ -233,6 +233,9 @@ func _run() -> void:
 	var registration_preview := app.find_child("Preview",true,false) as Button
 	check(registration_preview != null and not registration_preview.disabled,"公开注册表单允许零出资并显示登记结果")
 	if registration_preview: registration_preview.pressed.emit()
+	# 编辑控件不是确认页的输入，原登记请求的名称及零出资不得被后台改写。
+	app.company_name.text = "确认后改写的草稿"
+	app.capital.value = 123
 	check(app.pending and state.credits==before,"实际企业表单预览零资本，无扣款")
 	app.get_node("Confirm/Actions/Yes").pressed.emit()
 	var id := ""

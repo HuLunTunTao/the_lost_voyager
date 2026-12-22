@@ -1,7 +1,7 @@
 class_name EnterpriseRegistration
 extends ScrollContainer
 
-signal preview_requested
+signal preview_requested(title: String, contribution: int, rows: Array)
 
 @onready var company: LineEdit = %Company
 @onready var capital: SpinBox = %Capital
@@ -51,12 +51,12 @@ func _preview() -> void:
 	# Only parse a live edit. The committed SpinBox value remains the
 	# authority after focus moves; its display can update on the next frame.
 	if capital.get_line_edit().has_focus(): capital.apply()
-	refresh()
-	if not %Preview.disabled: preview_requested.emit()
+	var draft := _draft()
+	_show_draft(draft)
+	if not %Preview.disabled: preview_requested.emit(draft.title,draft.capital,draft.rows)
 
 
-func refresh() -> void:
-	if not is_node_ready(): return
+func _draft() -> Dictionary:
 	var contribution := int(capital.value)
 	var balance := _state.ledger.cash("player") if _state else 0
 	var after := balance - EnterpriseService.FEE - contribution
@@ -73,15 +73,24 @@ func refresh() -> void:
 			"tone": "bad" if after < 0 else "",
 		})
 		rows.append({"label": "企业开立", "value": TabletReceipt.credits(contribution), "tone": "in"})
-	TabletReceipt.fill(%LedgerLines, rows)
+	return {"title":company.text.strip_edges(),"capital":contribution,"after":after,"rows":rows}
+
+
+func refresh() -> void:
+	if is_node_ready(): _show_draft(_draft())
+
+
+func _show_draft(draft: Dictionary) -> void:
+	TabletReceipt.fill(%LedgerLines, draft.rows)
+	var after: int = draft.after
 	if not _state:
 		%Preview.disabled = true
 		return
 	if after < 0:
 		%Status.text = "余额不足：还需 %d Cr（登记费和注资均由个人账户支付）。" % -after
-	elif company.text.strip_edges().is_empty():
+	elif draft.title.is_empty():
 		%Status.text = "请填写企业名称。"
 	else:
 		%Status.text = "下一步只预览。确认登记前不会扣款。"
 	%Status.add_theme_color_override("font_color", Color("#ff9b83") if after < 0 else Color("#a6c3c6"))
-	%Preview.disabled = after < 0 or company.text.strip_edges().is_empty()
+	%Preview.disabled = after < 0 or draft.title.is_empty()

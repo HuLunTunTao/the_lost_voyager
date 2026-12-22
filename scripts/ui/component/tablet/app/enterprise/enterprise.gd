@@ -235,22 +235,10 @@ func _confirm(message: String, command: Callable, receipt: Dictionary = {}) -> v
 	_picker_host.hide()
 
 
-func _preview_registration() -> void:
-	var amount := int(capital.value)
-	var title := company_name.text.strip_edges()
-	var balance := state.credits
-	var after := balance - service.FEE - amount
+func _preview_registration(title: String, amount: int, rows: Array) -> void:
 	_confirm(title, service.register.bind(state,"player",title,amount,service.quote(state)), {
-		"kicker": "确认付款",
-		"lead": "经理是你，直接持股 100%。",
-		"rows": [
-			{"label": "本次支出", "value": TabletReceipt.credits(service.FEE + amount), "tone": "out", "hero": true},
-			{"label": "登记费", "detail": "星际管理局", "value": TabletReceipt.credits(service.FEE)},
-			{"label": "创始注资", "detail": "进入企业账户", "value": TabletReceipt.credits(amount)},
-			{"rule": true, "label": "个人余额", "value": "%s → %s" % [TabletReceipt.credits(balance), TabletReceipt.credits(after)]},
-			{"label": "企业开立", "value": TabletReceipt.credits(amount), "tone": "in"},
-			{"label": "股权", "value": "你 · 100%"},
-		],
+		"kicker":"确认付款", "lead":"经理是你，直接持股 100%。",
+		"rows":rows + [{"label":"股权","value":"你 · 100%"}],
 	})
 
 
