@@ -87,7 +87,7 @@ python3 native/combat/check.py --checks godot window --device-label test-device 
 
 核心测试在 NDEBUG 下仍执行，并验证故意失败的退出 1。Godot 套件覆盖同输入命令/状态/选槽/RNG 差分、非法边界、对象释放及回调释放、失败隔离、名册、动能弹、三种子护航/编队和严格故障退出。
 
-自动入口使用 deferred_check_runner.gd，在 autoload 初始化后加载测试，避免 Global 提前解析。单项通过 `CPP_DRAW_TEST_SCRIPT=res://scripts/test/<check>.gd` 选择；护航/编队确定性入口传 `NPC_CHECK_SEED=1/2/3` 和 `--fixed-fps 60`。护航按模拟秒计量，清场覆盖护盾和 HP 并检查真实死亡，不放宽距离、挡弹与脱队阈值。
+自动入口使用 deferred_check_runner.gd，在 autoload 初始化后加载测试，避免 Global 提前解析。单项通过 `CPP_DRAW_TEST_SCRIPT=res://scripts/test/<check>.gd` 选择；护航/编队确定性入口传 `NPC_CHECK_SEED=1/2/3` 和 `--fixed-fps 60`。护航按模拟秒计量，清场覆盖护盾和 HP 并检查真实死亡，不放宽距离、挡弹与脱队阈值。`station_guard_navigation_check` 同样按模拟秒计量，单跑不传 `--fixed-fps 60` 时仍按 20/8/14 秒模拟时间判定，不会因帧率更高而提前结束。
 
 扩展 sanitizer 验收需先构建插桩产物，在独立副本将其放到加载清单入口，再传 `--checks godot --sanitizers --asan-runtime /path/to/asan-runtime`。工具不自动交换库，NPC_REQUIRE_SANITIZERS 标记会检查实际插桩能力。macOS 官方宿主还需在导入和运行时预加载对应 ASan runtime；具体设置取决于工具链。仅自有扩展受插桩，不代表宿主和预编译绑定全部被检测。关闭泄漏检测不构成无泄漏证明；sanitizer/debug 数据不能用于正式性能成绩。Windows 的核心 ASan+UBSan 组合及 sanitizer 窗口尚未配置，入口明确标记不可用。
 

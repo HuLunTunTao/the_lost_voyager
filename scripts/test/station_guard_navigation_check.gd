@@ -1,6 +1,6 @@
 extends "res://scripts/test/automated_check_tree.gd"
 
-## 固定 60 FPS。用真实站体与炮台，分别验证贴炮脱困、绕港巡逻和僚机离港归队。
+## 按模拟秒计量，不依赖 --fixed-fps 60。用真实站体与炮台，分别验证贴炮脱困、绕港巡逻和僚机离港归队。
 const STATION := preload("res://scene/entity/building/space_station.tscn")
 const HULL := preload("res://scene/entity/ship/ship.tscn")
 const Assert := preload("res://scripts/test/check_assert.gd")
@@ -50,13 +50,16 @@ func _run() -> void:
 	var contacts := 0
 	var travel := 0.0
 	var previous := patrol.position
-	for frame in 1200:
+	var elapsed := 0.0
+	# 按模拟秒计量：未传 --fixed-fps 60 时一帧的 delta 更小，按帧数循环会提前结束。
+	while elapsed < 20.0:
 		await process_frame
-		if frame > 120 and _touching_port(patrol):
+		elapsed += root.get_process_delta_time()
+		if elapsed > 2.0 and _touching_port(patrol):
 			contacts += 1
 		travel += previous.distance_to(patrol.position)
 		previous = patrol.position
-	print("patrol distance=", travel, " contacts_after_2s=", contacts, " end=", patrol.position)
+	print("patrol distance=", travel, " elapsed=", elapsed, " contacts_after_2s=", contacts, " end=", patrol.position)
 	Assert.keep(contacts == 0, "脱困后仍在撞港", failures)
 	Assert.keep(travel > 650 and patrol.position.y > station.position.y + 250, "未绕过右下转角", failures)
 	patrol.set_process(false)
@@ -83,19 +86,25 @@ func _check_wingmate() -> void:
 	escort.members.append(escort.get_path_to(wing))
 	escort._orbit_phase = PI
 	var projected := false
+	var sampled := false
 	var contacts := 0
-	for frame in 480:
+	var elapsed := 0.0
+	while elapsed < 8.0:
 		await process_frame
+		elapsed += root.get_process_delta_time()
 		if _touching_port(wing):
 			contacts += 1
-		if frame == 90:
+		if not sampled and elapsed >= 1.5:
+			sampled = true
 			var state := pilot.native_inspect()
 			var goal: Vector2 = state["move_goal"]
 			projected = state["port_guidance"] and goal.x > station.position.x + 500
-	Assert.keep(projected and contacts == 0, "僚机未避开港内槽位", failures)
+	Assert.keep(sampled and projected and contacts == 0, "僚机未避开港内槽位", failures)
 	player.position += Vector2(700, 0)
-	for frame in 840:
+	elapsed = 0.0
+	while elapsed < 14.0:
 		await process_frame
+		elapsed += root.get_process_delta_time()
 		if _touching_port(wing):
 			contacts += 1
 	var distance := wing.position.distance_to(player.position)
