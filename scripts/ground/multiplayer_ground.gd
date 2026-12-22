@@ -70,7 +70,7 @@ func _publish_kinetics() -> void:
 	if multiplayer.get_peers().is_empty():
 		return
 	var payload: PackedFloat32Array = projectile_pool.capture_kinetics()
-	var count := int(payload.size() / 12)
+	var count := int(payload.size() / ProjectilePool.REPLICA_STRIDE)
 	if count == 0 and _kinetic_net_live == 0:
 		return
 	_kinetic_net_live = count

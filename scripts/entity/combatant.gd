@@ -47,13 +47,18 @@ func notify_transform_changed() -> void:
 		_combat_roster.mark_transform_dirty(self)
 
 
+## 组内首个 Ground 的名册：未绑定时的兜底，保持“组内首个”语义（不缓存、不查全树）。
+func _first_ground_roster():
+	if not is_inside_tree():
+		return null
+	var ground := get_tree().get_first_node_in_group("ground")
+	return ground.get("combat_roster") if ground != null else null
+
+
 func _register_with_ground_roster() -> void:
 	if not is_inside_tree() or _combat_roster != null:
 		return
-	var ground := get_tree().get_first_node_in_group("ground")
-	if ground == null:
-		return
-	var roster = ground.get("combat_roster")
+	var roster = _first_ground_roster()
 	if roster != null:
 		roster.register(self)
 
@@ -66,11 +71,9 @@ func _notify_combat_state_changed() -> void:
 	if _combat_roster != null:
 		_combat_roster.mark_combat_state_dirty(self)
 		return
-	if is_inside_tree():
-		var ground := get_tree().get_first_node_in_group("ground")
-		var roster = ground.get("combat_roster") if ground != null else null
-		if roster != null:
-			roster.mark_combat_state_dirty(self)
+	var roster = _first_ground_roster()
+	if roster != null:
+		roster.mark_combat_state_dirty(self)
 
 
 func is_combat_dead() -> bool:

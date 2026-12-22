@@ -121,6 +121,28 @@ func _check_replica(pool) -> PackedStringArray:
 	var auth_color: Color = auth.get("color", Color(0, 0, 0, 0))
 	var copy_color: Color = copy.get("color", Color(0, 0, 0, 0))
 	_Assert.keep(auth_color.is_equal_approx(copy_color), "replica color %s != %s" % [copy_color, auth_color], failures)
+	# C01：独立协议断言——每弹固定 12 个 float，顺序：位置 xy、速度 xy、寿命、伤害、队伍、伤害类型、RGBA。
+	# 这里用字面量 12 与发射参数（伤害 30 / 队伍 0 / 类型 1 / 白色）核对，不读生产侧 REPLICA_STRIDE。
+	var stride := 12
+	var count := int(pool.kinetic_count())
+	_Assert.keep(payload.size() == count * stride, "replica payload %s floats != %s bullets * 12" % [payload.size(), count], failures)
+	for index: int in [0, count - 1]:
+		var probe: Dictionary = pool._simulation.call("inspect", index)
+		var o := index * stride
+		var probe_pos: Vector2 = probe.get("position", Vector2.INF)
+		var probe_vel: Vector2 = probe.get("velocity", Vector2.INF)
+		var probe_color: Color = probe.get("color", Color(0, 0, 0, 0))
+		_Assert.keep(payload[o] == probe_pos.x and payload[o + 1] == probe_pos.y,
+			"replica[%d] slots 0-1 are not position xy" % index, failures)
+		_Assert.keep(payload[o + 2] == probe_vel.x and payload[o + 3] == probe_vel.y,
+			"replica[%d] slots 2-3 are not velocity xy" % index, failures)
+		_Assert.keep(payload[o + 4] == float(probe.get("life", -1.0)), "replica[%d] slot 4 is not life" % index, failures)
+		_Assert.keep(payload[o + 5] == 30.0, "replica[%d] slot 5 is not damage 30" % index, failures)
+		_Assert.keep(payload[o + 6] == 0.0, "replica[%d] slot 6 is not team 0" % index, failures)
+		_Assert.keep(payload[o + 7] == 1.0, "replica[%d] slot 7 is not damage_type 1" % index, failures)
+		_Assert.keep(payload[o + 8] == probe_color.r and payload[o + 9] == probe_color.g
+			and payload[o + 10] == probe_color.b and payload[o + 11] == probe_color.a,
+			"replica[%d] slots 8-11 are not RGBA" % index, failures)
 	replica.apply_replica(PackedFloat32Array())
 	_Assert.keep(int(replica.kinetic_count()) == 0, "empty replica should remove bullets, live=%s" % replica.kinetic_count(), failures)
 	_Assert.keep(int(pool.kinetic_count()) == 300, "replica apply cleared the authority pool", failures)

@@ -9,6 +9,7 @@ const ENEMY_SHIP_SCENE: PackedScene = preload("res://scene/entity/ship/ship.tscn
 const GUARD_PROFILE: NpcProfile = preload("res://resource/ship/npc/guard.tres")
 const AGGRESSIVE_PROFILE: NpcProfile = preload("res://resource/ship/npc/aggressive.tres")
 const RpgTopBar := preload("res://scripts/ui/hud/rpg_top_bar.gd")
+const PROMPT_BANNER_SCENE: PackedScene = preload("res://scene/ui/hud/well_prompt_banner.tscn")
 const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf")
 const DeveloperTools := preload("res://scripts/debug/rpg_developer_tools.gd")
 
@@ -52,8 +53,7 @@ var _configured_well_id: StringName
 var _top_bar: RpgTopBar
 var _weapon_btn: Button
 var _tablet_btn: Button
-var _prompt_panel: PanelContainer
-var _prompt_label: Label
+var _prompt_panel: WellPromptBanner
 var _guide_layer: Control
 var _modal_root: Control
 var _rescue_panel: PanelContainer
@@ -710,32 +710,8 @@ func _build_overlay_ui() -> void:
 	_raid_btn.add_theme_color_override("font_color", Color.SALMON)
 	_top_bar.add_action("返回标题", _on_return_home_pressed)
 
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.name = "PromptBanner"
-	var pstyle := StyleBoxFlat.new()
-	pstyle.bg_color = Color("#0a171e")
-	pstyle.set_border_width_all(2)
-	pstyle.set_content_margin_all(12)
-	pstyle.border_color = Color(1.0, 0.78, 0.28, 0.95)
-	_prompt_panel.add_theme_stylebox_override("panel", pstyle)
-	_prompt_panel.visible = false
+	_prompt_panel = PROMPT_BANNER_SCENE.instantiate() as WellPromptBanner
 	_overlay_layer.add_child(_prompt_panel)
-	_prompt_panel.anchor_left = 0.5
-	_prompt_panel.anchor_right = 0.5
-	_prompt_panel.anchor_top = 1.0
-	_prompt_panel.anchor_bottom = 1.0
-	_prompt_panel.offset_left = -280.0
-	_prompt_panel.offset_right = 280.0
-	_prompt_panel.offset_top = -175.0
-	_prompt_panel.offset_bottom = -118.0
-
-	_prompt_label = Label.new()
-	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_prompt_label.add_theme_font_override("font", UI_FONT)
-	_prompt_label.add_theme_font_size_override("font_size", 24)
-	_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72, 1.0))
-	_prompt_panel.add_child(_prompt_label)
 
 	_modal_root = Control.new()
 	_modal_root.name = "ModalRoot"
@@ -757,22 +733,20 @@ func _refresh_overlay_text() -> void:
 
 
 func _update_prompt_banner() -> void:
-	if _prompt_panel == null or _prompt_label == null:
+	if _prompt_panel == null:
 		return
 	if PlayerInputService.has_open_modal() or not is_instance_valid(_player) or _player.is_dead:
-		_prompt_panel.visible = false
+		_prompt_panel.hide_prompt()
 		return
 	var key_hint := InputPrompt.bracket(&"space_interact")
 	if _can_dock_now():
 		var station := _state.get_station(_nearest_station())
 		var action := ("停靠进入「%s」" if station.walkable else "平板接入「%s」") % station.display_name
-		_prompt_label.text = "按 %s %s" % [key_hint, action]
-		_prompt_panel.visible = true
+		_prompt_panel.show_prompt("按 %s %s" % [key_hint, action])
 	elif _can_jump_now():
-		_prompt_label.text = "按 %s 打开平板 · 星门跃迁" % key_hint
-		_prompt_panel.visible = true
+		_prompt_panel.show_prompt("按 %s 打开平板 · 星门跃迁" % key_hint)
 	else:
-		_prompt_panel.visible = false
+		_prompt_panel.hide_prompt()
 
 
 func _station_available(id: StringName) -> bool:
