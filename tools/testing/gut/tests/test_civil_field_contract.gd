@@ -27,3 +27,8 @@ func test_runtime_lease_and_author_objects_are_not_persisted_by_reflection() -> 
 	assert_eq(Contract.extra_wire_count("ledger"), 0)
 	assert_true(Contract.ENVELOPE.economy.has("rng"))
 	assert_true(Contract.DERIVED.equity.has("_investments"))
+
+func test_new_registry_tag_cannot_bypass_the_contract_by_omission() -> void:
+	var errors := Contract.audit_registry({"unassigned_record": [AccountLedger, Contract.PERSISTED.ledger]})
+	assert_true(errors.has("unassigned_record: 新记录未指定协议归属"))
+	assert_false(Contract.audit_registry({"quest": []}).has("quest: 新记录未指定协议归属"))

@@ -44,6 +44,12 @@ const PERSISTED := {
 	"facility_offer": "id station seller buyer awaiting revised title_serial compensation deadline answer_at status note",
 }
 
+## 这些既有记录仍由各自原有协议管理。本阶段不接管它们；新增 tag 必须显式选择归属。
+const OTHER_RECORDS := [
+	"universe", "quest", "organization", "tablet", "messages", "public_security", "public_security_crew",
+	"enclave_watch", "peer_service", "rack_liaison", "peer_claim", "request",
+]
+
 const PROFILE_WIRE_KEY := "profile_id"
 # 跨边界的对象按 ID 重连，不把作者资源写进记录。值是现行协议的额外 wire 键。
 const AUTHOR_REFERENCES := {"government": {"profile": PROFILE_WIRE_KEY}}
@@ -92,6 +98,9 @@ static func audit_script(tag: String, script: Script) -> PackedStringArray:
 ## 用真实注册表审计全部民事记录；不实例化世界，不改玩家状态。
 static func audit_registry(schema: Dictionary) -> PackedStringArray:
 	var errors := PackedStringArray()
+	for tag: String in schema:
+		if not PERSISTED.has(tag) and not tag in OTHER_RECORDS:
+			errors.append(tag + ": 新记录未指定协议归属")
 	for tag: String in PERSISTED:
 		var row: Variant = schema.get(tag)
 		if not row is Array or row.size() != 2 or not row[0] is Script or row[1] != PERSISTED[tag]:
