@@ -9,7 +9,6 @@ const PAYER_LABELS := {&"treasury":"政府金库", &"personal":"个人支付"}
 var state: UniverseState
 var gov_id: StringName
 var _picker_role: StringName = &""
-var _picker_open := false
 var _feedback := ""
 
 func _ready() -> void:
@@ -33,19 +32,26 @@ func _ready() -> void:
 func bind(s: UniverseState, id: StringName) -> void:
 	if state != s or gov_id != id:
 		_feedback = ""
-		_picker_open = false
 		_picker_role = &""
 	state = s
 	gov_id = id
 	refresh()
 
 func refresh() -> void:
-	if not state or not gov_id:
+	var government: GovernmentState = state.governance.governments.get(gov_id) if state else null
+	var can_edit := government != null and government.leader == &"player"
+	if not can_edit: _picker_role = &""
+	var picking := not _picker_role.is_empty()
+	%Roles.visible = government != null and not picking
+	%Picker.visible = picking
+	%Message.text = _feedback if not _feedback.is_empty() else (
+		"只有玩家担任政府首脑时可任免负责人。" if not can_edit else "")
+	if not government:
+		%CabinetTitle.text = "无在册政府"
+		%Leader.text = ""
+		%Influence.text = ""
 		return
 	var governance := state.governance
-	var government: GovernmentState = governance.governments.get(gov_id)
-	if not government:
-		return
 	%CabinetTitle.text = government.profile.display_name + "  /  内阁"
 	var leader: PersonState = state.people.get(String(government.leader))
 	%Leader.text = "政府首脑：%s  ·  %s" % [
@@ -56,7 +62,6 @@ func refresh() -> void:
 	for role in GovernanceService.OFFICE_ORDER:
 		parts.append("%s +%d" % [ROLE_TITLES[role],governance.office_effect(state,gov_id,role)])
 	%Influence.text = "政府影响力 %d  =  %s" % [governance.government_influence(state,gov_id)," · ".join(parts)]
-	var can_edit := government.leader == &"player"
 	for role in GovernanceService.OFFICE_ORDER:
 		var row := _role_node(role)
 		var slot: Dictionary = governance.office(state,gov_id,role)
@@ -77,18 +82,13 @@ func refresh() -> void:
 			holder_label.text = "空缺"
 			effect_label.text = "该岗位暂无影响力加成"
 		(row.get_node("Body/Actions/Dismiss") as Button).disabled = holder == null
-	%Roles.visible = not _picker_open
-	%Picker.visible = _picker_open
-	%Message.text = _feedback if not _feedback.is_empty() else (
-		"只有玩家担任政府首脑时可任免负责人。" if not can_edit else ""
-	)
-	if _picker_open:
+	if picking:
 		_refresh_candidates()
 
 func focus_first() -> void:
 	if not is_visible_in_tree():
 		return
-	if _picker_open:
+	if not _picker_role.is_empty():
 		%Search.grab_focus()
 		return
 	for role in GovernanceService.OFFICE_ORDER:
@@ -114,7 +114,6 @@ func _open_picker(role: StringName) -> void:
 	if not government or government.leader != &"player":
 		return
 	_picker_role = role
-	_picker_open = true
 	_feedback = ""
 	%PickerTitle.text = "任命" + String(GovernanceService.OFFICE_INFO[role].title)
 	%Search.text = ""
@@ -122,13 +121,12 @@ func _open_picker(role: StringName) -> void:
 	%Search.grab_focus()
 
 func _close_picker() -> void:
-	_picker_open = false
 	_picker_role = &""
 	refresh()
 	focus_first.call_deferred()
 
 func _refresh_candidates() -> void:
-	if not _picker_open or _picker_role.is_empty():
+	if _picker_role.is_empty():
 		return
 	var governance := state.governance
 	var source := _selected_source()
@@ -171,24 +169,16 @@ func _refresh_candidates() -> void:
 	]
 
 func _appoint_candidate(person_id: String) -> void:
-	var government: GovernmentState = state.governance.governments.get(gov_id)
-	if not government:
-		return
+	if not state or _picker_role.is_empty(): return
 	var result := state.governance.appoint_office(
-		state,government.leader,gov_id,_picker_role,person_id,_selected_source(),_selected_payer())
-	_feedback = result.reason
-	if result.ok:
-		_picker_open = false
-		_picker_role = &""
-		focus_first.call_deferred()
-	refresh()
-	if not result.ok:
-		focus_first.call_deferred()
+		state,&"player",gov_id,_picker_role,person_id,_selected_source(),_selected_payer())
+	if result.ok: _picker_role = &""
+	_finish_command(result)
+	focus_first.call_deferred()
 
 func _dismiss_office(role: StringName) -> void:
-	var government: GovernmentState = state.governance.governments.get(gov_id)
-	if not government:
-		return
-	var result := state.governance.dismiss_office(state,government.leader,gov_id,role)
+	if state: _finish_command(state.governance.dismiss_office(state,&"player",gov_id,role))
+
+func _finish_command(result: Dictionary) -> void:
 	_feedback = result.reason
 	refresh()

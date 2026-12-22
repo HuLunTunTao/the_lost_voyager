@@ -276,6 +276,28 @@ func _cabinet(s: UniverseState) -> void:
 	(military.get_node("Body/Actions/Dismiss") as Button).pressed.emit()
 	await process_frame
 	check(s.governance.office_holder(s,&"qiming_civil",&"military")==null,"界面撤任负责人")
+	var initial := s.governance.office_holder(s,government.profile.id,&"economy")
+	var economy := cabinet.get_node("%Economy") as PanelContainer
+	var appoint := economy.get_node("Body/Actions/Appoint") as Button
+	var dismiss := economy.get_node("Body/Actions/Dismiss") as Button
+	appoint.pressed.emit()
+	check(rows.get_child_count()>0 and rows.get_child(0) is Button,"经济负责人可从真实候选人中选择")
+	if rows.get_child_count()>0 and rows.get_child(0) is Button:
+		government.leader = previous
+		(rows.get_child(0) as Button).pressed.emit()
+		check(s.governance.office_holder(s,government.profile.id,&"economy")==initial and not cabinet.get_node("%Picker").visible,
+			"候选页打开后失去首脑身份，不能借继任者名义任命")
+		government.leader = &"player"
+		cabinet.bind(s,government.profile.id)
+		appoint.pressed.emit()
+		(rows.get_child(0) as Button).pressed.emit()
+		var appointed := s.governance.office_holder(s,government.profile.id,&"economy")
+		government.leader = previous
+		dismiss.pressed.emit()
+		check(appointed!=null and s.governance.office_holder(s,government.profile.id,&"economy")==appointed,
+			"旧撤任按钮不能撤掉继任者的经济负责人")
+		government.leader = &"player"
+		s.governance.dismiss_office(s,&"player",government.profile.id,&"economy")
 	government.leader = previous
 	cabinet.bind(s,government.profile.id)
 	check(not (military.get_node("Body/Actions") as Control).visible,"非玩家首脑的内阁只读")

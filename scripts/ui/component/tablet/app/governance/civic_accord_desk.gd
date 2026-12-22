@@ -3,7 +3,8 @@ extends PanelContainer
 
 var _state: UniverseState
 var _initialized := false
-var _shown := ""
+var _shown_id := -1
+var _shown_revision := -1
 
 func _ready() -> void:
 	%Detail.hide()
@@ -20,7 +21,10 @@ func _ready() -> void:
 
 func bind(state: UniverseState, well: StringName) -> void:
 	visible = well==CivicAffairs.REGION
-	if not visible: return
+	if not visible:
+		_shown_id = -1
+		return
+	if _state != state: _shown_id = -1
 	_state = state
 	if not _initialized:
 		for id in CivicAffairs.PARTIES:
@@ -35,10 +39,10 @@ func bind(state: UniverseState, well: StringName) -> void:
 	%TermStatus.text = ("至第 %d 周期" % term.ends if term.phase==CivicAccord.Phase.ACTIVE else (
 		"第 %d 周期应答" % term.deadline if term.pending() else "无生效承诺"))
 	%Case.text = term.note if term.id>0 else "未签署公域民用援助协议。"
-	var signature := "%d/%d" % [term.id,term.revision]
-	if term.pending() and _shown!=signature:
+	if term.pending() and (_shown_id != term.id or _shown_revision != term.revision):
 		%Term.value = term.term
-	_shown = signature
+	_shown_id = term.id
+	_shown_revision = term.revision
 	_draw_actions()
 
 func _principal() -> StringName:
@@ -75,12 +79,21 @@ func _authorize() -> void:
 func _propose() -> void:
 	%Feedback.text = _state.civic_affairs.propose(_state,&"player",_principal(),%Grade.selected,int(%Term.value)).reason
 
-func _respond(choice: StringName) -> void:
+func _terms_current() -> bool:
+	if not visible or not _state: return false
 	var current := _state.civic_affairs.current
-	%Feedback.text = _state.civic_affairs.respond(_state,&"player",_principal(),current.id,current.revision,choice,int(%Term.value)).reason
+	if _shown_id == current.id and _shown_revision == current.revision: return true
+	bind(_state,CivicAffairs.REGION)
+	%Feedback.text = "条款已更新；本次操作未提交，请重新核对。"
+	return false
+
+func _respond(choice: StringName) -> void:
+	if _terms_current():
+		%Feedback.text = _state.civic_affairs.respond(_state,&"player",_principal(),_shown_id,_shown_revision,choice,int(%Term.value)).reason
 
 func _withdraw() -> void:
-	%Feedback.text = _state.civic_affairs.withdraw(_state,&"player",_principal()).reason
+	if _terms_current():
+		%Feedback.text = _state.civic_affairs.withdraw(_state,&"player",_principal()).reason
 
 func _restrict() -> void:
 	var principal := _principal()

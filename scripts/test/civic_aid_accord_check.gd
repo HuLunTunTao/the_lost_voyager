@@ -55,6 +55,18 @@ func _write() -> void:
 	var r0 := s.ledger.cash(right.treasury)
 	var version := treaty.revision
 	check(not aid.respond(s,&"player",FIRST,treaty.id,version-1,&"accept",24).ok,"不能签已失效版本")
+	# 先展示上一版，再恢复真实条款；不改后续长流程的任期或修订号。
+	var actual_term := treaty.term
+	treaty.revision = version-1
+	treaty.term = actual_term-1
+	board.bind(s,FIELD)
+	treaty.revision = version
+	treaty.term = actual_term
+	(board.get_node("%Accept") as Button).pressed.emit()
+	check(treaty.pending() and treaty.revision==version and s.ledger.cash(CivicAffairs.ESCROW)==0
+		and s.ledger.cash(left.treasury)==l0 and s.ledger.cash(right.treasury)==r0
+		and int(duration.value)==actual_term and String(board.get_node("%Feedback").text).contains("重新核对"),
+		"旧答复不签新条款，不扣款并展示新期限；须重新点击")
 	(board.get_node("%Accept") as Button).pressed.emit()
 	check(treaty.phase==CivicAccord.Phase.ACTIVE and aid.posture(s)==CivicAffairs.Posture.COOPERATION
 		and s.ledger.cash(CivicAffairs.ESCROW)==48 and l0-24==s.ledger.cash(left.treasury)
