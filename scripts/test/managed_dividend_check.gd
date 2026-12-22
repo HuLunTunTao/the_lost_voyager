@@ -1,4 +1,4 @@
-extends "res://scripts/test/forge_commerce_check.gd"
+extends "res://scripts/test/forge_commerce_test_kit.gd"
 
 const SEEDS := [9,47,131]
 const CONTRIBUTION := 2500

@@ -1,4 +1,4 @@
-extends "res://scripts/test/forge_commerce_check.gd"
+extends "res://scripts/test/forge_commerce_test_kit.gd"
 
 const FACTORY := "user://voyager_r16_paid_third_forge.sav"
 const SHIPYARD := "user://voyager_r16_issued_private_parts.sav"

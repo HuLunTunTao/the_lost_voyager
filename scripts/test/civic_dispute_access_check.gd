@@ -1,4 +1,4 @@
-extends "res://scripts/test/parts_delivery_intent_check.gd"
+extends "res://scripts/test/parts_delivery_test_kit.gd"
 
 const RIGHT := &"iron_civil"
 const LEFT := &"qiming_civil"

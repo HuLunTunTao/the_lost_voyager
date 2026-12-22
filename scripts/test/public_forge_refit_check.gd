@@ -1,4 +1,4 @@
-extends "res://scripts/test/forge_commerce_check.gd"
+extends "res://scripts/test/forge_commerce_test_kit.gd"
 
 const PILOT_WELL := PublicForgeRefit.WELL
 const APPROVED := "user://voyager_r17_funded.sav"

@@ -1,4 +1,4 @@
-extends "res://scripts/test/parts_delivery_intent_check.gd"
+extends "res://scripts/test/parts_delivery_test_kit.gd"
 
 const INLINE := "user://person_posting_chain.sav"
 const OLD := "VOYAGER_PERSON_POSTING_LEGACY"
