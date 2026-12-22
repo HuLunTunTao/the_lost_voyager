@@ -107,3 +107,7 @@ GUT 用例 ID 是「测试文件相对路径 + 函数名」；调整关键契约
 `python3 tools/testing/world_catalog/run.py --godot /path/to/godot` 在临时空项目中用实际依赖索引检查：共享资源只读一次、各井保留自己的闭包、改动资源在下一批次立即可见。它不取代完整门禁的 `world_catalog` 生成/发布、错误输入和资源变动测试。
 
 需要定位瓶颈时，给现有世界目录构建或检查命令设置 `VOYAGER_CATALOG_PROFILE=1`。每次生成在控制台输出一行 `world_catalog_profile`，包括发现/提取/校验、依赖扫描、序列化、检查或发布各阶段的微秒数，以及唯一文件和避免重复读取的次数。清单不记录计时；比较改动前后请固定机器、缓存状态与井集合。
+
+### 无场景民用经济沙盘
+
+`python3 tools/testing/civil_sandbox/run.py --output /tmp/civil.json` 在独立进程跑有限原料、真实市场、承运商与买家付款、到港税收和消费。支持冻结报告重放；参数、样例和假设见[民用经济沙盘](civil_sandbox/README.md)。这是经济参数实验，不是正常玩法或发布验收。

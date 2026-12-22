@@ -1,0 +1,50 @@
+{
+  "id": "pier-chip-orders",
+  "cycles": 18,
+  "seed": 47,
+  "tax_bps": 350,
+  "demand": 3,
+  "demand_jitter": 1,
+  "demand_every": 2,
+  "demand_events": [],
+  "capacity": 2,
+  "delay": 2,
+  "carrier_cash": 500,
+  "buyer_cash": 4000,
+  "recipe": "pier_chip",
+  "route": {
+    "origin": "pier_seven",
+    "destination": "buyer_depot",
+    "item": "compute_chip"
+  },
+  "markets": {
+    "pier_seven": {
+      "recovered_substrate": {
+        "stock": 0,
+        "target": 12,
+        "base_price": 4,
+        "bias": 1
+      },
+      "fusion_cell": {
+        "stock": 7,
+        "target": 8,
+        "base_price": 12,
+        "bias": 1
+      },
+      "compute_chip": {
+        "stock": 0,
+        "target": 12,
+        "base_price": 12,
+        "bias": 0.8
+      }
+    },
+    "buyer_depot": {
+      "compute_chip": {
+        "stock": 0,
+        "target": 12,
+        "base_price": 22,
+        "bias": 1.3
+      }
+    }
+  }
+}

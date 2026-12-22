@@ -1,0 +1,50 @@
+{
+  "id": "no-funded-buyer",
+  "cycles": 18,
+  "seed": 47,
+  "tax_bps": 500,
+  "demand": 3,
+  "demand_jitter": 1,
+  "demand_every": 2,
+  "demand_events": [],
+  "capacity": 3,
+  "delay": 2,
+  "carrier_cash": 500,
+  "buyer_cash": 0,
+  "recipe": "green_drink",
+  "route": {
+    "origin": "green_ear",
+    "destination": "buyer_depot",
+    "item": "synth_milk_tea"
+  },
+  "markets": {
+    "green_ear": {
+      "culture_base": {
+        "stock": 0,
+        "target": 12,
+        "base_price": 4,
+        "bias": 1
+      },
+      "fusion_cell": {
+        "stock": 8,
+        "target": 8,
+        "base_price": 12,
+        "bias": 1
+      },
+      "synth_milk_tea": {
+        "stock": 0,
+        "target": 12,
+        "base_price": 7,
+        "bias": 0.8
+      }
+    },
+    "buyer_depot": {
+      "synth_milk_tea": {
+        "stock": 0,
+        "target": 12,
+        "base_price": 18,
+        "bias": 1.3
+      }
+    }
+  }
+}
