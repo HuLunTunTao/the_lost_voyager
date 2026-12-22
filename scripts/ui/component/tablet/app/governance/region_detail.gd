@@ -5,6 +5,7 @@ signal navigate(request: TabletOpenRequest)
 signal knowledge_requested(key: String, filter: String)
 
 const ROW := preload("res://scene/ui/component/tablet/app/governance/ledger_row.tscn")
+const WellList := preload("res://scripts/ui/component/tablet/app/well_picker_list.gd")
 const REGION_PAGE_SIZE := 8
 var well_id: StringName = &"qiming_hub"
 var pane: StringName
@@ -296,12 +297,7 @@ func _region_search_changed(_query: String) -> void:
 func _turn_region_page(step: int) -> void:
 	_region_page += step
 	_refresh_region_matches()
-	var focus := get_viewport().gui_get_focus_owner()
-	if (focus == %RegionPrev and %RegionPrev.disabled) or (focus == %RegionNext and %RegionNext.disabled) or not focus:
-		if %RegionRows.get_child_count() > 0 and %RegionRows.get_child(0) is Button:
-			%RegionRows.get_child(0).grab_focus()
-		else:
-			%RegionSearch.grab_focus()
+	WellList.focus_after_turn(%RegionRows,%RegionSearch,%RegionPrev,%RegionNext)
 
 func _choose_region(id: StringName) -> void:
 	if not state.get_well(id):
@@ -318,75 +314,32 @@ func _choose_region(id: StringName) -> void:
 	_show(&"")
 	refresh()
 
-func _region_rank(well: GravityWellDef, current: GravityWellDef) -> int:
-	if current:
-		if well.well_id == current.well_id: return 0
-		if well.well_id in current.connected_wells: return 1
-	return 2
-
-func _region_matches_query(well: GravityWellDef, words: PackedStringArray) -> bool:
-	if words.is_empty(): return true
-	var titles := PackedStringArray([well.display_name,String(well.well_id)])
-	for station in well.stations:
-		titles.append(station.display_name)
-		titles.append(String(station.station_id))
-	var haystack := " ".join(titles).to_lower()
-	for word in words:
-		if not haystack.contains(word): return false
-	return true
-
 func _refresh_region_matches() -> void:
 	if not _region_browser_open:
 		return
-	var words: PackedStringArray = %RegionSearch.text.strip_edges().to_lower().split(" ", false)
 	var current := state.get_well(well_id)
-	var total := 0
-	_region_matches.clear()
-	for id: StringName in state.wells:
-		var well: GravityWellDef = state.wells[id]
-		if not well:
-			continue
-		total += 1
-		if _region_matches_query(well,words):
-			_region_matches.append(well)
-	_region_matches.sort_custom(func(a: GravityWellDef, b: GravityWellDef) -> bool:
-		var ra := _region_rank(a,current)
-		var rb := _region_rank(b,current)
-		if ra != rb: return ra < rb
-		if a.display_name != b.display_name: return a.display_name < b.display_name
-		return String(a.well_id) < String(b.well_id))
+	var directory := WellList.new(state.wells,current,%RegionSearch.text)
+	_region_matches = directory.matches
 	var page_count := maxi(1,ceili(float(_region_matches.size()) / REGION_PAGE_SIZE))
 	_region_page = clampi(_region_page,0,page_count-1)
-	var focus_id: StringName
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused and %RegionRows.is_ancestor_of(focused):
-		focus_id = focused.get_meta("well_id",&"")
-	for child in %RegionRows.get_children():
-		%RegionRows.remove_child(child)
-		child.queue_free()
+	var focus_id := WellList.clear_rows(%RegionRows)
 	if _region_matches.is_empty():
 		var empty := Label.new()
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.text = "没有匹配的治理区域，请更换关键词。"
 		%RegionRows.add_child(empty)
 	for well: GravityWellDef in _region_matches.slice(_region_page*REGION_PAGE_SIZE,(_region_page+1)*REGION_PAGE_SIZE):
-		var group: String = ["当前区域","相邻区域","其他区域"][_region_rank(well,current)]
+		var group: String = ["当前区域","相邻区域","其他区域"][WellList.rank(well,current)]
 		var choice := Button.new()
 		choice.text = "%s    %s  ·  %s" % [group,well.display_name,well.station_name]
 		choice.tooltip_text = "%s (%s)  ·  空间站 %s" % [well.display_name,well.well_id,well.station_name]
-		choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		choice.custom_minimum_size = Vector2(0,42)
-		choice.set_meta("well_id",well.well_id)
-		if well.well_id == well_id: choice.theme_type_variation = &"Active"
-		%RegionRows.add_child(choice)
-		choice.pressed.connect(_choose_region.bind(well.well_id))
-		if focus_id == well.well_id: choice.grab_focus()
+		WellList.add_choice(%RegionRows,choice,well.well_id,well_id,focus_id,_choose_region)
 	%RegionPrev.disabled = _region_page == 0
 	%RegionNext.disabled = _region_page + 1 >= page_count
 	%RegionPage.text = "第 %d / %d 页" % [_region_page + 1,page_count]
-	%RegionCount.text = ("共 %d 个重力井" % total) if words.is_empty() else ("匹配 %d / %d 个" % [_region_matches.size(),total])
-	%RegionHint.text = "当前区域和相邻区域优先排列，每页最多 8 个。" if words.is_empty() else "按井名、空间站名或 ID 搜索，多个关键词用空格分隔。"
+	%RegionCount.text = ("共 %d 个重力井" % directory.total) if not directory.filtered else ("匹配 %d / %d 个" % [_region_matches.size(),directory.total])
+	%RegionHint.text = "当前区域和相邻区域优先排列，每页最多 8 个。" if not directory.filtered else "按井名、空间站名或 ID 搜索，多个关键词用空格分隔。"
 
 func _sum(rows: Array, key: String) -> int:
 	var total := 0

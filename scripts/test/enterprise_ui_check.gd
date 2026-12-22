@@ -117,11 +117,14 @@ func _picker(state: UniverseState) -> void:
 	var first_id: StringName = picker.rows.get_child(0).get_meta("well_id",&"")
 	picker._next.pressed.emit()
 	check(picker.page==1 and picker.rows.get_child_count()<=EnterpriseDeliveryPicker.PAGE_SIZE and picker.rows.get_child(0).get_meta("well_id",&"")!=first_id,"分页按键实际导航并保持可见行上界")
-	for id: String in ["research_station_194","research_194"]:
+	for id: String in ["research_station_194","research_194","  RESEARCH_194   勘探港  "]:
 		picker.search.text = id
 		picker.search.text_changed.emit(id)
 		check(picker._matches.size()==1 and picker._matches[0].well_id==&"research_194","按实际井或站却不是名称猜测："+id)
 	if picker.rows.get_child(0) is Button:
+		picker.rows.get_child(0).grab_focus()
+		picker.refresh()
+		check(picker.rows.get_child(0).has_focus(),"刷新后同一井保留键盘／手柄焦点")
 		picker.rows.get_child(0).pressed.emit()
 		picker.refresh()
 		check(picker.selected_id==&"research_194","真实选择保持稳定井 ID")
