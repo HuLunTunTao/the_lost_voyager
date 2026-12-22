@@ -219,7 +219,8 @@ void Impl::perceive(Object *ship, Object *context) {
 	if (threat) {
 		Vector2 offset = ship_pos - position(threat);
 		double d = offset.length_squared();
-		flee += d < 1 ? Vector2(1, 0) : offset / to_real(d);
+		// 逃离方向是各无量纲权重的方向和；除以长度平方会得到 1/px 的量，使威胁项远弱于盟友和归位项。
+		flee += d < 1 ? Vector2(1, 0) : offset.normalized();
 	}
 	if (r) {
 		Dictionary teams = r->get(symbols().ships_by_team);

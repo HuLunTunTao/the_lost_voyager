@@ -21,6 +21,7 @@ func _run() -> void:
 	_check_lock(Node2D.new())
 	_check_lock(RosterGround.new())
 	_check_flee_timer()
+	_check_flee_weight()
 	if _failures.is_empty():
 		print("npc_target_lock_check: OK")
 	finish_check(0 if _failures.is_empty() else 1)
@@ -118,4 +119,19 @@ func _check_flee_timer() -> void:
 			_Assert.keep(snapshot["state"] == "Flee" and float(snapshot["safe_elapsed"]) >= 2.8,
 				"three safe seconds should count as roughly three seconds of retreat", _failures)
 	_Assert.keep(snapshot["state"] == "Idle", "retreat should end after four safe seconds", _failures)
+	world.free()
+
+
+func _check_flee_weight() -> void:
+	var world := Node2D.new()
+	root.add_child(world)
+	var ship := _ship(world, 0, 0.0)
+	ship.hp = 1.0
+	_ship(world, 1, 100.0)
+	var ally := _ship(world, 0, 0.0)
+	ally.position.y = 100.0
+	_setup_controller(ship, "Flee")
+	var flee: Vector2 = _poll(ship, 1.0)["flee_direction"]
+	_Assert.keep(flee.x < -0.9, "the nearest threat must outweigh a perpendicular ally when fleeing", _failures)
+	_Assert.keep(absf(flee.y) < 0.3, "the ally term should only bend the flee heading", _failures)
 	world.free()
