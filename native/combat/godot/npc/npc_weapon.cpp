@@ -245,12 +245,17 @@ void Impl::evaluate_fire(Object *ship, Object *t, bool bold) {
 	_laser = _slots[_primary_slot]._kind == 1;
 	_melee = _slots[_primary_slot]._kind == 2;
 	Vector2 r = ranges(ship, _primary_slot);
-	double distance = position(ship).distance_to(position(t));
+	const Vector2 origin = position(ship);
+	const Vector2 target = position(t);
+	double distance = origin.distance_to(target);
 	ObjectValue slot(list[_primary_slot]);
-	Vector2 muzzle = slot ? position(slot) : position(ship) + facing(ship) * 31;
-	_aim_point =
-		_laser || _melee ? position(t) : intercept(muzzle, _slots[_primary_slot]._speed, position(t), velocity(t));
-	Vector2 to = _aim_point - position(ship);
+	if (_laser || _melee) {
+		_aim_point = target;
+	} else {
+		const Vector2 muzzle = slot ? position(slot) : origin + facing(ship) * 31;
+		_aim_point = intercept(muzzle, _slots[_primary_slot]._speed, target, velocity(t));
+	}
+	Vector2 to = _aim_point - origin;
 	if (to.length_squared() < .0001)
 		return;
 	double deg =
@@ -263,7 +268,7 @@ void Impl::evaluate_fire(Object *ship, Object *t, bool bold) {
 												std::pow(double(ship->call(symbols().hull_max_length)) * 0.5 * 2.51 +
 															 double(t->call(symbols().hull_radius)),
 														 2);
-	_can_fire = ready(ship, _primary_slot) && in_max && aligned;
+	_can_fire = in_max && aligned && ready(ship, _primary_slot);
 	t = live(resolve(target_id));
 	if (!t) {
 		_can_fire = false;
@@ -272,10 +277,12 @@ void Impl::evaluate_fire(Object *ship, Object *t, bool bold) {
 	if (_laser) {
 		if (distance >= r.x && !bold)
 			_can_fire = false;
-		double hp =
-			number(ship, symbols().hp_max) > 0 ? number(ship, symbols().hp) / number(ship, symbols().hp_max) : 1;
-		if (hp < _profile._flee + .15 && !bold)
-			_can_fire = false;
+		if (_can_fire && !bold) {
+			const double maximum = number(ship, symbols().hp_max);
+			const double ratio = maximum > 0 ? number(ship, symbols().hp) / maximum : 1;
+			if (ratio < _profile._flee + .15)
+				_can_fire = false;
+		}
 		if (_can_fire && friendly_blocking(ship, t))
 			_can_fire = false;
 	}

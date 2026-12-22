@@ -33,12 +33,12 @@ bool kind(Object *o, const char *name) {
 bool kind(Object *o, const godot::StringName &name) {
 	if (!o)
 		return false;
-	ObjectValue script_value(o->get_script());
-	Ref<Script> script(Object::cast_to<Script>(script_value));
-	while (script.is_valid()) {
+	// get_script 的 Variant 已持有脚本资源；逐层借用，避免另建 ObjectValue 再解析 Node。
+	Variant value = o->get_script();
+	while (auto *script = Object::cast_to<Script>(value.get_validated_object())) {
 		if (script->get_global_name() == name)
 			return true;
-		script = script->get_base_script();
+		value = script->get_base_script();
 	}
 	return false;
 }
