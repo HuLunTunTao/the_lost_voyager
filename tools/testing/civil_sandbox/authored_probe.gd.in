@@ -1,0 +1,36 @@
+extends SceneTree
+const StationMarketState = preload("res://market.gd")
+
+class MarketTable:
+	var commodities: Dictionary
+	var markets: Dictionary
+	func market_for(id: StringName) -> StationMarketState:
+		return markets.get(id)
+
+# Real station registry IDs decide market presence. Display/ownership don't change
+# catalog stock; neither dummy field is exported as a real-world business fact.
+static func _catalog_station(wells: Dictionary, id: StringName) -> Dictionary:
+	return wells.get(id, {})
+
+func _initialize() -> void:
+	var input: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://in.json"))
+	var stations := {}
+	for id in input.sites:
+		stations[id] = {"display_name": id, "company_id": &""}
+	var table := MarketTable.new()
+	table.commodities = input.prices
+	table.markets = build_markets(table.commodities, stations)
+	Refinery.new().configure(table)
+	Fabrication.new().configure(table)
+	Provisioning.new().configure(table)
+	var markets := {}
+	for id in table.markets:
+		var m: StationMarketState = table.markets[id]
+		markets[id] = {}
+		for item in m.entries:
+			var r: Dictionary = m.entries[item]
+			markets[id][item] = {"stock":r.stock,"target":r.target_stock,"bias":r.bias,"base_price":r.base_price}
+	var f := FileAccess.open("res://out.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify({"markets":markets,"sources":Provisioning.SOURCES,"recipes":Provisioning.RECIPES}))
+	f.close()
+	quit()
