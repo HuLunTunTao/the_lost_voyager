@@ -6,13 +6,11 @@ The remaining world services are controlled civil doubles; the regular RPG gate
 runs the same assertion script with the full production UniverseState.
 """
 import argparse
-import os
 from pathlib import Path
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
+
+from civil_probe import civil_project, step
 
 SOURCES = (
     "scripts/rpg/game_clock.gd",
@@ -141,13 +139,6 @@ func _test() -> void:
 	quit(0)
 """
 
-def call(cmd, env, cwd):
-    process = subprocess.run(cmd, cwd=cwd, env=env, text=True, errors="replace",
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
-    log = re.sub(r"\x1b\[[0-9;]*m", "", process.stdout)
-    print(log, end="", flush=True)
-    return process.returncode, log
-
 def put(project, filename, data):
     target = project / filename
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -159,14 +150,7 @@ def main():
     parser.add_argument("--godot", default="godot")
     args = parser.parse_args()
     checkout = args.checkout.resolve()
-    godot = shutil.which(args.godot)
-    if not godot:
-        parser.error("Godot executable not found")
-    godot = str(Path(godot).resolve())
-    with tempfile.TemporaryDirectory(prefix="voyager-notice-test-") as root:
-        scratch = Path(root)
-        project = scratch / "project"
-        project.mkdir()
+    with civil_project(args.godot, "voyager-notice-test-", parser) as (project, env, cli):
         put(project, "project.godot",
             'config_version=5\n[application]\nconfig/name="Voyager Civil Notification Isolate"\n'
             '[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
@@ -187,22 +171,15 @@ def main():
             methods.append(sections[0])
         put(project, "scripts/rpg/universe_state.gd", UNIVERSE + "\n\n" + "\n\n".join(methods))
         put(project, "scripts/test/isolated_scan_count.gd", ADDITIONAL)
-        env = os.environ.copy()
-        for name in ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "HOME"):
-            target = scratch / name.lower()
-            target.mkdir(mode=0o700)
-            env[name] = str(target)
-        cli = [godot, "--headless", "--path", str(project)]
-        errors = re.compile(r"^\s*(?:(?:SCRIPT|SHADER) )?ERROR:", re.M)
-        code, log = call(cli + ["--editor", "--import"], env, project)
-        if code or errors.search(log):
+        if not step(cli + ["--editor", "--import"], project, env, timeout=120):
             return 1
-        code, log = call(cli + ["-s", "scripts/test/game_clock_check.gd"], env, project)
-        if code or errors.search(log) or not re.search(r"game_clock COMPLETE checks=[1-9]\d* failures=0\b", log):
-            return 1
-        code, log = call(cli + ["-s", "scripts/test/isolated_scan_count.gd"], env, project)
-        if code or errors.search(log) or "ISOLATED CYCLE SCANS OK:" not in log:
-            return 1
+        probes = (
+            ("game_clock_check.gd", re.compile(r"game_clock COMPLETE checks=[1-9]\d* failures=0\b")),
+            ("isolated_scan_count.gd", re.compile("ISOLATED CYCLE SCANS OK:")),
+        )
+        for script, marker in probes:
+            if not step(cli + ["-s", "scripts/test/" + script], project, env, marker, timeout=120):
+                return 1
     return 0
 
 if __name__ == "__main__":

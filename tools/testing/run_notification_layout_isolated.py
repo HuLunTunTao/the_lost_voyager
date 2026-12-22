@@ -2,12 +2,12 @@
 """Run the real toast scene and controls headless without opening the game project."""
 
 import argparse
-import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
-import tempfile
+
+from civil_probe import civil_project, step
 
 ASSETS = (
     "scene/ui/hud/notification_hud.tscn",
@@ -28,7 +28,6 @@ ASSETS = (
 ICONS = ("alert", "codex", "contacts", "enterprise", "finance",
          "intel", "quest", "starmap", "system", "trade")
 SOURCES = ASSETS + tuple(f"resource/ui/tablet/icons/notice/{icon}.svg" for icon in ICONS)
-DIAGNOSTIC = re.compile(r"^\s*(?:(?:SCRIPT|SHADER) )?ERROR:", re.M)
 COMPLETION = re.compile(r"^notification_layout_cache COMPLETE checks=[1-9][0-9]* failures=0$", re.M)
 PROJECT = """config_version=5
 [application]
@@ -49,43 +48,20 @@ func note_input(event: InputEvent) -> void:
 """
 
 
-def step(command, cwd, env, marker=None):
-    result = subprocess.run(command, cwd=cwd, env=env, text=True, errors="replace",
-                            capture_output=True, timeout=30)
-    output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout + result.stderr)
-    print(output, end="", flush=True)
-    return result.returncode == 0 and not DIAGNOSTIC.search(output) and (
-        marker is None or marker.search(output) is not None
-    )
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--godot", default="godot")
     args = parser.parse_args()
-    godot = shutil.which(args.godot)
-    if godot is None:
-        parser.error(f"Godot executable not found: {args.godot}")
-    godot = str(Path(godot).resolve())
     try:
-        with tempfile.TemporaryDirectory(prefix="voyager-hud-") as temporary:
-            scratch = Path(temporary)
-            project = scratch / "project"
-            project.mkdir()
+        with civil_project(args.godot, "voyager-hud-", parser) as (project, env, cli):
             (project / "project.godot").write_text(PROJECT, encoding="utf-8")
             (project / "fixture_input.gd").write_text(FIXTURE_INPUT, encoding="utf-8")
             for name in SOURCES:
                 target = project / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(args.checkout / name, target)
-            env = os.environ.copy()
-            for var in ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
-                isolated = scratch / var.lower()
-                isolated.mkdir(mode=0o700)
-                env[var] = str(isolated)
-            cli = [godot, "--headless", "--path", str(project)]
-            if not step(cli + ["--editor", "--import"], project, env):
+            if not step(cli + ["--editor", "--import"], project, env, timeout=30):
                 return 1
             probes = (
                 ("notification_layout_cache", COMPLETION),
@@ -93,7 +69,7 @@ def main():
             )
             for probe, marker in probes:
                 scoped = {**env, "CPP_DRAW_TEST_SCRIPT": f"res://scripts/test/{probe}_check.gd"}
-                if not step(cli + ["-s", "scripts/test/deferred_check_runner.gd"], project, scoped, marker):
+                if not step(cli + ["-s", "scripts/test/deferred_check_runner.gd"], project, scoped, marker, timeout=30):
                     return 1
     except subprocess.TimeoutExpired as exc:
         print((exc.stdout or b"").decode(errors="replace"), end="")
