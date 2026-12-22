@@ -112,13 +112,36 @@ const ROOT_PROJECTIONS := {
 	"_knowledge": "运行时服务；收藏及最近访问另由顶层载荷恢复",
 }
 
+# 本地作者定义不是玩家存档。只校验货物目录 ID；政府 record 的 profile_id 重连派系资料。
+const ROOT_AUTHORED := {
+	"commodities": "作者商品定义；catalog 仅核对 ID，不序列化资源",
+	"factions": "政府配置注册的派系资料；政府记录按 profile_id 引用",
+}
+# 混合根字段由顶层载荷/本地配置共同还原，不能直接放入 state.fields。
+const ROOT_ENVELOPE := {
+	"universe_key": "顶层 universe 检查本地世界标识",
+	"wells": "本地作者井为基底，catalog 核对 ID；world 叠加玩家可编辑的站点与井数据",
+}
+# 这些与目录相关的实例事实不能从默认配置或当前投影推回，必须恰好保存一次。
+const ROOT_FACTS := {
+	"ledger": "账本余额和实际过账",
+	"markets": "实例市场库存与交易状态，不是商品定义",
+	"_station_serial": "下一动态站点编号的计数基础",
+	"_retired_station_ids": "不可重用的已退役站点 ID",
+	"_control_overrides": "实例治权覆盖而非派系定义",
+}
+
 static func audit_root_projection(declared: PackedStringArray, persisted: PackedStringArray) -> PackedStringArray:
 	var errors := PackedStringArray()
-	for field: String in ROOT_PROJECTIONS:
-		if not declared.has(field) or persisted.has(field):
-			errors.append("universe/" + field + ": 民事投影缺失或被重复写入记录")
-	if not persisted.has("ledger"):
-		errors.append("universe/ledger: 玩家余额必须保留账本权威")
+	var classified := {}
+	for group: Dictionary in [ROOT_PROJECTIONS, ROOT_AUTHORED, ROOT_ENVELOPE, ROOT_FACTS]:
+		for field: String in group:
+			if classified.has(field):
+				errors.append("universe/" + field + ": 民事根状态有多个权威")
+			classified[field] = true
+			var count := 1 if ROOT_FACTS.has(field) else 0
+			if not declared.has(field) or persisted.count(field) != count:
+				errors.append("universe/" + field + ": 根字段缺失或持久归属不符")
 	return errors
 
 ## 用真实注册表审计全部民事记录；不实例化世界，不改玩家状态。

@@ -6,8 +6,15 @@ const ALIASES := preload("res://resource/rpg/knowledge/aliases.gd")
 const ARTICLES: KnowledgeArticles = preload("res://resource/rpg/knowledge/catalog.tres")
 const GROUPS := {"宇宙纪事":["lore"],"星域与天体":["well","star","planet","station","gate"],"势力与人物":["faction","company","military","person"],"舰船与物品":["ship","weapon","commodity"],"舰长手册":["mechanic"]}
 const LABELS := {"well":"重力井","star":"恒星","planet":"行星","station":"站点","gate":"星门","faction":"政治势力","military":"军事组织","company":"公司","person":"人物","commodity":"商品","ship":"舰船","weapon":"武器","lore":"背景档案","mechanic":"机制"}
-var favorites: Array[String] = []
-var recent: Array[String] = []
+const Bookmarks := preload("res://scripts/rpg/knowledge/knowledge_bookmarks.gd")
+var bookmarks := Bookmarks.new()
+# 既有 UI 使用这两个类型化视图；持久化只经过 bookmarks 的整体快照/恢复。
+var favorites: Array[String]:
+	get: return bookmarks.favorites
+	set(value): bookmarks.favorites = value
+var recent: Array[String]:
+	get: return bookmarks.recent
+	set(value): bookmarks.recent = value
 var builds := 0
 var _owner: WeakRef
 var _rows := {}
@@ -302,12 +309,9 @@ func tags() -> Array:
 func remember(k: String) -> void:
 	k = resolve(k)
 	if not can_open(k): return
-	recent.erase(k)
-	recent.push_front(k)
-	if recent.size()>30: recent.pop_back()
+	bookmarks.remember_key(k)
 
 func toggle(k: String) -> void:
 	k = resolve(k)
 	if not can_open(k): return
-	if favorites.has(k): favorites.erase(k)
-	else: favorites.append(k)
+	bookmarks.toggle_key(k)

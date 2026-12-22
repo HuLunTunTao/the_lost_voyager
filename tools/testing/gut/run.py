@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import io
+import json
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -29,6 +30,7 @@ MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
 SOURCES = (
     "scripts/rpg/account_ledger.gd",
     "scripts/rpg/facility_title.gd",
+    "scripts/rpg/knowledge/knowledge_bookmarks.gd",
     "scripts/test/civil_economic_invariants.gd",
     "scripts/rpg/civil_domain/provisioning_model.gd",
     "scripts/rpg/civil_domain/sale_settlement.gd",
@@ -47,6 +49,8 @@ SOURCES = (
 
 # Only contract-critical coverage belongs here; additional tests need no registry.
 REQUIRED_CASES = {
+    ("tests/test_civil_field_contract.gd", "test_bookmark_snapshot_is_detached_and_wire_compatible"),
+    ("tests/test_civil_field_contract.gd", "test_bookmark_restore_validates_both_lists_before_publishing"),
     ("tests/test_civil_sale_settlement.gd", "test_quote_rounding_authority_split_and_invalid_well"),
     ("tests/test_civil_sale_settlement.gd", "test_ordered_payment_legs_use_actual_payer_context_and_atomic_batch"),
     ("tests/test_civil_economic_invariants.gd", "test_real_provisioning_reconciles_depot_market_inputs_output_and_duplicate_tick"),
@@ -126,6 +130,17 @@ def verified_results(report: Path, expected: set[str]) -> tuple[int, int]:
     return len(cases), sum(int(case.attrib["assertions"]) for case in cases)
 
 
+def root_field_names():
+    """Read declarations only. Never load or copy the mixed game root into the unit process."""
+    root = (REPO / "scripts/rpg/universe_state.gd").read_text(encoding="utf-8")
+    codec = (REPO / "scripts/rpg/save/save_graph.gd").read_text(encoding="utf-8")
+    declared = re.findall(r"^var\s+(\w+)\b", root, re.MULTILINE)
+    rows = re.findall(r'^\s*"universe"\s*:\s*\[\s*UniverseState\s*,\s*"([^"]+)"\s*\]', codec, re.MULTILINE)
+    if not declared or len(rows) != 1:
+        raise ValueError("Cannot read universe declarations or its unique save registry entry")
+    return {"declared": declared, "persisted": rows[0].split()}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default="godot", help="Godot 4.8 executable (default: godot)")
@@ -145,6 +160,7 @@ def main() -> int:
             install_gut(project, args.gut_archive)
             shutil.copyfile(SUITE / "project.godot", project / "project.godot")
             (project / "tests").mkdir()
+            (project / "tests" / "root_fields.json").write_text(json.dumps(root_field_names()), encoding="utf-8")
             tests = sorted((SUITE / "tests").glob("test_*.gd"))
             for test in tests:
                 shutil.copyfile(test, project / "tests" / test.name)

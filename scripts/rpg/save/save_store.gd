@@ -51,10 +51,10 @@ static func snapshot(s: UniverseState) -> Dictionary:
 	var fitting := RpgSaveWorld.capture_assets(s)
 	if not codec.error.is_empty(): return _fail(codec.error)
 	if world.is_empty() or fitting.is_empty(): return _fail("此会话含有不受支持的本地地图或装配")
-	var book := s.knowledge()
+	var bookmarks := s.knowledge().bookmarks.snapshot()
 	return {"ok":true,"data":{"state":value,"universe":s.universe_key,"catalog":RpgSaveWorld.catalog(s),
 		"world":world,"fitting":fitting,"rng_seed":s.economy.rng.seed,"rng_state":s.economy.rng.state,
-		"messages":_refs(s.tablet.messages),"favorites":Array(book.favorites),"recent":Array(book.recent)}}
+		"messages":_refs(s.tablet.messages),"favorites":bookmarks.favorites,"recent":bookmarks.recent}}
 
 static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	if version not in [VERSION,PUBLIC_RACK_VERSION,PRIVATE_FORGE_VERSION] and (version<LEGACY_VERSION or version>ORE_LIFT_VERSION): return _fail("未支持的存档版本")
@@ -259,10 +259,8 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	candidate.bind_clock()
 	candidate.economy.rng.seed = data.rng_seed
 	candidate.economy.rng.state = data.rng_state
-	for key in data.favorites + data.recent:
-		if not key is String: return _fail("图鉴书签类型无效")
-	candidate.knowledge().favorites.assign(data.favorites)
-	candidate.knowledge().recent.assign(data.recent)
+	if not candidate.knowledge().bookmarks.restore(data.favorites, data.recent):
+		return _fail("图鉴书签类型无效")
 	return {"ok":true,"state":candidate,"migrated_from":version if version<VERSION else 0}
 
 static func _read(path: String) -> Dictionary:
