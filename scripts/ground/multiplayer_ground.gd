@@ -260,11 +260,14 @@ func peer_ready(peer_team_id: int):
 	if sender_id == 0:
 		sender_id = multiplayer.get_unique_id()
 	var spawn_pos := assign_spawn_position(sender_id)
-	multiplayer_spawner.spawn({
+	var spawned: Node = multiplayer_spawner.spawn({
 		"peer_id": sender_id,
 		"team_id": peer_team_id,
 		"position": spawn_pos,
 	})
+	# authority 上 spawn() 不会触发 spawned 信号，自己的船需要在这里绑定 HUD。
+	if spawned is MultiplayerShip and spawned.input_multiplayer_authority == multiplayer.get_unique_id():
+		bind_player_hud_to(spawned)
 
 
 @rpc("authority","call_local")
