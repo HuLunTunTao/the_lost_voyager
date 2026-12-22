@@ -160,7 +160,12 @@ func refresh() -> void:
 		_assets.clear()
 		_asset_page = 0
 		for key in g.operates:
-			var owner: StringName = g.operates[key]
+			# 旧档可能残留退役站的经营键或旧运营方。只展示活资产，不修改旧权属/账单。
+			var market: StationMarketState = state.markets.get(key)
+			var ship: ConvoyState = state.economy.fleet.ships.get(key)
+			if not market and not ship:
+				continue
+			var owner: StringName = market.company_id if market else ship.company
 			if owner == subject or g.exposure(owner).weights.has(subject):
 				_assets.append(key)
 		_turn(0)
@@ -197,8 +202,8 @@ func _show_assets(step: int) -> void:
 		if state.markets.has(key):
 			assets.append(state.markets[key].station_name)
 		else:
-			var c: ConvoyState = state.economy.fleet.ships[key]
-			assets.append(c.title + "    " + c.route(state))
+			var c: ConvoyState = state.economy.fleet.ships.get(key)
+			if c: assets.append(c.title + "    " + c.route(state))
 	venture.text = "关联资产 %d/%d    " % [_asset_page + 1, pages] + ("\n".join(assets) if assets.size() else "暂无已披露资产")
 	if not state.equity.revealed:
 		venture.text += "\n隐藏代持档案可通过碎星海盗黑匣子或启明港酒馆解锁。"

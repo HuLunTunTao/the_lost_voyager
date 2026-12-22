@@ -328,8 +328,16 @@ func set_operator(id: StringName, company: StringName) -> bool:
 	if not station:
 		return false
 	var market := market_for(id)
+	if markets.has(id) and not market:
+		return false
 	if market:
-		market.company_id = company
+		# 市场与民用船共用经营资产索引。不能把船的经营键覆盖为站点，也不能写出无法读档的公司。
+		if market.station_id != id or not equity.companies.has(company) or economy.fleet.ships.has(id):
+			return false
+		if market.company_id != company or equity.operates.get(id) != company:
+			market.company_id = company
+			equity.operates[id] = company
+			equity.invalidate()
 	else:
 		station.company_id = company
 	well_changed.emit(_station_wells[id], Change.INFO)
@@ -359,11 +367,21 @@ func remove_station(id: StringName) -> bool:
 		return false
 	var wid: StringName = _station_wells[id]
 	var well := get_well(wid)
+	# 产权登记未处置之前，退役泊位不能把在册厂房悄悄变成无站资产。
+	if not well or not well.stations.has(station) or facilities.titles.has(id):
+		return false
+	var is_market := markets.has(id)
+	if is_market:
+		var market := market_for(id)
+		if not market or market.station_id != id or economy.fleet.ships.has(id):
+			return false
 	well.stations.erase(station)
 	if well.primary_station_id == id:
 		well.primary_station_id = &""
 	_retired_station_ids[id] = true
 	markets.erase(id)
+	if is_market and equity.operates.erase(id):
+		equity.invalidate()
 	_stations.erase(id)
 	_station_wells.erase(id)
 	if well.visual.icon_target_id == id:
