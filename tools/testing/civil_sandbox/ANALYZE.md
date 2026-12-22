@@ -21,3 +21,14 @@ python3 tools/testing/civil_sandbox/test_audit.py
 - `carrier_cash_change` 是钱包变化；`carrier_realized_margin` 是已交割净收入减这些批次的购货成本，不把尚未卖出的在途货物当亏损。它不是整家公司的净利润，未建模折旧、工资或返程。产地收款不等于生产利润。
 - 当前仅有期初资本金；`opening_external_cash` 与运行时外部流量分开。逐期用真实有序分录、税拆分、库存、有限物料库、在制品和在途货核对。生产转化按配方分品种计，不假定不同物品件数之和守恒。原料开库是系统内转移，不是外部收入。新配方须补充独立核对标准，不能直接相信同一条产出事件。
 - CSV 是期初及逐周期的需求、消费、积压、产地和目的成品库存、在途和现金；其余明细看 JSON 或原始报告。参数变化只是这个单产线、单运力槽、有限买家场景的结果，不证明全游戏均衡、真实玩家持续成交或发布就绪。
+
+## 批量单因素实验
+
+```sh
+python3 tools/testing/civil_sandbox/sweep.py --seed 47 --seed 48 \
+  --case tax_bps=1000 --case capacity=2 --case demand=8 --cycles 18 \
+  --output sweep.json --csv sweep.csv
+python3 tools/testing/civil_sandbox/test_sweep.py
+```
+
+每个种子只生成一份基线并独立重放一次；每个 `--case` 都只改变一个变量，不与上一项叠加。上例是 2 × (2 + 3) = 10 次真实模拟。逐行看与**同种子**基线的差值，别把相同需求的多组参数当作独立样本。JSON 保留参数和代码来源，CSV 每种子每方案一行，含基线及轨迹指纹。最多 32 次模拟、总计 16,000 周期；重复或等于基线的方案、固定事件覆盖需求参数等无效计划会在启动 Godot 前被拒绝。组合因素仍使用上方的 `analyze.py`。
