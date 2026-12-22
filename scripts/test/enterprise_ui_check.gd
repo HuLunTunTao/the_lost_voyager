@@ -167,6 +167,49 @@ func _manager_picker(state: UniverseState, app: Control, id: String) -> void:
 	check(appoint!=null and appoint.disabled and (_contains_label(entry,"冲突") or _contains_label(entry,"任职")),"岗位冲突持续可查但不允许任命")
 	check(state.enterprise.company(state,id).manager=="player","切换候选未改变持权和经理")
 
+## 模拟确认窗打开后另一个合法命令先提交；按钮不得把无关字段恢复为旧值。
+func _policy_commands(state: UniverseState, app: Control, id: String) -> void:
+	var service := state.enterprise
+	var co := service.company(state, id)
+	var old_mode := co.policy
+	var old_allowed := co.expansion
+	var old_manager := co.manager
+	var old_dividends := co.auto_dividend
+	var old_configured := co.auto_dividend_configured
+	service.policy(state,"player",id,1,true)
+	app._choose(id,EnterprisePanel.Section.POLICY)
+	var mode_button := app.main.find_child(String(service.POLICIES[2]).validate_node_name(),true,false) as Button
+	check(mode_button != null, "企业方针页有可提交的单项方针")
+	if mode_button:
+		mode_button.pressed.emit()
+		service.policy(state,"player",id,1,false)
+		app.get_node("Confirm/Actions/Yes").pressed.emit()
+		check(co.policy == 2 and not co.expansion, "确认经营方针不会覆盖期间已变更的扩张授权")
+	service.policy(state,"player",id,2,false)
+	app._choose(id,EnterprisePanel.Section.POLICY)
+	var expansion_button := app.main.find_child("允许受托扩张",true,false) as Button
+	check(expansion_button != null, "企业方针页有可提交的扩张授权")
+	if expansion_button:
+		expansion_button.pressed.emit()
+		service.policy(state,"player",id,0,false)
+		app.get_node("Confirm/Actions/Yes").pressed.emit()
+		check(co.policy == 0 and co.expansion, "确认扩张授权不会覆盖期间已变更的经营方针")
+	service.set_auto_dividend(state,"player",id,false)
+	app._choose(id,EnterprisePanel.Section.POLICY)
+	var toggle := app.main.find_child("AutoDividendPolicy",true,false) as CheckButton
+	check(toggle != null, "企业方针页展示自动派息开关")
+	if toggle:
+		co.manager = "ajiu" # 按钮渲染与事件送达间，权限已被撤回。
+		toggle.button_pressed = true
+		var current := app.main.find_child("AutoDividendPolicy",true,false) as CheckButton
+		check(not co.auto_dividend and current and not current.button_pressed and current.disabled
+			and app.feedback.text.contains("只有现任经理"), "拒绝陈旧派息命令后恢复权威状态并显示原因")
+	co.manager = old_manager
+	service.policy(state,old_manager,id,old_mode,old_allowed)
+	co.auto_dividend = old_dividends
+	co.auto_dividend_configured = old_configured
+
+
 func _run() -> void:
 	var state := KnowledgeFixtures.large()
 	await _picker(state)
@@ -203,6 +246,7 @@ func _run() -> void:
 	check(state.credits==before-EnterpriseService.FEE and state.ledger.cash(id)==0,"零资本只扣正式登记费")
 	var payment: Array = state.ledger.page("player")
 	check(not payment.is_empty() and payment[0].amount==EnterpriseService.FEE and payment[0].dst=="sys:ISA" and payment[0].ref==id and state.ledger.page(id).is_empty(),"账本确认为 ISA 登记费，不将零出资伪记为股本")
+	_policy_commands(state,app,id)
 	state.ledger.external(id,5000,"测试首船资金")
 	var buy := state.enterprise.buy_ship(state,"player",id,"qiming_hub",state.enterprise.quote(state))
 	check(buy.ok,"真实首船")

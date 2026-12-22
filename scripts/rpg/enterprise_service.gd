@@ -352,13 +352,37 @@ func apply_manager_dismissal(s: UniverseState, id: String) -> Dictionary:
 	return _ok(s, id, "经理已卸任")
 
 
+## 成对设置供确实要同时替换两项的调用方使用；单项确认不可携带另一项的旧快照。
 func policy(s: UniverseState, actor: String, id: String, mode: int, allowed: bool) -> Dictionary:
-	var co := company(s, id)
-	if not co or co.manager != actor or actor.is_empty() or mode not in [0,1,2]:
+	var co := _policy_manager(s, actor, id)
+	if not co or mode not in [0,1,2]:
 		return _fail("经理权限或方针无效")
 	co.policy = mode
 	co.expansion = allowed
 	return _ok(s, id, "方针已更新")
+
+
+func _policy_manager(s: UniverseState, actor: String, id: String) -> CompanyState:
+	var co := company(s, id)
+	return co if co and not actor.is_empty() and co.manager == actor else null
+
+
+## 确认时重新检查现任经理；只修改玩家这次选择的项目。
+func set_operating_mode(s: UniverseState, actor: String, id: String, mode: int) -> Dictionary:
+	var co := _policy_manager(s, actor, id)
+	if not co or mode not in [0,1,2]:
+		return _fail("经理权限或方针无效")
+	co.policy = mode
+	return _ok(s, id, "方针已更新")
+
+
+func set_expansion_allowed(s: UniverseState, actor: String, id: String, allowed: bool) -> Dictionary:
+	var co := _policy_manager(s, actor, id)
+	if not co:
+		return _fail("经理权限或方针无效")
+	co.expansion = allowed
+	return _ok(s, id, "方针已更新")
+
 
 func reserve(s: UniverseState, co: CompanyState) -> int:
 	return _reserve(co.policy, working_capital(s, co.policy), assets(s, co.id))

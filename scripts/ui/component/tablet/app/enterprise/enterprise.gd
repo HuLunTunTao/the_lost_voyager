@@ -1565,16 +1565,16 @@ func _policy(co: CompanyState) -> void:
 	dividends.disabled = co.manager != "player"
 	dividends.tooltip_text = "每 10 周期审议，按留存资金和已实现利润派息，不需要确认。与扩张独立。"
 	pane.add_child(dividends)
-	dividends.toggled.connect(func(value: bool) -> void: service.set_auto_dividend(state,"player",co.id,value))
+	dividends.toggled.connect(func(value: bool) -> void: _execute(service.set_auto_dividend.bind(state,"player",co.id,value)))
 	if co.manager != "player":
 		_note(pane,"当前由受托经理经营。经理任免须在股东会表决。",18)
 		return
 	for i in service.POLICIES.size():
 		var value: String = service.POLICIES[i]
-		var button := _button(pane,value,_confirm.bind("改用「"+value+"」经营方针？",service.policy.bind(state,"player",co.id,i,co.expansion)))
+		var button := _button(pane,value,_confirm.bind("改用「"+value+"」经营方针？",service.set_operating_mode.bind(state,"player",co.id,i)))
 		button.disabled = co.policy == i
 	var permission := "禁止受托扩张" if co.expansion else "允许受托扩张"
-	_button(pane,permission,_confirm.bind(permission+"？",service.policy.bind(state,"player",co.id,co.policy,not co.expansion)))
+	_button(pane,permission,_confirm.bind(permission+"？",service.set_expansion_allowed.bind(state,"player",co.id,not co.expansion)))
 
 
 func _pay(co: CompanyState, amount: SpinBox) -> void:
