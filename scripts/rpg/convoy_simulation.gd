@@ -173,7 +173,7 @@ func _repair(s: UniverseState, c: ConvoyState) -> bool:
 		c.history.front().net -= EnterpriseService.REPAIR
 	return true
 
-func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false) -> bool:
+func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false, tender_notice: Array[Callable] = []) -> bool:
 	var co: CompanyState = s.equity.companies[c.company]
 	var market := s.market_for(c.destination_station)
 	if not lost and market and s.station_well(market.station_id) != c.well:
@@ -196,6 +196,9 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false) -> b
 		return false
 	if not lost and c.quantity > 0:
 		if c.contract == CivilianSupply.CONTRACT_ID:
+			if s.supply.manifest_payment_blocked(s, ref):
+				c.status = "公共采购托管金额不符，保留原运单"
+				return false
 			receipt = s.supply.contract_quote(s,market.station_id,c.commodity,c.quantity,ref,c.company)
 			procurement = receipt != null
 		if not procurement:
@@ -238,9 +241,7 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false) -> b
 			co.stats.loss += 1
 		c.station = market.station_id if market else c.destination_station
 		if receipt:
-			if procurement:
-				s.supply.accept_delivery(s,c.company,receipt)
-			else:
+			if not procurement:
 				market.execute_sell(c.commodity,c.quantity)
 			s.governance.record_sale(s,receipt,c.quantity,true)
 			s.supply.note_trade(s,&"delivery",market.station_id,c.commodity,c.quantity,
@@ -267,6 +268,10 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false) -> b
 	c.cost = 0
 	c.fee = 0
 	c.trip_captain = ""
+	if procurement:
+		var notify := s.supply.accept_delivery(s, c.company, receipt)
+		if notify.is_valid():
+			tender_notice.append(notify)
 	return true
 
 func arrive(s: UniverseState, c: ConvoyState, trip: int, phase: int = -1) -> void:
@@ -298,12 +303,16 @@ func arrive(s: UniverseState, c: ConvoyState, trip: int, phase: int = -1) -> voi
 			else:
 				s.market_changed.emit()
 		return
-	if not _settle(s, c, false):
+	var tender_notice: Array[Callable] = []
+	if not _settle(s, c, false, false, tender_notice):
 		if CivilianOreLift.waiting_for_market(c): c.remaining = float(GameClock.PERIOD)
 		return
 	var row: Dictionary = c.history.front()
 	if row.qty > 0:
 		s.record_event(EconomyEvent.new(&"delivery", c.company, row.net, "%s 抵达%s · 损益 %+d Cr" % [c.title, c.station_name(s,c.station,c.well), row.net], c.id))
+	# 航次、公司损益和市场事件均已写入，订阅者此刻可安全读取一致视图。
+	for notify in tender_notice:
+		notify.call()
 	if c.captain == "xiaohu":
 		s.enterprise.consider(s)
 	s.market_changed.emit()

@@ -118,7 +118,21 @@ func _player_loop() -> void:
 	var quote := s.preview_sell(Y,PART,6)
 	var live_balance := s.ledger.cash(r.treasury)
 	cash = s.credits
+	var player_notice := []
+	s.tablet.messages.posted.connect(func(row: Dictionary):
+		if row.get("economic_ref","") == CivilianSupply.CONTRACT_ID:
+			player_notice.append(s.cargo_qty(PART) == 0 and not s.supply.trace.is_empty()
+				and s.supply.trace.front().ref == CivilianSupply.CONTRACT_ID
+				and s.supply.trace.front().action == &"sell" and s.credits == cash + quote.receipt.net))
+	for delta: int in [-1, 1]:
+		check(s.ledger.external(CivilianSupply.CONTRACT_ACCOUNT, delta, "测试托管边界"), "构造托管边界")
+		var sequence := s.ledger.sequence
+		var rejected := s.sell_commodity(Y, PART, 6, quote.signature, UniverseState.SaleIntent.TENDER)
+		check(not rejected.ok and s.ledger.sequence == sequence and s.credits == cash and s.cargo_qty(PART) == 6
+			and s.supply.procurement == CivilianSupply.Procurement.OPEN and player_notice.is_empty(), "有限托管差一元时整单拒绝")
+		check(s.ledger.external(CivilianSupply.CONTRACT_ACCOUNT, -delta, "恢复测试托管"), "恢复托管")
 	yard._ticket._confirm_btn.pressed.emit()
+	check(player_notice == [true], "玩家采购首条通知必须晚于实物、托管、凭据入账")
 	check(s.supply.procurement == CivilianSupply.Procurement.FULFILLED and r.procurement_deliveries==1,"只有到站和付款后才达到港务指标")
 	check(quote.contract==CivilianSupply.CONTRACT_ID and quote.receipt.well==W and s.credits==cash+quote.receipt.net
 		and s.ledger.cash(r.treasury)==live_balance+quote.receipt.retained,"公共单总额、地方税、净额与托管一致")
@@ -195,8 +209,24 @@ func _npc_loop() -> void:
 	check(ship.contract==CivilianSupply.CONTRACT_ID and ship.quantity==CivilianSupply.CONTRACT_QTY,"NPC 真正接单装货")
 	check(s.supply.shipment_ref == "%s/%d" % [ship.id,ship.trip]
 		and not s.supply.contract_quote(s,Y,PART,6),"在途订单不能被其他船或玩家重复认领")
+	var notice := []
+	s.tablet.messages.posted.connect(func(row: Dictionary):
+		if row.get("economic_ref","") == CivilianSupply.CONTRACT_ID:
+			notice.append(ship.phase==ConvoyState.Phase.DOCKED and ship.quantity==0 and ship.contract.is_empty()
+				and not ship.history.is_empty() and ship.history.front().contract==CivilianSupply.CONTRACT_ID
+				and s.supply.trace.front().ref==CivilianSupply.CONTRACT_ID and tr.procurement_deliveries==1))
+	s.ledger.external(CivilianSupply.CONTRACT_ACCOUNT, -1, "测试认领后的短款")
 	for i in 31:
 		s.economy.step_second(s)
+	for balance: int in [659, 661]:
+		s.ledger.external(CivilianSupply.CONTRACT_ACCOUNT, balance - s.ledger.cash(CivilianSupply.CONTRACT_ACCOUNT), "测试已认领托管边界")
+		var sequence := s.ledger.sequence
+		f.arrive(s, ship, ship.trip)
+		check(s.ledger.sequence == sequence and ship.quantity == CivilianSupply.CONTRACT_QTY and ship.contract == CivilianSupply.CONTRACT_ID
+			and s.supply.procurement == CivilianSupply.Procurement.OPEN and notice.is_empty(), "已认领合同差一元时不得转为现货")
+	s.ledger.external(CivilianSupply.CONTRACT_ACCOUNT, -1, "恢复认领运单的真实合同款")
+	f.arrive(s, ship, ship.trip)
+	check(notice==[true],"企业采购通知在航次、税务、运单清理与真实交付痕迹之后")
 	check(s.supply.procurement_seller==ship.company and tr.procurement_deliveries==1
 		and s.ledger.cash(CivilianSupply.CONTRACT_ACCOUNT)==0 and same_accounts(s),"NPC 航次实际履约，金库和服务指标闭环")
 

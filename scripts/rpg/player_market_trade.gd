@@ -125,11 +125,12 @@ static func sell_commodity(world: UniverseState, station_id: StringName, commodi
 	else:
 		world.cargo[commodity_id] = left
 	world.governance.record_sale(world,receipt,quantity,false)
-	if contract:
-		world.supply.accept_delivery(world,&"player",receipt)
 	if _at_dock(world, station_id):
 		world.supply.note_trade(world,&"sell",station_id,commodity_id,quantity,ref,&"player",receipt.gross,receipt.tax,receipt.net)
+	var notify := world.supply.accept_delivery(world, &"player", receipt) if contract else Callable()
 	world._sync_cargo_quests()
+	if notify.is_valid():
+		notify.call()
 	world.market_changed.emit()
 	return {"ok":true,"gain":receipt.net,"quantity":quantity,"receipt":receipt.snapshot(),
 		"gross":receipt.gross,"tax":receipt.tax,"ref":ref,"contract":contract_id}

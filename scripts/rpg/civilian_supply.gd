@@ -188,7 +188,7 @@ func _update_procurement(s: UniverseState, cycle: int) -> void:
 		return
 	if procurement == Procurement.OPEN:
 		if cycle >= deadline or not s.market_for(YARD) or r.kind != RegionalState.Authority.GOVERNMENT or r.term != procurement_term:
-			if s.ledger.transfer(CONTRACT_ACCOUNT,r.treasury,CONTRACT_TOTAL,"公共采购 · 未履约退款",CONTRACT_ID):
+			if _funds_exact(s) and s.ledger.transfer(CONTRACT_ACCOUNT,r.treasury,CONTRACT_TOTAL,"公共采购 · 未履约退款",CONTRACT_ID):
 				r.activity.procurement_refund += CONTRACT_TOTAL
 				procurement = Procurement.EXPIRED
 				shipment_ref = ""
@@ -203,6 +203,20 @@ func _update_procurement(s: UniverseState, cycle: int) -> void:
 		deadline = cycle + CONTRACT_DURATION
 		procurement_term = r.term
 
+## 每份合同只有一个固定额度的专户；不把短款当作过期、也不只退回溢款的一部分。
+func _funds_exact(s: UniverseState) -> bool:
+	return s.ledger.cash(CONTRACT_ACCOUNT) == CONTRACT_TOTAL
+
+
+## 已认领且仍有效的运单在托管金额异常时留货，不能悄悄降级成现货卖单。
+func manifest_payment_blocked(s: UniverseState, ref: String) -> bool:
+	if procurement != Procurement.OPEN or ref.is_empty() or ref != shipment_ref or s.clock.cycle >= deadline:
+		return false
+	var region := s.governance.region(YARD_WELL)
+	return region != null and region.kind == RegionalState.Authority.GOVERNMENT and region.term == procurement_term \
+		and not _funds_exact(s)
+
+
 ## For briefing at another port as well as at the receiving dock. This does not reserve a manifest.
 func tender_state(s: UniverseState, seller: StringName = &"", claimant := "") -> TenderState:
 	match procurement:
@@ -211,7 +225,7 @@ func tender_state(s: UniverseState, seller: StringName = &"", claimant := "") ->
 		Procurement.EXPIRED: return TenderState.EXPIRED
 	if s.clock.cycle >= deadline: return TenderState.EXPIRED
 	var r := s.governance.region(YARD_WELL)
-	if not s.market_for(YARD) or s.ledger.cash(CONTRACT_ACCOUNT) < CONTRACT_TOTAL \
+	if not s.market_for(YARD) or not _funds_exact(s) \
 		or not r or r.kind != RegionalState.Authority.GOVERNMENT or r.term != procurement_term:
 		return TenderState.UNAVAILABLE
 	if not shipment_ref.is_empty() and shipment_ref != claimant:
@@ -238,16 +252,44 @@ func release_manifest(ref: String) -> void:
 	if shipment_ref == ref:
 		shipment_ref = ""
 
-## 只在同一库存/账本事务已完成后登记验收，公共物资由服务消耗，不再次挂牌。
-func accept_delivery(s: UniverseState, seller: StringName, receipt: RegionalSaleQuote) -> void:
-	if procurement != Procurement.OPEN or s.ledger.cash(CONTRACT_ACCOUNT) != 0:
-		return
+## 只有同一批的实物交割和托管付款均已入账，才可将公共订单核销。
+## 成功时把通知交还本次调用；外层先提交自己的货舱、航次和企业事件，最后同步发布。
+func accept_delivery(s: UniverseState, seller: StringName, receipt: RegionalSaleQuote) -> Callable:
+	if procurement != Procurement.OPEN or not receipt or not receipt.ok or receipt.well != YARD_WELL \
+		or receipt.gross != CONTRACT_TOTAL or s.ledger.cash(CONTRACT_ACCOUNT) != 0 or trace.is_empty():
+		return Callable()
+	var delivery := trace.front() as Dictionary
+	if delivery.ref != CONTRACT_ID or delivery.actor != seller or delivery.station != YARD \
+		or delivery.item != COMPONENT or delivery.quantity != CONTRACT_QTY or delivery.action not in [&"sell", &"delivery"] \
+		or delivery.gross != receipt.gross or delivery.tax != receipt.tax or delivery.net != receipt.net:
+		return Callable()
+	# 托管是单笔专户。仅余额为零也可能是退款；核对本次实际支出的收款方与金额。
+	var paid_to := {}
+	for row: Dictionary in s.ledger.history.get(CONTRACT_ACCOUNT, []):
+		if row.src != CONTRACT_ACCOUNT or row.ref != CONTRACT_ID:
+			break
+		var recipient := String(row.dst)
+		paid_to[recipient] = int(paid_to.get(recipient, 0)) + int(row.amount)
+	var r := s.governance.region(YARD_WELL)
+	if not r or r.kind != RegionalState.Authority.GOVERNMENT or r.term != procurement_term:
+		return Callable()
+	var due := s.governance.quote_sale(s, YARD_WELL, CONTRACT_TOTAL)
+	if receipt.snapshot() != due.snapshot():
+		return Callable()
+	var expected := {String(seller): due.net}
+	if due.retained > 0:
+		expected[due.treasury] = int(expected.get(due.treasury, 0)) + due.retained
+	if paid_to != expected:
+		return Callable()
 	procurement = Procurement.FULFILLED
 	shipment_ref = ""
 	procurement_seller = seller
 	procurement_receipt = receipt.snapshot()
-	var r := s.governance.region(YARD_WELL)
 	r.procurement_deliveries += 1
 	s.reputation.public_contract(s,r.holder,seller,true,CONTRACT_ID)
+	return _notify_delivery.bind(s)
+
+
+func _notify_delivery(s: UniverseState) -> void:
 	s.well_changed.emit(YARD_WELL,UniverseState.Change.INFO)
 	s.tablet.messages.economy_receipt(s,CONTRACT_ID,"公共采购已验收","双潮转运站 · 港务补给服务 +1")
