@@ -82,6 +82,7 @@ func _sample(now: int) -> void:
 		_zero_draws += 1
 	if now - _start >= (_timeline.size() + 1) * 1_000_000:
 		var point := _snapshot()
+		var previous_dead := int(_result.start.dead_ships if _timeline.is_empty() else _timeline[-1].dead)
 		_resized = _resized or str(get_viewport_rect().size) != _result.viewport
 		_timeline.append({"s": (now - _start) / 1e6, "frames": _frames.size(),
 			"ships": point.ships, "projectiles": point.projectiles, "dead": point.dead_ships,
@@ -89,6 +90,9 @@ func _sample(now: int) -> void:
 			"process_ms": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 			"physics_ms": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			"video_bytes": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)})
+		_timeline[-1]["dead_delta"] = int(point.dead_ships) - previous_dead
+		for key in ["attack", "idle", "flee", "return", "guard", "travel", "outside", "radius_p95", "radius_max"]:
+			_timeline[-1][key] = point[key]
 	if now - _start >= _duration:
 		_finish("complete")
 

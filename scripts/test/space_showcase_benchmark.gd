@@ -185,7 +185,7 @@ func _run() -> void:
 			if (bucket["snapshot"] as Dictionary).is_empty() and hooks and hooks.has_method("benchmark_snapshot"):
 				bucket["snapshot"] = hooks.call("benchmark_snapshot")
 			if frame_samples.size() % 15 == 0 and hooks and hooks.has_method("benchmark_snapshot"):
-				var snap: Dictionary = hooks.call("benchmark_snapshot")
+				var snap: Dictionary = hooks.call("benchmark_snapshot", false)
 				_Probe.note_peak(&"ships", float(snap.get("ships", 0)))
 				_Probe.note_peak(&"turrets", float(snap.get("turrets", 0)))
 				_Probe.note_peak(&"projectiles", float(snap.get("projectiles", 0)))
@@ -215,6 +215,13 @@ func _run() -> void:
 	var missile_motion: Dictionary = {}
 	for manager in get_nodes_in_group(&"missile_batch"):
 		missile_motion = manager.get_motion_stats(false)
+	var final_snapshot: Dictionary = hooks.call("benchmark_snapshot") if hooks and hooks.has_method("benchmark_snapshot") else {}
+	var previous_dead := int(start_snapshot.get("dead_ships", 0))
+	for bucket in timeline:
+		var snap: Dictionary = bucket.snapshot
+		snap["dead_delta"] = int(snap.get("dead_ships", 0)) - previous_dead
+		previous_dead += int(snap.dead_delta)
+	final_snapshot["dead_delta"] = int(final_snapshot.get("dead_ships", 0)) - previous_dead
 	var row := {
 		"missile_motion": missile_motion,
 		"case": String(_cfg["case"]),
@@ -240,7 +247,7 @@ func _run() -> void:
 		"probe": _Probe.to_dict(),
 		"candidate_profile": roster.capture_stats.duplicate() if roster != null else {},
 		"npc_native_errors": int(_NpcPilot.native_errors),
-		"final_snapshot": hooks.call("benchmark_snapshot") if hooks and hooks.has_method("benchmark_snapshot") else {},
+		"final_snapshot": final_snapshot,
 		"timeline": [] if marathon_span else _timeline_rows(String(_cfg["case"]), timeline),
 		"marathon": marathon_span,
 		"marathon_line_counts": marathon_summary.get("line_counts", {}),

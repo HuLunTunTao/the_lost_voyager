@@ -29,6 +29,7 @@ var resolved_path: String = ""
 var _log_file: FileAccess
 var _started_usec: int = 0
 var _census_acc: float = 0.0
+var _last_census_dead := 0
 var _status_acc: float = 0.0
 var _last_status := ""
 var _last_hp: Dictionary = {}
@@ -203,9 +204,17 @@ func log_census(tag: String) -> void:
 			_team_label(team), alive[team], hp_sum[team], hp_max_sum[team]
 		])
 	if summary_only:
-		write("%s fps=%d alive=%s spawned=%d dead=%d" % [
+		var line := "%s fps=%d alive=%s spawned=%d dead=%d" % [
 			tag, Engine.get_frames_per_second(), str(alive), spawned_count(), dead_ships
-		], false)
+		]
+		var hooks := get_node_or_null("../CombatBenchHooks")
+		if hooks:
+			var snap: Dictionary = hooks.call("benchmark_snapshot")
+			for key in ["attack", "idle", "flee", "return", "guard", "travel", "outside", "projectiles"]:
+				line += " %s=%d" % [key, snap[key]]
+			line += " radius_p95=%.1f radius_max=%.1f" % [snap.radius_p95, snap.radius_max]
+		write(line + " dead_delta=%d" % (dead_ships - _last_census_dead), false)
+		_last_census_dead = dead_ships
 		return
 	var station_bits: PackedStringArray = []
 	for station in _all_stations():

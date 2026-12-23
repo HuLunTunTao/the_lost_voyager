@@ -86,7 +86,9 @@ func configure_benchmark(opts: Dictionary) -> void:
 		_apply_reinforcement_mode(String(opts["reinforcement_mode"]))
 
 
-func benchmark_snapshot() -> Dictionary:
+func benchmark_snapshot(include_activity: bool = true) -> Dictionary:
+	var activity := {"attack": 0, "idle": 0, "flee": 0, "return": 0, "guard": 0, "travel": 0, "outside": 0}
+	var radii := PackedFloat32Array()
 	var ships_visible := 0
 	var ships_processing := 0
 	var ships_colliding := 0
@@ -97,6 +99,14 @@ func benchmark_snapshot() -> Dictionary:
 			if not (child is Ship) or (child as Ship).is_dead:
 				continue
 			var ship := child as Ship
+			if include_activity and ship.process_mode != Node.PROCESS_MODE_DISABLED:
+				var radius := ship.global_position.length()
+				radii.append(radius)
+				if ship.npc_profile and ship.npc_profile.arena_radii.z > 0 and radius > ship.npc_profile.arena_radii.z:
+					activity.outside += 1
+				var pilot := ship.get_node_or_null("Pilot") as NpcPilot
+				if pilot and pilot.active_decision_backend() == "native":
+					activity[pilot.current_mode_name().to_lower()] += 1
 			if ship.visible:
 				ships_visible += 1
 			if ship.process_mode != Node.PROCESS_MODE_DISABLED:
@@ -127,7 +137,7 @@ func benchmark_snapshot() -> Dictionary:
 		roster_snapshot = roster.get_query_stats()
 	var clog := _combat_log()
 	var fleet := _fleet_node()
-	return {
+	var snapshot := {
 		"elapsed_s": _elapsed(),
 		"ships": ships_processing,
 		"ships_visible": ships_visible,
@@ -154,6 +164,12 @@ func benchmark_snapshot() -> Dictionary:
 		"reinforcing": bool(fleet.reinforcing) if fleet and "reinforcing" in fleet else false,
 		"reinforcement_mode": _reinforcement_mode_token(fleet),
 	}
+	if include_activity:
+		radii.sort()
+		activity.radius_p95 = radii[ceili(0.95 * radii.size()) - 1] if not radii.is_empty() else 0.0
+		activity.radius_max = radii[-1] if not radii.is_empty() else 0.0
+		snapshot.merge(activity)
+	return snapshot
 
 
 func _apply_isolate(node: Node, mode: String) -> void:

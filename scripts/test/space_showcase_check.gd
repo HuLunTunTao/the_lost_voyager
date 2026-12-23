@@ -138,9 +138,39 @@ func _check_scene() -> PackedStringArray:
 		_Assert.keep(not (int(field.get("stations", 0)) < 6), "expected 6 live stations in census, got %s" % field.get("stations", 0), failures)
 		_Assert.keep(not (int(field.get("turrets", 0)) < 1), "expected live turrets in census, got %s" % field, failures)
 
+	if failures.is_empty():
+		_check_arena(arena, failures)
 	# 帧信号内结束采样，交由帧尾删除，避免打断仍在更新的渲染材质。
 	_ground.queue_free()
 	return failures
+
+
+func _check_arena(arena: Node, failures: PackedStringArray) -> void:
+	var fleet := _ground.get_node("FleetSpawner") as FleetSpawner
+	var hooks := _ground.get_node("CombatBenchHooks")
+	for profile in [fleet.fighter_profile, fleet.guard_profile, hooks.extra_npc_profile]:
+		_Assert.keep(profile.flee_hp_ratio == 0 and profile.arena_radii == Vector3(2000, 2200, 2600), "invalid arena profile", failures)
+	for profile in [_ground.AGGRESSIVE, _ground.GUARD]:
+		_Assert.keep(profile.flee_hp_ratio > 0 and profile.arena_radii == Vector3.ZERO, "shared profile mutated", failures)
+	var ship: Ship
+	for child in arena.get_children():
+		if child is Ship:
+			var recipe: Dictionary = child.get_meta(FleetSpawner.FLEET_SPAWN_RECIPE)
+			_Assert.keep(recipe.profile == fleet.fighter_profile, "replacement lost arena profile", failures)
+			ship = child
+	var pilot := ship.get_node("Pilot") as NpcPilot
+	ship.hp = 1
+	# 用固定位置驱动完整决策，独立验证进出边界和低血量行为。
+	for radius in [3000, 2100, 1000]:
+		ship.global_position = Vector2(radius, 0)
+		var ok := pilot._native_controller.poll(ship, pilot, pilot.command, 1.0, false)
+		var expected := "RETURN" if radius > 2000 else "ATTACK"
+		_Assert.keep(ok and pilot.current_mode_name() == expected, "expected %s at %d: %s" % [expected, radius, pilot.current_mode_name()], failures)
+		if radius == 3000:
+			var snap: Dictionary = hooks.call("benchmark_snapshot")
+			_Assert.keep(snap.outside == 1 and snap["return"] == 1 and snap.flee == 0, "incorrect mode census", failures)
+			_Assert.keep(snap.radius_max == 3000 and snap.radius_p95 < 2600, "incorrect radius census", failures)
+			_Assert.keep(pilot.native_inspect().move_goal == Vector2.ZERO, "return goal should be world origin", failures)
 
 
 func _finish() -> void:

@@ -10,6 +10,8 @@
 - 初始 **150 舰**（48 战机 + 2 巡洋 × 3 队）、**6 空间站**、**72 炮塔**
 - 舰船与炮台 **无限弹药、无限燃料**；**太空站与炮台无敌**（舰船可被击毁）
 - **REPLACE** 增援：舰毁后 0.5s 在本队 **fleet home 同槽**补同型（不是阵亡点），`guards_per_team=0`
+- 持续交战基线（41051ce 起）：主场景独立配置禁残血逃跑。距世界原点 2200～2600 像素逐渐削弱向外追击，超过 2600 沿导航返航，回到 2000 内恢复决策。允许惯性越界。旧规则成绩单列。
+- 每 15 秒 `TICK`、桌面 `summary.json` 时间桶快照及移动端每秒样本记录 `attack/idle/flee/return/guard/travel`、`outside`（>2600）、`radius_p95`（最近秩）、`radius_max`、`projectiles`（动能弹）和 `dead_delta`（同一序列上次快照以来阵亡数）。桌面桶在桶首采样，尾段见 `final_snapshot`。ATTACK 表示 AI 意图，结合阵亡率和弹量评估交战强度。
 
 **REPLACE 地点**（`FleetSpawner._replace_spawn_pos`，与开局槽位相同）：
 
