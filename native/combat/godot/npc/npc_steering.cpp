@@ -507,7 +507,9 @@ bool Impl::thrust_aligned(Vector2 face, Vector2 direction) const {
 }
 void Impl::steer(Object *ship, double delta, bool full, double decision_dt) {
 	delta = std::max(delta, .0001);
-	_intent._target = id(live(resolve(_intent._target)));
+	// 普通间帧一定经过 shot_direction，在那里重验并清理失效目标即可。
+	if (full || _intent._port)
+		_intent._target = id(live(resolve(_intent._target)));
 	Vector2 face = facing(ship), raw;
 	_escape_left = std::max(0.0, _escape_left - delta);
 	_patrol_offset += _intent._patrol_speed * delta;
