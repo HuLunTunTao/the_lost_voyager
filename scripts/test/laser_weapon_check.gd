@@ -79,7 +79,27 @@ func _run_check() -> void:
 		elif proj.ammo != q_ammo - 1:
 			failures.append("Q ammo delta %s, expected 1" % (q_ammo - proj.ammo))
 
+	_check_fixed_clock(failures)
 	_finish(failures)
+
+
+func _check_fixed_clock(failures: PackedStringArray) -> void:
+	CombatReplay.uses_fixed_tick = true
+	var laser := LaserWeapon.new()
+	laser.cooldown = 2.0
+	laser.ammo_regen_per_sec = 1.0
+	_ship.add_child(laser)
+	_Assert.keep(laser.try_fire(_ship, Vector2.RIGHT, 0), "fixed laser failed", failures)
+	_Assert.keep(laser.is_physics_processing() and not laser.is_processing(), "two supply clocks", failures)
+	laser._process(0.5)
+	_Assert.keep(laser.cooldown_left == 2.0, "render frame advanced fixed cooldown", failures)
+	laser._physics_process(1.0)
+	_Assert.keep(not laser._beam.is_casting and laser.is_physics_processing(), "beam stopped cooldown", failures)
+	_Assert.keep(laser.ammo == laser.max_ammo and laser.cooldown_left == 1.0, "fixed supply drift", failures)
+	laser._physics_process(1.0)
+	_Assert.keep(laser.can_fire and not laser.is_physics_processing(), "fixed cooldown did not sleep", failures)
+	laser.free()
+	CombatReplay.reset()
 
 
 func _finish(failures: PackedStringArray) -> void:

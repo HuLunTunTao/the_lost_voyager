@@ -39,7 +39,11 @@ func configure_from_loadout(def: WeaponLoadout) -> void:
 
 func _ready() -> void:
 	_ensure_beam()
-	set_physics_process(false)
+	_refresh_idle_process()
+
+
+func _needs_physics_effect() -> bool:
+	return _sustain_left > 0.0
 
 
 func _do_fire(owner_ship: Node, _direction: Vector2, team_id: int) -> void:
@@ -52,6 +56,8 @@ func _do_fire(owner_ship: Node, _direction: Vector2, team_id: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if CombatReplay.uses_fixed_tick or _sustain_left <= 0.0:
+		super._physics_process(delta)
 	if _sustain_left <= 0.0:
 		return
 	var started := _Probe.begin()
@@ -60,13 +66,13 @@ func _physics_process(delta: float) -> void:
 		_tick_damage(delta)
 	if _sustain_left <= 0.0:
 		_broadcast_casting(false)
-		set_physics_process(false)
+		_refresh_idle_process()
 	_Probe.end(&"LaserWeapon.physics", started)
 
 
 func stop_casting() -> void:
 	_sustain_left = 0.0
-	set_physics_process(false)
+	_refresh_idle_process()
 	_broadcast_casting(false)
 
 
