@@ -59,6 +59,7 @@ func _run() -> void:
 		_Probe.enabled = false
 		_check_batch(mode)
 		_check_ship_batch(mode)
+		_check_station_batch(mode)
 		_check_candidate_order(mode)
 		_check_step_order(mode)
 		_check_death_and_swap(mode)
@@ -135,6 +136,26 @@ func _check_ship_batch(mode: String) -> void:
 	fixture.projectile_pool.tick(0.1)
 	_expect(ship.team_id == 0 and fixture.projectile_pool.kinetic_count() == 1,
 		"换队后下一颗弹不能沿用旧的敌舰碰撞数据")
+	_finish_case(fixture, mode)
+
+
+func _check_station_batch(mode: String) -> void:
+	var fixture := _fixture(mode)
+	var station := preload("res://scene/entity/building/space_station.tscn").instantiate() as SpaceStation
+	station.team_id = 1
+	station.portal_print = false
+	fixture.add_child(station)
+	fixture.combat_roster.register(station)
+	var initial := station.hp
+	# 第一段在中枢留空处；后续弹段须命中右侧连接桥。
+	_spawn(fixture)
+	_spawn(fixture)
+	fixture.projectile_pool.tick(0.4)
+	_expect(station.hp == initial - 20, "两颗弹应穿过中枢空隙命中连接桥")
+	station.team_id = 0
+	_spawn(fixture)
+	fixture.projectile_pool.tick(0.4)
+	_expect(station.hp == initial - 20 and fixture.projectile_pool.kinetic_count() == 1, "换队后应忽略友方站体")
 	_finish_case(fixture, mode)
 
 

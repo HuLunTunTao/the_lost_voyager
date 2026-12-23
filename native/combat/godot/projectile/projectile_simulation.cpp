@@ -13,6 +13,7 @@
 #include <godot_cpp/classes/rectangle_shape2d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 
 namespace {
@@ -49,11 +50,16 @@ struct CircleTarget {
 	int64_t team;
 	uint64_t parent;
 };
+struct HullGeometry {
+	std::optional<std::vector<npc::Shape>> shapes;
+};
 class CollisionBatch {
 	std::unordered_map<uint64_t, CircleTarget> _circles;
 	struct BuildingPosition {
 		uint64_t id;
 		Vector2 origin;
+		std::optional<int64_t> station_team;
+		HullGeometry geometry;
 	};
 	std::vector<BuildingPosition> _buildings;
 	bool _ready = false;
@@ -64,12 +70,17 @@ public:
 		_buildings.clear();
 		_ready = false;
 	}
-	const auto &buildings(const Array &list) {
+	auto &buildings(const Array &list) {
 		if (!_ready) {
 			for (int64_t i = 0; i < list.size(); ++i) {
 				auto *node = Object::cast_to<Node2D>(npc::validated_object(list[i]));
-				if (node)
-					_buildings.push_back({npc::id(node), node->get_global_position()});
+				if (!node)
+					continue;
+				BuildingPosition entry{npc::id(node), node->get_global_position(), {}, {}};
+				const Ref<Script> script = node->get_script();
+				if (script.is_valid() && script->get_global_name() == npc::symbols().type_space_station)
+					entry.station_team = npc::integer(node, npc::symbols().team_id);
+				_buildings.push_back(std::move(entry));
 			}
 			_ready = true;
 		}
@@ -102,7 +113,7 @@ public:
 	}
 };
 
-bool body_hit(uint64_t handle, Vector2 a, Vector2 b) {
+bool body_hit(uint64_t handle, Vector2 a, Vector2 b, HullGeometry *cached) {
 	Object *body = npc::resolve(handle);
 	auto *node = Object::cast_to<Node2D>(body);
 	if (!node) {
@@ -114,8 +125,11 @@ bool body_hit(uint64_t handle, Vector2 a, Vector2 b) {
 		const double radius_squared = collision_radius_squared(node, ship);
 		return npc::resolve(handle) && segment_distance(origin, a, b) <= radius_squared;
 	}
-	const auto shapes = npc::shapes(body);
-	for (const auto &shape : shapes) {
+	HullGeometry local;
+	auto &shapes = cached ? cached->shapes : local.shapes;
+	if (!shapes)
+		shapes = npc::shapes(body);
+	for (const auto &shape : *shapes) {
 		if (npc::query(shape, a, 7.0).sdf <= 0 || npc::query(shape, b, 7.0).sdf <= 0) {
 			return true;
 		}
@@ -135,7 +149,7 @@ bool body_hit(uint64_t handle, Vector2 a, Vector2 b) {
 // cancelled 借用模拟器成员，必须观察回调内取消；调用均传 _cancel_requested，合同验证取消后零结算。
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 bool try_target(const ProjectileState &bullet, uint64_t handle, Vector2 a, Vector2 b, uint64_t bridge_id,
-				const bool &cancelled) {
+				const bool &cancelled, HullGeometry *geometry = nullptr) {
 	Object *target = npc::resolve(handle);
 	auto *node = Object::cast_to<Node>(target);
 	if (!node || !npc::kind(target, "Combatant") || handle == bullet.owner || (bullet.host && handle == bullet.host)) {
@@ -145,7 +159,7 @@ bool try_target(const ProjectileState &bullet, uint64_t handle, Vector2 a, Vecto
 		return false;
 	}
 	const auto team = npc::integer(target, "team_id");
-	if (!npc::resolve(handle) || team == bullet.team || !body_hit(handle, a, b)) {
+	if (!npc::resolve(handle) || team == bullet.team || !body_hit(handle, a, b, geometry)) {
 		return false;
 	}
 	Object *bridge = npc::resolve(bridge_id);
@@ -335,11 +349,13 @@ bool ProjectileSimulation::tick(double delta, const godot::Variant &roster_value
 					break;
 				}
 			}
-			for (const auto &building : batch.buildings(buildings)) {
+			for (auto &building : batch.buildings(buildings)) {
 				if (hit || _cancel_requested)
 					break;
-				if (a.distance_squared_to(building.origin) <= 250000.0)
-					hit = try_target(bullet, building.id, a, b, bridge_id, _cancel_requested);
+				// 只为真正靠近敌站的弹段展开碰撞树，命中回调后随批次失效。
+				if (building.station_team != bullet.team && a.distance_squared_to(building.origin) <= 250000.0)
+					hit = try_target(bullet, building.id, a, b, bridge_id, _cancel_requested,
+									 building.station_team ? &building.geometry : nullptr);
 			}
 			if (!hit && !_cancel_requested) {
 				auto *space = Object::cast_to<PhysicsDirectSpaceState2D>(npc::resolve(space_id));
