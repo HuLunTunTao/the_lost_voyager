@@ -10,6 +10,7 @@ signal took_hit
 
 var _team_id: int = 0
 var _combat_roster
+var _notified_cell: Vector2i
 
 @export var team_id: int:
 	get:
@@ -38,12 +39,17 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSFORM_CHANGED and _combat_roster != null:
-		_combat_roster.mark_transform_dirty(self)
+	if what == NOTIFICATION_TRANSFORM_CHANGED:
+		notify_transform_changed()
 
 
 func notify_transform_changed() -> void:
-	if _combat_roster != null:
+	if _combat_roster == null:
+		return
+	# 显式移动与引擎通知都可能先到；格内精确距离由查询实时读取。
+	var cell := CombatRoster.cell_for(global_position)
+	if cell != _notified_cell:
+		_notified_cell = cell
 		_combat_roster.mark_transform_dirty(self)
 
 
@@ -65,6 +71,8 @@ func _register_with_ground_roster() -> void:
 
 func _set_combat_roster(roster) -> void:
 	_combat_roster = roster
+	if roster != null:
+		_notified_cell = CombatRoster.cell_for(global_position)
 
 
 func _notify_combat_state_changed() -> void:

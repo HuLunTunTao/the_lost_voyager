@@ -272,7 +272,7 @@ func _register(combatant: Combatant) -> void:
 		return
 	var entry := {
 		"node": combatant,
-		"cell": _cell(combatant.global_position),
+		"cell": cell_for(combatant.global_position),
 		"team": combatant.team_id,
 		"order": _order_counter,
 		"combat_index": combatants.size(),
@@ -382,7 +382,9 @@ func _flush_pending() -> void:
 		if not _entries.has(id):
 			continue
 		var entry: Dictionary = _entries[id]
-		var new_cell := _cell(combatant.global_position)
+		var new_cell := cell_for(combatant.global_position)
+		# 通知排队后也可能被外部传送；以实际入桶位置重置去重依据。
+		combatant._notified_cell = new_cell
 		if new_cell == entry["cell"]:
 			continue
 		var old_cell: Vector2i = entry["cell"]
@@ -437,7 +439,7 @@ func _grid_remove(grid: Dictionary, cell: Vector2i, node: Combatant) -> void:
 		grid.erase(cell)
 
 
-func _cell(pos: Vector2) -> Vector2i:
+static func cell_for(pos: Vector2) -> Vector2i:
 	return Vector2i(floori(pos.x / CELL), floori(pos.y / CELL))
 
 

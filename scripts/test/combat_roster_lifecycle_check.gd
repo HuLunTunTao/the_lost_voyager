@@ -57,10 +57,23 @@ func _run() -> void:
 	_expect(roster.nearest_hostile_ship(a.global_position, 0, 1) == a, "automatic parent notification")
 	a.position = Vector2(10, 10)
 	await process_frame
-	# 脚本格子缓存已删除。同格移动后，下一次查询必须看到新位置。
+	# 格内位移不排队，但查询仍须使用最新位置。
+	var notifications := int(roster.query_stats.transform_notifications)
 	a.position += Vector2.ONE
+	a.notify_transform_changed()
 	await process_frame
+	_expect(int(roster.query_stats.transform_notifications) == notifications, "same cell dirtied index")
 	_expect(roster.nearest_hostile_ship(a.global_position, 0, 1) == a, "same cell move")
+	var before_crossing := a.global_position
+	a.global_position += Vector2(512, 0)
+	a.notify_transform_changed()
+	a.global_position = before_crossing
+	_expect(roster.nearest_hostile_ship(before_crossing, 0, 1) == a, "returned before flush")
+	a.global_position += Vector2(512, 0)
+	a.notify_transform_changed()
+	_expect(roster.nearest_hostile_ship(a.global_position, 0, 1) == a, "second crossing before engine notification")
+	a.global_position = before_crossing
+	a.notify_transform_changed()
 	var keep_a := _ship(a.global_position + Vector2(5, 0), 1)
 	var keep_b := _ship(b.global_position + Vector2(5, 0), 1)
 	var query_origin := a.global_position
