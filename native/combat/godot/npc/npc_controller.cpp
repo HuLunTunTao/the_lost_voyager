@@ -27,6 +27,7 @@ void Impl::Profile::read(Object *o) {
 	_duty = integer(o, symbols().duty);
 	_engage = number(o, symbols().engage_radius, 900);
 	_leash = number(o, symbols().leash_radius, 400);
+	_arena = Vector3(o->get(symbols().arena_radii));
 	_flee = number(o, symbols().flee_hp_ratio, .15);
 	_exit_hp = number(o, symbols().flee_exit_hp_ratio, .5);
 	_safe_seconds = number(o, symbols().flee_safe_seconds, 4);
@@ -39,6 +40,9 @@ void Impl::Profile::read(Object *o) {
 	_guard = number(o, symbols().guard_offset, 90);
 }
 bool Impl::Profile::valid() const {
+	if (_arena != Vector3() &&
+		(!_arena.is_finite() || _arena.x <= 0 || _arena.x > _arena.y || _arena.y >= _arena.z))
+		return false;
 	if (_personality < 0 || _personality > 3 || _style < 0 || _style > 1 || _duty < 0 || _duty > 1)
 		return false;
 	for (double value : {_engage, _leash, _flee, _exit_hp, _safe_seconds, _low_cooling_ratio, _max_speed, _bold,
@@ -246,6 +250,15 @@ void Impl::perceive(Object *ship, Object *context) {
 		r->call(symbols().nearest_hostile_combatant, position(g), integer(ship, symbols().team_id), ship);
 }
 void Impl::tick_state(Object *ship, Object *context, double decision_dt) {
+	if (_profile._arena.z > 0) {
+		const double radius = position(ship).length();
+		if (radius > _profile._arena.z || (_state == Mode::RETURN && radius > _profile._arena.x)) {
+			transition(Mode::RETURN);
+			return;
+		}
+		if (_state == Mode::RETURN)
+			transition(Mode::IDLE);
+	}
 	double hp = number(ship, symbols().hp_max) > 0 ? number(ship, symbols().hp) / number(ship, symbols().hp_max) : 1;
 	Object *g = guard(context);
 	ObjectValue formation = node_property(context, symbols().formation),
@@ -269,7 +282,8 @@ void Impl::tick_state(Object *ship, Object *context, double decision_dt) {
 			transition(Mode::FLEE);
 		else if (g && _profile._duty == 1)
 			transition(Mode::GUARD);
-		else if (_profile._personality == 2 && position(ship).distance_to(_home) > _profile._leash)
+		else if (_profile._arena.z == 0 && _profile._personality == 2 &&
+				 position(ship).distance_to(_home) > _profile._leash)
 			transition(Mode::RETURN);
 		else if (!t) {
 			if (_last_valid) {
@@ -333,7 +347,7 @@ void Impl::fill_intent(Object *ship, Object *context) {
 	}
 	if (_state == Mode::RETURN) {
 		_intent._grid = id(nav_grid(ship));
-		_intent._goal = _home;
+		_intent._goal = _profile._arena.z > 0 ? Vector2() : _home;
 		return;
 	}
 	if (_state == Mode::FLEE) {
@@ -543,6 +557,7 @@ void NpcController::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("notify_hit"), &NpcController::notify_hit);
 	ClassDB::bind_method(D_METHOD("transition", "state"), &NpcController::transition);
 	ClassDB::bind_method(D_METHOD("inspect"), &NpcController::inspect);
+	ClassDB::bind_method(D_METHOD("get_mode"), &NpcController::get_mode);
 	ClassDB::bind_method(D_METHOD("get_last_error"), &NpcController::get_last_error);
 }
 bool NpcController::setup(Object *profile, Object *rng, const String &initial) {
@@ -707,6 +722,9 @@ bool NpcController::transition(const String &name) {
 	if (_impl->_home_set)
 		_impl->transition(Impl::parse(name));
 	return true;
+}
+int NpcController::get_mode() const {
+	return static_cast<int>(_impl->_intent._mode);
 }
 Dictionary NpcController::inspect() const {
 	return _impl->inspect();

@@ -68,6 +68,7 @@ struct Symbols {
 	const godot::StringName is_dead{"is_dead"};
 	const godot::StringName kind{"kind"};
 	const godot::StringName leash_radius{"leash_radius"};
+	const godot::StringName arena_radii{"arena_radii"};
 	const godot::StringName loadout{"loadout"};
 	const godot::StringName low_cooling{"low_cooling"};
 	const godot::StringName low_cooling_ratio{"low_cooling_ratio"};

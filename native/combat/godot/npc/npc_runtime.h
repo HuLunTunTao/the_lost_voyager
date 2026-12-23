@@ -21,6 +21,7 @@ struct NpcController::Impl {
 		int64_t _duty = 0;
 		double _engage = 900;
 		double _leash = 400;
+		godot::Vector3 _arena{}; // 世界原点半径：恢复、减弱外追、强制返航（像素）。
 		double _flee = .15;
 		double _exit_hp = .5;
 		double _safe_seconds = 4;

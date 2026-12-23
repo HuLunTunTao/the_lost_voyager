@@ -8,6 +8,7 @@ const GUARD: NpcProfile = preload("res://resource/ship/npc/guard.tres")
 const AGGRESSIVE: NpcProfile = preload("res://resource/ship/npc/aggressive.tres")
 
 const TEAM_COUNT := 3
+const ARENA_RADII := Vector3(2000, 2200, 2600)
 const STATION_HP := 4000
 const STATIONS_PER_TEAM := 2
 const STATION_RESTORE_INTERVAL := 40.0
@@ -36,6 +37,7 @@ func _ready() -> void:
 		_fleet.team_count = TEAM_COUNT
 		_fleet.fighter_profile = _make_roamer_profile()
 		_fleet.guard_profile = _make_guard_profile()
+		$CombatBenchHooks.extra_npc_profile = _fleet.fighter_profile
 	if _log:
 		_log.write(
 			"START teams=%d stations/team=%d fighters=%d cruisers=%d mode=%s replace_delay=%.1fs restore=%.0fs"
@@ -90,8 +92,8 @@ func _make_roamer_profile() -> NpcProfile:
 	profile.engage_radius = 2400.0
 	profile.leash_radius = 5200.0
 	profile.attack_style = NpcProfile.AttackStyle.BOLD
-	profile.flee_hp_ratio = 0.08
-	profile.flee_exit_hp_ratio = 0.35
+	profile.flee_hp_ratio = 0.0
+	profile.arena_radii = ARENA_RADII
 	profile.low_cooling_ratio = 0.1
 	profile.max_speed = 360.0
 	return profile
@@ -99,6 +101,8 @@ func _make_roamer_profile() -> NpcProfile:
 
 func _make_guard_profile() -> NpcProfile:
 	var profile := GUARD.duplicate() as NpcProfile
+	profile.flee_hp_ratio = 0.0
+	profile.arena_radii = ARENA_RADII
 	profile.engage_radius = 1800.0
 	profile.leash_radius = 1100.0
 	profile.max_speed = 340.0

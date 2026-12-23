@@ -32,6 +32,11 @@ var revision: int = 0
 	set(value):
 		leash_radius = value
 		revision += 1
+## 以世界原点为中心的活动半径（像素）：恢复、减弱外追、强制返航。全零关闭。
+@export var arena_radii := Vector3.ZERO:
+	set(value):
+		arena_radii = value
+		revision += 1
 ## HP 低于此比例进入 FLEE（NORMAL=0.15，COWARD=0.7）
 @export var flee_hp_ratio: float = 0.15:
 	set(value):

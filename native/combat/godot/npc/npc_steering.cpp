@@ -589,6 +589,15 @@ void Impl::steer(Object *ship, double delta, bool full, double decision_dt) {
 Vector2 Impl::decision_heading(Object *ship, double delta, Vector2 face, double decision_dt) {
 	Vector2 raw;
 	Vector2 desired = desired_velocity(ship, _profile._max_speed);
+	// 只衰减向外的追击分量，保留切向机动和后续避障。
+	if (_profile._arena.z > 0 && _intent._mode == Mode::ATTACK) {
+		const Vector2 pos = position(ship);
+		const auto radius = pos.length();
+		if (radius > _profile._arena.y && desired.dot(pos) > 0) {
+			const auto weight = (radius - _profile._arena.y) / (_profile._arena.z - _profile._arena.y);
+			desired -= desired.project(pos) * weight;
+		}
+	}
 	const Vector2 course = avoid_motion(ship, _intent._thrust ? desired : Vector2());
 	// 护航绕行仍须经过后续的相对限速与防穿心制动。
 	const bool guarding = _intent._mode == Mode::GUARD && _intent._radius > 1;
