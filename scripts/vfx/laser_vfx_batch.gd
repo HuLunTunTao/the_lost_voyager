@@ -20,6 +20,7 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	set_notify_transform(true)
 	z_index = 20
 	_rng.randomize()
 	_mesh_inst = MultiMeshInstance2D.new()
@@ -50,6 +51,12 @@ func beam_count() -> int:
 	return _beams.size()
 
 
+func _notification(what: int) -> void:
+	# 线段存的是世界坐标，批次或父节点移动时需重新换算局部端点。
+	if what == NOTIFICATION_TRANSFORM_CHANGED and not _beams.is_empty():
+		queue_redraw()
+
+
 func sync_beam(
 		beam_id: int,
 		origin: Vector2,
@@ -61,8 +68,8 @@ func sync_beam(
 		active: bool
 	) -> void:
 	if not active:
-		_beams.erase(beam_id)
-		queue_redraw()
+		if _beams.erase(beam_id):
+			queue_redraw()
 		if _beams.is_empty() and _particles.count() == 0:
 			set_process(false)
 			_multimesh.visible_instance_count = 0
@@ -84,6 +91,7 @@ func sync_beam(
 	b["hit_n"] = hit_normal
 	b["hit_acc"] = acc
 	_beams[beam_id] = b
+	queue_redraw()
 	if just:
 		_burst_muzzle(origin, tip, color)
 
@@ -105,7 +113,6 @@ func _upload(delta: float = 0.0) -> void:
 	_multimesh.visible_instance_count = draw.count
 	if draw.count > 0:
 		_multimesh.buffer = draw.buffer
-	queue_redraw()
 
 
 ## MultiMesh 的 AABB 在相机远离原点后会过期，整批粒子被视锥剔除、看起来"不显示"。
@@ -122,7 +129,7 @@ func _sync_particle_aabb(count: int, min_local: Vector2, max_local: Vector2) -> 
 
 
 func _draw() -> void:
-	for key in _beams.keys():
+	for key in _beams:
 		var b: Dictionary = _beams[key]
 		var bw := float(b["width"])
 		if bw <= 0.4:
