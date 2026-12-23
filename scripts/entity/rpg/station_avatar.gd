@@ -3,7 +3,7 @@ extends CharacterBody2D
 
 ## 2D 俯视角空间站内玩家角色：使用 4x4 像素少女行走图，负责移动与就近交互点高亮。
 
-const GIRL_SHEET: Texture2D = preload("res://resource/sprite/rpg/station_girl_sheet.png")
+const GIRL_SHEET: Texture2D = preload("res://resource/sprite/rpg/station_girl_glasses_sheet.png")
 
 ## 行走移动速度（像素/秒）。
 @export var move_speed: float = 285.0

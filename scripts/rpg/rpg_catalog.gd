@@ -10,7 +10,7 @@ const LASER_WEAPON_SCENE_PATH := "res://scene/entity/ship/laser_weapon.tscn"
 const MELEE_WEAPON_SCENE_PATH := "res://scene/entity/ship/melee_weapon.tscn"
 const FIGHTER_FRAMES_PATH := "res://resource/sprite/ship/small/ship_13.tres"
 const CRUISER_FRAMES_PATH := "res://resource/sprite/ship/klaed/battlecruiser_hull_frames.tres"
-const STATION_GIRL_SHEET_PATH := "res://resource/sprite/rpg/station_girl_sheet.png"
+const STATION_GIRL_SHEET_PATH := "res://resource/sprite/rpg/station_girl_glasses_sheet.png"
 
 
 static func build_commodities() -> Dictionary:
