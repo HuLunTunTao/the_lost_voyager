@@ -4,7 +4,7 @@ extends SceneTree
 
 const _Assert := preload("res://scripts/test/check_assert.gd")
 
-const CAMERA_SCRIPT := preload("res://scripts/test/observer_camera.gd")
+const CAMERA_SCRIPT := preload("res://scripts/showcase/observer_camera.gd")
 const HUD_SCENE := preload("res://scene/ui/hud/player_hud.tscn")
 const CENSUS_SCENE := preload("res://scene/ui/hud/combat_census_hud.tscn")
 const SHIP_SCENE := preload("res://scene/entity/ship/ship.tscn")

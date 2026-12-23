@@ -6,9 +6,9 @@ const _Assert := preload("res://scripts/test/check_assert.gd")
 
 const SHIP_SCENE := preload("res://scene/entity/ship/ship.tscn")
 const STATION_SCENE := preload("res://scene/entity/building/space_station.tscn")
-const _Hooks := preload("res://scripts/test/combat_bench_hooks.gd")
+const _Hooks := preload("res://scripts/showcase/combat_bench_hooks.gd")
 const _Roster := preload("res://scripts/ground/combat_roster.gd")
-const _Log := preload("res://scripts/test/combat_log.gd")
+const _Log := preload("res://scripts/showcase/combat_log.gd")
 
 const SNAP_KEYS: PackedStringArray = [
 	"elapsed_s", "ships", "ships_visible", "ships_processing", "ships_colliding",

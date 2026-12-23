@@ -139,6 +139,8 @@ func _change_named_scene(scene_name: String) -> Error:
 	match scene_name:
 		"start_page":
 			scene_to_load=start_scene
+		"space_showcase_test":
+			scene_to_load = load("res://scene/showcase/space_showcase_test.tscn")
 		"multiplayer_scene":
 			scene_to_load=multiplayer_scene
 		"multiplayer_connect_page":

@@ -4,7 +4,7 @@ extends RefCounted
 
 const _Registry := preload("res://scripts/test/marathon_unit_registry.gd")
 const _Census := preload("res://scripts/ground/combat_census.gd")
-const _Hooks := preload("res://scripts/test/combat_bench_hooks.gd")
+const _Hooks := preload("res://scripts/showcase/combat_bench_hooks.gd")
 
 const FLUSH_SEC := 30.0
 const PERF_FRAME_INTERVAL := 6

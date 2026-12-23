@@ -278,6 +278,18 @@ theme_override_font_sizes/font_size = 24
 text = "鼠标瞄准  ·  左键推进  ·  右键刹车 / 倒车  ·  Q W E R 开火"
 horizontal_alignment = 1
 
+[node name="ShowcaseButton" type="Button" parent="Content"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 36
+theme_override_styles/normal = SubResource("arcade_normal")
+theme_override_styles/pressed = SubResource("arcade_pressed")
+theme_override_styles/hover = SubResource("arcade_hover")
+theme_override_styles/focus = SubResource("button_focus")
+text = "性能评测：三阵营混战"
+
+[connection signal="pressed" from="Content/ShowcaseButton" to="." method="_on_showcase_pressed"]
 [connection signal="pressed" from="Content/RpgButton" to="." method="_on_rpg_pressed"]
 [connection signal="pressed" from="Content/ChallengeButton" to="." method="_on_challenge_pressed"]
 

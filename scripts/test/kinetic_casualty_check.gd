@@ -6,7 +6,7 @@ const _Assert := preload("res://scripts/test/check_assert.gd")
 
 const _Config := preload("res://scripts/test/space_showcase_bench_config.gd")
 const _Rng := preload("res://scripts/debug/sim_rng.gd")
-const _Hooks := preload("res://scripts/test/combat_bench_hooks.gd")
+const _Hooks := preload("res://scripts/showcase/combat_bench_hooks.gd")
 
 
 func _initialize() -> void:

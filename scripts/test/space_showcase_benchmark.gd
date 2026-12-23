@@ -23,8 +23,8 @@ var _cfg: Dictionary = {}
 
 
 func _initialize() -> void:
-	_Hooks = load("res://scripts/test/combat_bench_hooks.gd")
-	_Log = load("res://scripts/test/combat_log.gd")
+	_Hooks = load("res://scripts/showcase/combat_bench_hooks.gd")
+	_Log = load("res://scripts/showcase/combat_log.gd")
 	_Marathon = load("res://scripts/test/marathon_recorder.gd")
 	_NpcPilot = load("res://scripts/entity/ship/npc/npc_pilot.gd")
 	# 只有自动化启动器传入标记时静音，编辑器手动运行保留声音。
@@ -84,6 +84,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var root := packed.instantiate() as Node
+	root.get_node("Tools").visible = false
 	var out := String(_cfg.get("out", ""))
 	var clog: Node = _Log.of(root)
 	if clog and not out.is_empty():

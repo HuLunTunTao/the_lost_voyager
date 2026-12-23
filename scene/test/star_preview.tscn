@@ -3,7 +3,7 @@
 [ext_resource type="Shader" uid="uid://b55h24vhb4qsl" path="res://resource/shader/space/space_background.gdshader" id="1_bg"]
 [ext_resource type="PackedScene" path="res://scene/vfx/star.tscn" id="2_star"]
 [ext_resource type="FontFile" uid="uid://jcbtauc4b57x" path="res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf" id="3_font"]
-[ext_resource type="PackedScene" path="res://scene/test/observer_camera.tscn" id="4_observer"]
+[ext_resource type="PackedScene" path="res://scene/showcase/observer_camera.tscn" id="4_observer"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_bg"]
 shader = ExtResource("1_bg")

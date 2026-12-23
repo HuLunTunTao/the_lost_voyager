@@ -24,6 +24,7 @@ var _bg_mat: ShaderMaterial
 func _ready() -> void:
 	player_path = NodePath()
 	super._ready()
+	$CombatCensusHud/FpsLabel.visibility_changed.connect(_sync_stats_button)
 	if _bg:
 		if _bg.has_method("shader_material"):
 			_bg_mat = _bg.call("shader_material") as ShaderMaterial
@@ -59,6 +60,14 @@ func _ready() -> void:
 		])
 		_log.log_census("SPAWN")
 		_log.refresh_status()
+
+
+func _sync_stats_button() -> void:
+	$Tools/Bar/Stats.text = "隐藏数据" if $CombatCensusHud.overlay_visible else "显示数据"
+
+
+func _go_home() -> void:
+	SceneManager.change_scene("start_page")
 
 
 func _process(delta: float) -> void:
