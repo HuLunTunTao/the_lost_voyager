@@ -617,14 +617,17 @@ bool NpcController::poll(Object *ship, Object *context, Object *command, double 
 		s._cooldown = 0;
 	} else
 		s._home = candidate_home;
-	const double capacity = number(ship, symbols().heat_capacity);
-	s._low_cooling = !boolean(ship, symbols().overheat_disabled) && capacity > 0 &&
-					 number(ship, symbols().cooling_remaining) / capacity < s._profile._low_cooling_ratio;
+	s._low_cooling = false;
+	if (!boolean(ship, symbols().overheat_disabled)) {
+		const double capacity = number(ship, symbols().heat_capacity);
+		s._low_cooling =
+			capacity > 0 && number(ship, symbols().cooling_remaining) / capacity < s._profile._low_cooling_ratio;
+	}
 	context->set(symbols().low_cooling, s._low_cooling);
 	s._cooldown -= delta;
 	if (s._cooldown > 0) {
 		Object *t = live(resolve(s._intent._target));
-		if (!t)
+		if (!t && s._intent._target != s._target)
 			t = live(resolve(s._target));
 		bool firing = false;
 		for (int i = 0; i < 4; ++i)
@@ -660,13 +663,17 @@ bool NpcController::poll(Object *ship, Object *context, Object *command, double 
 		_last_error = ErrorCode::OUTPUT_FAILURE;
 		return false;
 	}
-	direction = direction.length_squared() < .0001 ? facing(ship) : direction.normalized();
+	if (direction.length_squared() < .0001) {
+		direction = facing(ship);
+		if (resolve(context_id) != context || resolve(command_id) != command)
+			return false;
+	} else {
+		direction = direction.normalized();
+	}
 	if (!direction.is_finite()) {
 		_last_error = ErrorCode::OUTPUT_FAILURE;
 		return false;
 	}
-	if (resolve(context_id) != context || resolve(command_id) != command)
-		return false;
 	Array fire = command->get(symbols().fire_slots), held = command->get(symbols().fire_held);
 	if (fire.size() != 4 || held.size() != 4)
 		return false;

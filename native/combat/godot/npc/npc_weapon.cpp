@@ -248,10 +248,10 @@ void Impl::evaluate_fire(Object *ship, Object *t, bool bold) {
 	const Vector2 origin = position(ship);
 	const Vector2 target = position(t);
 	double distance = origin.distance_to(target);
-	ObjectValue slot(list[_primary_slot]);
 	if (_laser || _melee) {
 		_aim_point = target;
 	} else {
+		ObjectValue slot(list[_primary_slot]);
 		const Vector2 muzzle = slot ? position(slot) : origin + facing(ship) * 31;
 		_aim_point = intercept(muzzle, _slots[_primary_slot]._speed, target, velocity(t));
 	}
@@ -269,6 +269,8 @@ void Impl::evaluate_fire(Object *ship, Object *t, bool bold) {
 															 double(t->call(symbols().hull_radius)),
 														 2);
 	_can_fire = in_max && aligned && ready(ship, _primary_slot);
+	if (!_can_fire)
+		return;
 	t = live(resolve(target_id));
 	if (!t) {
 		_can_fire = false;
