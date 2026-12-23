@@ -54,7 +54,7 @@ func ammo_percent() -> int:
 
 
 func has_ammo_for_shot() -> bool:
-	return _owner_infinite_ammo() or ammo >= ammo_cost
+	return ammo >= ammo_cost or _owner_infinite_ammo()
 
 
 func try_fire(owner_ship: Node, direction: Vector2, team_id: int) -> bool:
@@ -82,9 +82,10 @@ func _process(delta: float) -> void:
 	_tick_ammo_regen(delta)
 	if not can_fire:
 		cooldown_left -= delta
-		if cooldown_left <= 0.0:
-			can_fire = true
-			cooldown_left = 0.0
+		if cooldown_left > 0.0:
+			return # 冷却未结束时始终需要下一帧，无需重复 set_process(true)。
+		can_fire = true
+		cooldown_left = 0.0
 	_refresh_idle_process()
 
 

@@ -55,7 +55,7 @@ func ammo_percent() -> int:
 
 
 func try_fire(direction: Vector2, team_id: int) -> bool:
-	if not is_instance_valid(weapon):
+	if not is_instance_valid(weapon) or not weapon.can_fire:
 		return false
 	var started := _Probe.begin()
 	var fired := weapon.try_fire(_find_owner_ship(), direction, team_id)
