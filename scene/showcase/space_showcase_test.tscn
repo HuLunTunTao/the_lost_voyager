@@ -295,6 +295,8 @@ zoom = Vector2(0.42, 0.42)
 [node name="CombatLog" parent="." unique_id=280533939 instance=ExtResource("15_log")]
 log_path = "user://space_showcase.log"
 log_tag = "showcase"
+summary_only = true
+census_interval = 15.0
 status_header = "三阵营混战  观察镜头  左键选单位 / F操作 / Esc返回  滚轮缩放 / 方向键平移"
 
 [node name="CombatBenchHooks" parent="." unique_id=1433197228 instance=ExtResource("16_bench")]

@@ -104,8 +104,6 @@ func _run() -> void:
 	var hooks: Node = _Hooks.host_of(root)
 	if hooks and hooks.has_method("configure_benchmark"):
 		var opts: Dictionary = (_cfg["opts"] as Dictionary).duplicate(true)
-		if not out.is_empty():
-			opts["log_path"] = "%s/showcase.log" % out
 		hooks.call("configure_benchmark", opts)
 	var warmup := float(_cfg["warmup"])
 	var sample := float(_cfg["sample"])

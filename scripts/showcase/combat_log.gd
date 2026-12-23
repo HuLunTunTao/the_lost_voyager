@@ -18,6 +18,8 @@ extends Node
 @export var echo_to_console: bool = true
 ## 每行立刻 flush；压测时应关掉，结束时再刷盘
 @export var flush_each_line: bool = true
+## 只记录配置、周期统计和退出摘要，跳过逐舰命中监听。
+@export var summary_only: bool = false
 
 var dead_ships: int = 0
 var restore_count: int = 0
@@ -151,7 +153,7 @@ func watch_ship(ship: Ship) -> void:
 	_last_hp[id] = ship.hp
 	_last_band[id] = _hp_band(ship)
 	_spawned_at[id] = elapsed()
-	if not ship.took_hit.is_connected(_on_ship_hit):
+	if not summary_only and not ship.took_hit.is_connected(_on_ship_hit):
 		ship.took_hit.connect(_on_ship_hit.bind(ship))
 	if not ship.tree_exiting.is_connected(_on_ship_exiting):
 		ship.tree_exiting.connect(_on_ship_exiting.bind(ship))
@@ -169,6 +171,8 @@ func watch_station(station: SpaceStation) -> void:
 		station.destroyed.connect(_on_station_destroyed.bind(station))
 	if not station.restored.is_connected(_on_station_restored):
 		station.restored.connect(_on_station_restored.bind(station))
+	if summary_only:
+		return
 	write("STATION  %s  team=%d hp=%d/%d pos=(%.0f,%.0f) turrets=%d" % [
 		station.name, station.team_id, station.hp, station.hp_max,
 		station.position.x, station.position.y, _turret_count(station)
@@ -198,6 +202,11 @@ func log_census(tag: String) -> void:
 		parts.append("%s ships=%d hp=%d/%d" % [
 			_team_label(team), alive[team], hp_sum[team], hp_max_sum[team]
 		])
+	if summary_only:
+		write("%s fps=%d alive=%s spawned=%d dead=%d" % [
+			tag, Engine.get_frames_per_second(), str(alive), spawned_count(), dead_ships
+		], false)
+		return
 	var station_bits: PackedStringArray = []
 	for station in _all_stations():
 		var live_turrets := 0
@@ -286,6 +295,8 @@ func _on_fleet_ship_spawned(ship: Ship, is_cruiser: bool, _is_wave: bool) -> voi
 	if ship == null:
 		return
 	watch_ship(ship)
+	if summary_only:
+		return
 	write("SPAWN  %s  team=%d hp=%d/%d pos=(%.0f,%.0f)%s" % [
 		ship.name, ship.team_id, ship.hp, ship.hp_max, ship.position.x, ship.position.y,
 		"  CRUISER" if is_cruiser else ""
@@ -325,6 +336,7 @@ func _on_ship_exiting(ship: Ship) -> void:
 	var id := ship.get_instance_id()
 	if ship.is_dead or ship.hp <= 0:
 		dead_ships += 1
+	if not summary_only and (ship.is_dead or ship.hp <= 0):
 		var lived := elapsed() - float(_spawned_at.get(id, 0.0))
 		write("DEAD  %s  team=%d  hp=%d/%d  lived=%.1fs  dead_total=%d" % [
 			ship.name, ship.team_id, ship.hp, ship.hp_max, lived, dead_ships
@@ -346,6 +358,8 @@ func _on_station_restored(
 		station: SpaceStation
 	) -> void:
 	restore_count += 1
+	if summary_only:
+		return
 	write("RESTORE  %s  team=%d  hp %d->%d/%d  was_dead=%s  turrets_revived=%d/%d" % [
 		station.name,
 		station.team_id,

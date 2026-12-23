@@ -58,7 +58,8 @@ func _ready() -> void:
 			int(_fleet.spawned_ships) if _fleet else 0,
 			int(_log.spawned_stations),
 		])
-		_log.log_census("SPAWN")
+		if not _log.summary_only:
+			_log.log_census("SPAWN")
 		_log.refresh_status()
 
 
