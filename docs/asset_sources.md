@@ -114,9 +114,15 @@
 | [home.svg](../resource/ui/tablet/aviation_icons/home.svg) | 主页 |
 | [tasks.svg](../resource/ui/tablet/aviation_icons/tasks.svg) | 多任务 |
 
+## The Lost Voyager 游戏图标
+
+暂用 39 号「最后进场」圆角版。Godot 使用 [icon.svg](../icon.svg)，Windows 导出使用由该 SVG 栅格化的 [512×512 PNG](../resource/icon/voyager/final_approach_icon.png)。
+
+2026-12-23，OpenAI Codex（GPT-6，具体版本未记录）参考项目的[双塔空间站](../resource/sprite/station/station_twin_tower.png)绘制 SVG，以双塔、圆舱和进港飞船组成标志。独立许可未记录。
+
 ## The Lost Voyager 游戏标志备选
 
-2026-12-19，OpenAI Codex（GPT-6，具体版本未记录）用 SVG 代码原创绘制，沿用平板航空图标的配色。未使用第三方图形，独立许可未记录。每款均为 512×512，透明底标志适合深色标题画面，深色圆角底图标用于启动图标选型。尚未替换项目图标。
+2026-12-19，OpenAI Codex（GPT-6，具体版本未记录）用 SVG 代码原创绘制，沿用平板航空图标的配色。未使用第三方图形，独立许可未记录。每款均为 512×512，透明底标志适合深色标题画面，深色圆角底图标用于启动图标选型。
 
 | 方案 | 图形 | 透明底标志 | 方形图标 |
 |---|---|---|---|
