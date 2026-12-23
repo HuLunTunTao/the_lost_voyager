@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://bgb0dj0qay10y"]
 
 [ext_resource type="FontFile" path="res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf" id="font"]
+[ext_resource type="Script" path="res://scripts/showcase/manual_sample.gd" id="manual"]
 
 [ext_resource type="Script" uid="uid://dwnnuncc7ru1s" path="res://scripts/vfx/space_background.gd" id="1_bg_script"]
 [ext_resource type="Script" uid="uid://bh8hdrl13og65" path="res://scripts/showcase/space_showcase_test.gd" id="1_test"]
@@ -325,6 +326,13 @@ custom_minimum_size = Vector2(140, 92)
 theme_override_fonts/font = ExtResource("font")
 theme_override_font_sizes/font_size = 32
 text = "返回"
+
+[node name="Sample" type="Button" parent="Tools/Bar"]
+custom_minimum_size = Vector2(290, 92)
+theme_override_fonts/font = ExtResource("font")
+theme_override_font_sizes/font_size = 32
+text = "短测 15 秒"
+script = ExtResource("manual")
 
 [node name="Stats" type="Button" parent="Tools/Bar"]
 custom_minimum_size = Vector2(210, 92)

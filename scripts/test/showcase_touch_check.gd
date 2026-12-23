@@ -22,6 +22,26 @@ func _initialize() -> void:
 	current_scene.get_node("Content/ShowcaseButton").pressed.emit()
 	await scene_changed
 	var bar := current_scene.get_node("Tools/Bar")
+	var sample := bar.get_node("Sample")
+	if OS.get_environment("SHOWCASE_WALL_CHECK") == "1":
+		sample.pressed.emit()
+		while sample.disabled:
+			await process_frame
+		var actual: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(sample.saved_path))
+		_check(actual.status == "complete" and actual.wall_s >= 12 and actual.frames > 0, "wall sample")
+		print("sample wall_s=", actual.wall_s, " frames=", actual.frames, " file=", sample.saved_path)
+	sample.pressed.emit()
+	var first: int = sample._warmup_end
+	for frame in 721:
+		sample._sample(first + roundi(frame * 1e6 / 60.0))
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(sample.saved_path))
+	_check(data.status == "complete" and data.frames == 720 and data.mean_fps == 60.0 and data.p95_ms < 17, "sample")
+	DirAccess.remove_absolute(sample.saved_path)
+	sample.pressed.emit()
+	sample.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	data = JSON.parse_string(FileAccess.get_file_as_string(sample.saved_path))
+	_check(data.status == "interrupted" and not data.has("mean_fps"), "pause")
+	DirAccess.remove_absolute(sample.saved_path)
 	bar.get_node("Stats").pressed.emit()
 	_check(not current_scene.get_node("CombatCensusHud").overlay_visible, "overlay still visible")
 	var cam := current_scene.get_node("ObserverCamera")
