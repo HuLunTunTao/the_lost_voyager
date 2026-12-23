@@ -5,7 +5,7 @@ extends RefCounted
 ## 自动跟踪玩家最近一次有效输入（键鼠 / PlayStation / Xbox / Switch / 通用手柄），
 ## 为 HUD、太空提示、站内交互与平板 OS 提供一致的设备按键文案。
 
-enum Device { KEYBOARD, JOY }
+enum Device { KEYBOARD, JOY, TOUCH }
 
 enum JoyStyle {
 	GENERIC,
@@ -37,7 +37,11 @@ static func note(event: InputEvent) -> bool:
 		return false
 	var prev_device := last_device
 	var prev_style := last_joy_style
-	if event is InputEventKey and event.is_pressed():
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return false
+	if event is InputEventScreenTouch and event.is_pressed():
+		last_device = Device.TOUCH
+	elif event is InputEventKey and event.is_pressed() and not event.is_echo():
 		last_device = Device.KEYBOARD
 	elif event is InputEventMouseButton and event.is_pressed():
 		last_device = Device.KEYBOARD
@@ -101,6 +105,8 @@ static func classify_joy_name(joy_name: String, joy_guid: String = "") -> JoySty
 
 
 static func device_display_name() -> String:
+	if last_device == Device.TOUCH:
+		return "触控"
 	if last_device == Device.KEYBOARD:
 		return "键鼠"
 	match last_joy_style:
@@ -140,6 +146,9 @@ static func slot_label(index: int) -> String:
 
 ## 返回指定逻辑动作在当前输入设备下的可读提示文案（不含外层括号）。
 static func action_label(action_id: StringName) -> String:
+	if last_device == Device.TOUCH:
+		return {&"move": "摇杆", &"thrust": "推进", &"brake": "刹车", &"interact": "交互",
+			&"space_interact": "交互", &"toggle_weapons": "武器", &"cancel": "返回"}.get(action_id, "点击")
 	if action_id == &"open_notification" or action_id == &"dismiss_notification":
 		return _mapped_label(action_id)
 	if last_device == Device.KEYBOARD:

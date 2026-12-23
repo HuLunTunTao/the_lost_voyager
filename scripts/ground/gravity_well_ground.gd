@@ -114,6 +114,7 @@ func _ready() -> void:
 	# 调试面板只修改本次进入的副本，避免将临时配色写回区域目录。
 	nebula = _well.nebula.duplicate() as NebulaSettings if _well.nebula != null else NebulaSettings.new()
 	super._ready()
+	PlayerInputService.touch_action.connect(_touch_action)
 	_background.shader_material().set_shader_parameter("bg_color", _well.ambient_tint)
 	_spawn_celestials()
 	_spawn_station_and_gate()
@@ -246,6 +247,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			request_dock()
 		elif _can_jump_now():
 			_mark_input_handled()
+			open_starmap(true)
+
+
+func _touch_action(action: StringName) -> void:
+	if action == &"toggle_weapons":
+		toggle_player_weapons()
+	elif action == &"interact":
+		if _can_dock_now():
+			request_dock()
+		elif _can_jump_now():
 			open_starmap(true)
 
 

@@ -26,10 +26,6 @@ func _ready() -> void:
 	refresh()
 
 
-func _input(event: InputEvent) -> void:
-	InputPrompt.note(event)
-
-
 func _bind_enemy_indicator() -> void:
 	if not is_node_ready():
 		return

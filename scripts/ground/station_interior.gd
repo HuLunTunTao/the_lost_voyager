@@ -48,6 +48,7 @@ var _prompt_label: Label
 
 
 func _ready() -> void:
+	PlayerInputService.touch_action.connect(_touch_action)
 	PlayerInputService.set_base_mode(PlayerInputService.InputMode.STATION_WALK)
 	_state = RpgSession.ensure_state()
 	_state.market_changed.connect(_refresh_hud)
@@ -99,6 +100,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if PlayerInputService.is_event_action(event, &"interact") and is_instance_valid(_avatar) and is_instance_valid(_avatar.nearest_interactable):
 		_mark_input_handled()
+		trigger_interactable(_avatar.nearest_interactable.interact_id)
+
+
+func _touch_action(action: StringName) -> void:
+	if action == &"interact" and is_instance_valid(_avatar) and is_instance_valid(_avatar.nearest_interactable):
 		trigger_interactable(_avatar.nearest_interactable.interact_id)
 
 

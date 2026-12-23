@@ -34,6 +34,9 @@ var _last_press_ms: Dictionary = {}
 var _sprint: Dictionary = {}
 var _last_notify_key: String = ""
 var _ui_hidden: bool = false
+var _points: Dictionary[int, Vector2] = {}
+var _tap_origin := Vector2.ZERO
+var _can_pick := false
 
 
 func _ready() -> void:
@@ -69,8 +72,14 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		if mode != Mode.CONTROL:
+			_gesture(event)
+		return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
+		if mouse.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT and mode != Mode.CONTROL:
 			var unit := try_pick_at(get_global_mouse_position())
 			if unit and select_unit(unit):
@@ -104,6 +113,36 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		_sprint[key.keycode] = false
 	get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		_points.clear()
+
+
+func _gesture(event: InputEvent) -> void:
+	var index: int = event.index
+	var pos: Vector2 = event.position
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_can_pick = _points.is_empty()
+			_tap_origin = pos
+			_points[index] = pos
+		elif _points.erase(index) and _can_pick and not event.canceled:
+			var unit := try_pick_at(get_canvas_transform().affine_inverse() * pos)
+			if unit:
+				select_unit(unit)
+	elif _points.has(index):
+		var prev := _points[index]
+		_points[index] = pos
+		if _points.size() == 2:
+			var other := _points.values()[1 if _points.keys()[0] == index else 0] as Vector2
+			var ratio := pos.distance_to(other) / maxf(1.0, prev.distance_to(other))
+			_target_zoom = clampf(_target_zoom * ratio, zoom_min, zoom_max)
+		elif _points.size() == 1 and (not _can_pick or pos.distance_to(_tap_origin) > 16):
+			_can_pick = false
+			if mode == Mode.OBSERVE:
+				global_position -= (pos - prev) / zoom.x
 
 
 func _nudge_zoom(zoom_in: bool) -> void:
@@ -310,6 +349,13 @@ func _as_selectable(node: Variant) -> Node:
 
 
 func _sync_view() -> void:
+	if not is_inside_tree():
+		return
+	_points.clear()
+	var bar := get_node_or_null("../Tools/Bar")
+	if bar:
+		bar.get_node("ControlUnit").visible = mode == Mode.FOLLOW
+		bar.get_node("Back").visible = mode != Mode.OBSERVE
 	var hud := _hud()
 	var show := not _ui_hidden and mode != Mode.OBSERVE and _is_selectable(subject)
 	if hud:

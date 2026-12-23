@@ -198,9 +198,7 @@ func _physics_process(delta: float) -> void:
 func _player_control(delta: float) -> void:
 	var want := rotation_node.rotation
 	if get_window() and get_window().has_focus():
-		var to_mouse := get_global_mouse_position() - global_position
-		if to_mouse.length_squared() > 0.0001:
-			want = to_mouse.angle()
+		want = PlayerInputService.current_aim_direction(self).angle()
 	var delta_a := wrapf(want - rotation_node.rotation, -PI, PI)
 	rotation_node.rotation += clampf(delta_a, -turn_speed * delta, turn_speed * delta)
 	if bool(get_meta(&"bench_block_fire", false)):

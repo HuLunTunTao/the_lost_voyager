@@ -297,7 +297,7 @@ log_path = "user://space_showcase.log"
 log_tag = "showcase"
 summary_only = true
 census_interval = 15.0
-status_header = "三阵营混战  观察镜头  左键选单位 / F操作 / Esc返回  滚轮缩放 / 方向键平移"
+status_header = "三阵营混战  点击选单位 / F 接管 / Esc 返回  滚轮或双指缩放 / 拖动平移"
 
 [node name="CombatBenchHooks" parent="." unique_id=1433197228 instance=ExtResource("16_bench")]
 
@@ -307,10 +307,24 @@ layer = 25
 [node name="Bar" type="HBoxContainer" parent="Tools"]
 anchor_left = 1.0
 anchor_right = 1.0
-offset_right = -32.0
+offset_right = -360.0
 offset_top = 28.0
 grow_horizontal = 0
 theme_override_constants/separation = 16
+
+[node name="ControlUnit" type="Button" parent="Tools/Bar"]
+visible = false
+custom_minimum_size = Vector2(140, 92)
+theme_override_fonts/font = ExtResource("font")
+theme_override_font_sizes/font_size = 32
+text = "接管"
+
+[node name="Back" type="Button" parent="Tools/Bar"]
+visible = false
+custom_minimum_size = Vector2(140, 92)
+theme_override_fonts/font = ExtResource("font")
+theme_override_font_sizes/font_size = 32
+text = "返回"
 
 [node name="Stats" type="Button" parent="Tools/Bar"]
 custom_minimum_size = Vector2(210, 92)
@@ -326,3 +340,5 @@ text = "返回主页"
 
 [connection signal="pressed" from="Tools/Bar/Stats" to="CombatCensusHud" method="toggle_overlay"]
 [connection signal="pressed" from="Tools/Bar/Home" to="." method="_go_home"]
+[connection signal="pressed" from="Tools/Bar/ControlUnit" to="ObserverCamera" method="enter_control"]
+[connection signal="pressed" from="Tools/Bar/Back" to="ObserverCamera" method="step_back"]

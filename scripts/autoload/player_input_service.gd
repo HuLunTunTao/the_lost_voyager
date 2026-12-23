@@ -12,6 +12,7 @@ enum InputMode {
 }
 
 signal mode_changed(old_mode: InputMode, new_mode: InputMode)
+signal touch_action(action: StringName)
 signal input_device_changed(device: InputPrompt.Device, joy_style: InputPrompt.JoyStyle)
 
 const STICK_DEADZONE: float = 0.22
@@ -48,6 +49,7 @@ var _effective_mode: InputMode = InputMode.SPACE_FLIGHT
 ## 切回 SPACE_FLIGHT 时若某槽位对应物理按键仍处于按住状态，则在松手前屏蔽该槽位开火。
 var _latched_fire_slots: Dictionary = {}
 var _latched_space_fire: bool = false
+var touch_pad := preload("res://scripts/ui/hud/touch_pad.gd").new()
 
 
 func _ready() -> void:
@@ -59,6 +61,24 @@ func _ready() -> void:
 	_has_mouse_position = true
 	_refresh_selected_joy_index()
 	_apply_context_for_mode(_effective_mode)
+	var layer := CanvasLayer.new()
+	layer.layer = 21
+	add_child(layer)
+	layer.add_child(touch_pad)
+	touch_pad.fire_pressed.connect(func(slot: int) -> void: _record_just_pressed(FIRE_ACTIONS[slot]))
+	if OS.has_feature("mobile"):
+		get_window().content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+		set_prompt_device(InputPrompt.Device.TOUCH)
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_reset_touch()
+
+
+func _reset_touch() -> void:
+	touch_pad.reset()
+	_discard_all_pending_presses()
 
 
 func _ensure_ui_joy_bindings() -> void:
@@ -117,16 +137,22 @@ func _has_joy_axis(action: StringName, axis: JoyAxis, value: float) -> bool:
 
 func _input(event: InputEvent) -> void:
 	note_input(event)
+	if (event is InputEventScreenTouch or event is InputEventScreenDrag) and touch_pad.handle(event):
+		get_viewport().set_input_as_handled()
 
 
 # 先于 Autoload 消费事件的模态界面仍需更新设备提示。
 func note_input(event: InputEvent) -> void:
+	var was_touch := _touch_active()
 	if InputPrompt.note(event):
+		if was_touch or _touch_active():
+			_reset_touch()
 		input_device_changed.emit(InputPrompt.last_device, InputPrompt.last_joy_style)
 
 
 func set_prompt_device(device: InputPrompt.Device, joy_style: InputPrompt.JoyStyle = InputPrompt.JoyStyle.GENERIC) -> void:
 	if InputPrompt.force_device(device, joy_style):
+		_reset_touch()
 		input_device_changed.emit(InputPrompt.last_device, InputPrompt.last_joy_style)
 
 
@@ -250,6 +276,8 @@ func clear_modals() -> void:
 func station_move_vector() -> Vector2:
 	if _effective_mode != InputMode.STATION_WALK:
 		return Vector2.ZERO
+	if InputPrompt.last_device == InputPrompt.Device.TOUCH:
+		return touch_pad.stick
 	var action := _actions.get(&"station_move") as GUIDEAction
 	if action == null:
 		return Vector2.ZERO
@@ -273,14 +301,14 @@ func write_command(ship: Node2D, command: ShipCommand, allow_space_fire: bool = 
 		return command
 
 	_update_release_latches()
-	command.aim_direction = _current_aim_direction(ship)
+	command.aim_direction = current_aim_direction(ship)
 	command.brake_strength = _pedal_strength(&"brake_mouse", &"brake_joy")
 	command.thrust_strength = throttle_strength() if command.brake_strength == 0.0 else 0.0
 	command.thrusting = command.thrust_strength > 0.0
 	for i in FIRE_ACTIONS.size():
 		var action := FIRE_ACTIONS[i]
 		var pressed := _consume_just_pressed(ship, action)
-		var held := _actions[action].is_triggered()
+		var held := touch_pad.held(i) if _touch_active() else _actions[action].is_triggered()
 		if bool(_latched_fire_slots.get(i, false)):
 			command.fire_slots[i] = false
 			command.fire_held[i] = false
@@ -296,7 +324,11 @@ func write_command(ship: Node2D, command: ShipCommand, allow_space_fire: bool = 
 func aim_stick_vector() -> Vector2:
 	if _effective_mode != InputMode.SPACE_FLIGHT:
 		return Vector2.ZERO
-	return _actions[&"aim_stick"].value_axis_2d
+	return touch_pad.stick if _touch_active() else _actions[&"aim_stick"].value_axis_2d
+
+
+func _touch_active() -> bool:
+	return InputPrompt.last_device == InputPrompt.Device.TOUCH
 
 
 func is_throttle_active() -> bool:
@@ -310,6 +342,8 @@ func throttle_strength() -> float:
 func _pedal_strength(mouse: StringName, trigger: StringName) -> float:
 	if _effective_mode != InputMode.SPACE_FLIGHT:
 		return 0.0
+	if _touch_active():
+		return float(touch_pad.held(4 if mouse == &"throttle_mouse" else 5))
 	if _actions[mouse].is_triggered():
 		return 1.0
 	var raw_strength := clampf(absf(_actions[trigger].value_axis_1d), 0.0, 1.0)
@@ -323,7 +357,7 @@ func fire_slot_zero_held() -> bool:
 		return false
 	if bool(_latched_fire_slots.get(0, false)):
 		return false
-	return _actions[FIRE_ACTIONS[0]].is_triggered()
+	return touch_pad.held(0) if _touch_active() else _actions[FIRE_ACTIONS[0]].is_triggered()
 
 
 ## 每个消费者各自记按键代数，炮台和飞船不会抢走对方的这一下。
@@ -351,6 +385,7 @@ func _recompute_mode() -> void:
 		return
 	var old_mode := _effective_mode
 	_effective_mode = next_mode
+	touch_pad.reset()
 	_apply_context_for_mode(_effective_mode)
 	_discard_all_pending_presses()
 	if _effective_mode == InputMode.SPACE_FLIGHT:
@@ -407,7 +442,9 @@ func _is_any_slot_key_pressed(slot: int) -> bool:
 	return false
 
 
-func _current_aim_direction(ship: Node2D) -> Vector2:
+func current_aim_direction(ship: Node2D) -> Vector2:
+	if _touch_active():
+		return touch_pad.aim if touch_pad.aim != Vector2.ZERO else ship.facing_direction()
 	var mouse_position: Vector2 = _actions[&"aim_mouse"].value_axis_2d
 	if _has_mouse_position and mouse_position.distance_squared_to(_last_mouse_position) > MOUSE_SWITCH_DISTANCE_SQUARED:
 		_controller_aim_active = false
@@ -620,6 +657,8 @@ func _trigger_input(axis: JoyAxis) -> GUIDEInputJoyAxis1D:
 
 func _refresh_selected_joy_index() -> void:
 	var connected_joys := Input.get_connected_joypads()
+	if not connected_joys.is_empty() and not connected_joys.has(Global.joy_id):
+		Global.joy_id = connected_joys[0]
 	var selected_index := connected_joys.find(Global.joy_id)
 	if selected_index < 0:
 		# 使用连接数作为无效索引，避免 GUIDE 的 -1“任意手柄”默认值。
