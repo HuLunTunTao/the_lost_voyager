@@ -110,7 +110,9 @@ func poll_command(ship: Node2D) -> ShipCommand:
 	if _native_quarantined or _native_controller == null:
 		return _neutral_command()
 	var started := _Probe.begin()
-	if not bool(_native_controller.call("poll", ship, self, command, get_process_delta_time(), Weapon.block_laser_and_melee)):
+	# 录制时驾驶员随物理帧运行；渲染 delta 会让高刷新率下的决策时钟变慢。
+	var delta := get_physics_process_delta_time() if CombatReplay.uses_fixed_tick else get_process_delta_time()
+	if not bool(_native_controller.call("poll", ship, self, command, delta, Weapon.block_laser_and_melee)):
 		_native_failure("NpcController poll failed: " + String(_native_controller.call("get_last_error")))
 	_Probe.end(&"NpcPilot.poll_command", started)
 	return command
