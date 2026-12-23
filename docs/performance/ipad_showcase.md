@@ -32,6 +32,12 @@ bash tools/collect_ipad_showcase.sh 'hltt tablet'
 
 ## 从 Mac 发起自动测评
 
+要自动串行运行并回收本批次新增的 JSON，可执行以下命令。它会多次重启应用，运行前先保存进度，期间保持设备解锁。每轮为启动、预热和落盘多留 10 秒，如果设备过慢或被打断，脚本会停止，原始数据仍在设备上。
+
+```sh
+python3 tools/testing/run_ipad_showcase.py --device 'hltt tablet' keep expand expand keep keep expand long
+```
+
 安装新版后，`devicectl` 可用环境变量在独立进程中直接进入评测。每次会终止当前游戏进程，先保存手动游戏进度。正常桌面启动没有这些变量，仍显示主页。
 
 ```sh
