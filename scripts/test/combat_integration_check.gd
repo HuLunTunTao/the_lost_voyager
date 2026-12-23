@@ -45,6 +45,12 @@ func _run() -> void:
 	check(_deaths == 1 and ship.is_dead and ship.is_queued_for_deletion(), "死亡流程应只执行一次")
 	check(ship.collision_layer == 0 and not laser._beam.is_casting, "死亡时关闭碰撞与激光")
 	check(ship.has_multiplayer_game_over_called and not Global.is_last_game_win, "本机阵亡应判负")
+	var replica := preload("res://scene/entity/ship/multiplayer_ship.tscn").instantiate() as MultiplayerShip
+	replica.set_multiplayer_authority(2)
+	host.add_child(replica)
+	replica._finish_match()
+	check(replica.is_dead and not replica.is_queued_for_deletion(), "复制端须等待 Spawner 删除舰船")
+	replica.free()
 	if failures == 0:
 		print("combat_integration_check: OK")
 	done("combat_integration_check")

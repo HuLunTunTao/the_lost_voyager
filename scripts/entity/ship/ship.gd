@@ -536,6 +536,11 @@ func _tick_flash(delta: float) -> void:
 
 
 func _die() -> void:
+	_apply_death()
+	queue_free()
+
+
+func _apply_death() -> void:
 	is_dead = true
 	_notify_combat_state_changed()
 	set_process(false)
@@ -554,4 +559,3 @@ func _die() -> void:
 		# 舰毁优先占爆炸名额，齐射粒子让路。
 		ExplosionFx.play_at(host, global_position, 1.0, 3.0, false, 1.0, true)
 	died.emit()
-	queue_free()

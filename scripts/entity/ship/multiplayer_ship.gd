@@ -82,7 +82,10 @@ func _finish_match() -> void:
 	var won := not _is_local_input()
 	hp = 0
 	shield = 0.0
-	super._die()
+	_apply_death()
+	# 客户端等待 MultiplayerSpawner 的 despawn，提前释放会丢失复制 ID。
+	if is_multiplayer_authority():
+		queue_free()
 	Global.is_last_game_win = won
 	Global.win_or_lose(won)
 
