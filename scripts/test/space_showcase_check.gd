@@ -171,6 +171,20 @@ func _check_arena(arena: Node, failures: PackedStringArray) -> void:
 			_Assert.keep(snap.outside == 1 and snap["return"] == 1 and snap.flee == 0, "incorrect mode census", failures)
 			_Assert.keep(snap.radius_max == 3000 and snap.radius_p95 < 2600, "incorrect radius census", failures)
 			_Assert.keep(pilot.native_inspect().move_goal == Vector2.ZERO, "return goal should be world origin", failures)
+			# 模拟外漂时仍按住倒车，验证下一条驾驶指令实际消除惯性。
+			ship.rotation_node.rotation = PI
+			ship.velocity = Vector2(160, 0)
+			ship._reversing = true
+			pilot._native_controller.poll(ship, pilot, pilot.command, 1.0, false)
+			var cmd := pilot.poll_command(ship)
+			_Assert.keep(cmd.brake_only, "return must cancel reverse", failures)
+			cmd.brake_strength = 1.0
+			ship._apply_drive_command(cmd)
+			ship._move(1.0 / 60.0)
+			_Assert.keep(ship.velocity.length() < 160, "return accelerated outward", failures)
+			ship.velocity = Vector2.ZERO
+			ship._move(1.0 / 60.0)
+			_Assert.keep(ship.velocity.is_zero_approx(), "held brake restarted reverse", failures)
 
 
 func _finish() -> void:

@@ -79,6 +79,7 @@ static func record(ship_name: String, cmd: ShipCommand) -> void:
 		"thrust": cmd.thrusting,
 		"thrust_strength": cmd.thrust_strength,
 		"brake_strength": cmd.brake_strength,
+		"brake_only": cmd.brake_only,
 		"fire": fire,
 		"held": held,
 	}
@@ -95,6 +96,7 @@ static func command_for(ship_name: String) -> ShipCommand:
 	cmd.thrusting = bool(row.get("thrust", false))
 	cmd.thrust_strength = float(row.get("thrust_strength", 1.0))
 	cmd.brake_strength = float(row.get("brake_strength", 0.0))
+	cmd.brake_only = bool(row.get("brake_only", false))
 	var fire: Array = row.get("fire", [])
 	var held: Array = row.get("held", [])
 	for i in 4:

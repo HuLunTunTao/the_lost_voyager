@@ -66,6 +66,7 @@ var is_thrusting: bool = false
 var thrust_strength: float = 1.0
 var brake_strength: float = 0.0
 var _reversing: bool = false
+var _brake_only: bool = false
 var _jet_direction: Vector2 = Vector2.ZERO
 var has_shut_sound_played: bool = true
 var _thrust_audio_active: bool = false
@@ -301,6 +302,7 @@ func _combat_command() -> ShipCommand:
 
 
 func _apply_drive_command(cmd: ShipCommand) -> void:
+	_brake_only = cmd.brake_only
 	toward_direction = cmd.aim_direction
 	brake_strength = clampf(cmd.brake_strength, 0.0, 1.0) if is_finite(cmd.brake_strength) else 0.0
 	is_thrusting = cmd.thrusting and brake_strength == 0.0
@@ -393,7 +395,7 @@ func _move(delta: float) -> void:
 	if brake_strength > 0.0:
 		thrust_amount = brake_strength
 		# 一次按住只切换一次阶段，避免倒车产生的速度被下一帧当成待消除的惯性。
-		_reversing = _reversing or velocity.is_zero_approx()
+		_reversing = not _brake_only and (_reversing or velocity.is_zero_approx())
 		if _reversing:
 			_jet_direction = -facing_direction()
 			acceleration *= loadout.reverse_multiplier

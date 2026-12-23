@@ -114,6 +114,8 @@ func poll_command(ship: Node2D) -> ShipCommand:
 	var delta := get_physics_process_delta_time() if CombatReplay.uses_fixed_tick else get_process_delta_time()
 	if not _native_controller.poll(ship, self, command, delta, Weapon.block_laser_and_melee):
 		_native_failure("NpcController poll failed: " + _native_controller.get_last_error())
+	# 返航时船头转向中心，持续倒车会把舰船推向场外。
+	command.brake_only = command.brake_strength > 0 and profile != null and profile.arena_radii.z > 0 and current_mode_name() == "RETURN"
 	if _Probe.enabled:
 		_Probe.end(&"NpcPilot.poll_command", started)
 	return command
@@ -140,6 +142,7 @@ func _neutral_command() -> ShipCommand:
 		command.aim_direction = Vector2.RIGHT
 	command.thrusting = false
 	command.brake_strength = 0.0
+	command.brake_only = false
 	command.fire_slots.resize(4)
 	command.fire_slots.fill(false)
 	command.fire_held.resize(4)
