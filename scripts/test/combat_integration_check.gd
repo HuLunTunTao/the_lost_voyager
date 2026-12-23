@@ -4,6 +4,7 @@ var _deaths := 0
 
 
 func _run() -> void:
+	_check_projectile_clock()
 	var host := Node2D.new()
 	root.add_child(host)
 	current_scene = host
@@ -47,3 +48,21 @@ func _run() -> void:
 	if failures == 0:
 		print("combat_integration_check: OK")
 	done("combat_integration_check")
+
+
+func _check_projectile_clock() -> void:
+	var ground := Ground.new()
+	root.add_child(ground)
+	var pool := ground.projectile_pool as ProjectilePool
+	pool.spawn_kinetic(Vector2.ZERO, Vector2.RIGHT, 0, 30, Color.WHITE, 600, 1, null)
+	CombatReplay.uses_fixed_tick = true
+	ground._process(0.01)
+	ground._process(0.01)
+	check(pool.kinetic_position(0) == Vector2.ZERO, "固定时钟渲染间帧不推进弹丸")
+	ground._physics_process(0.05)
+	check(pool.kinetic_position(0).is_equal_approx(Vector2(30, 0)), "物理帧推进一次弹丸")
+	CombatReplay.reset()
+	ground._physics_process(0.05)
+	ground._process(0.1)
+	check(pool.kinetic_position(0).is_equal_approx(Vector2(90, 0)), "默认模式仅渲染帧推进弹丸")
+	ground.free()

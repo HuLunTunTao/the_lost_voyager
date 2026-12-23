@@ -45,12 +45,12 @@ func _init() -> void:
 	player_hud_scene = PLAYER_HUD_SCENE
 
 
-func _process(delta: float) -> void:
+func _tick_projectiles(delta: float) -> void:
 	if not _projectile_sync_online():
-		super._process(delta)
+		super._tick_projectiles(delta)
 		return
 	if is_multiplayer_authority():
-		super._process(delta)
+		super._tick_projectiles(delta)
 		_publish_kinetics()
 		return
 	# Join 不调用模拟 tick：那会用本地世界再结算伤害。绘制只反映权威快照。

@@ -53,15 +53,22 @@ func _apply_nebula() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _Replay.uses_fixed_tick:
+		_tick_projectiles(delta)
+
+
+func _tick_projectiles(delta: float) -> void:
 	if projectile_pool != null and projectile_pool.has_method("tick"):
 		projectile_pool.tick(delta)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_Replay.advance_physics()
 	if combat_roster == null:
 		combat_roster = _Roster.new()
 	combat_roster.tick(get_tree())
+	if _Replay.uses_fixed_tick:
+		_tick_projectiles(delta)
 
 
 func get_player_ship() -> Node:
