@@ -36,6 +36,8 @@ func _initialize() -> void:
 		sample._sample(first + roundi(frame * 1e6 / 60.0))
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(sample.saved_path))
 	_check(data.status == "complete" and data.frames == 720 and data.mean_fps == 60.0 and data.p95_ms < 17, "sample")
+	_check(data.frame_ms.size() == 720 and data.timeline.size() == 12, "frame and second samples")
+	_check(data.timeline[-1].frames == 720 and data.timeline[-1].s == 12.0, "timeline boundary")
 	DirAccess.remove_absolute(sample.saved_path)
 	sample.pressed.emit()
 	sample.notification(Node.NOTIFICATION_APPLICATION_PAUSED)

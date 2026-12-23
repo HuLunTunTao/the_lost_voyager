@@ -1,5 +1,7 @@
 # iPad 手动混战短测
 
+移动端在 2200×1200 基准上使用 `expand` 和分数缩放。屏幕更窄时增加纵向视野，更宽时增加横向视野。Godot 保持游戏坐标和触控坐标一致。iPad Air 5 横屏为 2360×1640，实际视口为 2200×1528；桌面保留整数缩放。
+
 ## 构建准备
 
 使用 Godot 4.8 与匹配的 `ios.zip`，在项目根目录用装有 SCons 的 Python 构建真机库：
@@ -27,3 +29,24 @@ bash tools/collect_ipad_showcase.sh 'hltt tablet'
 ```
 
 首参可换成设备 UUID；若改过 Bundle ID，作为第二个参数传入。脚本只复制应用容器的 `Documents/showcase_results` 到新的 `.godot/perf_runs/ipad-*` 目录，保留原始 JSON 并列出结果，不删除设备数据。每次回收包含历史记录，按文件名去重。若无法访问开发容器，可在 Xcode 的 Devices and Simulators 下载应用容器，查看 `AppData/Documents/showcase_results`。卸载或换签名前先回收。
+
+## 从 Mac 发起自动测评
+
+安装新版后，`devicectl` 可用环境变量在独立进程中直接进入评测。每次会终止当前游戏进程，先保存手动游戏进度。正常桌面启动没有这些变量，仍显示主页。
+
+```sh
+xcrun devicectl device process launch --device 'hltt tablet' --terminate-existing \
+  --environment-variables '{"SHOWCASE_RUN":"expand","AUTOMATED_TEST_MUTE_AUDIO":"1"}' \
+  com.hultuntao.thelostvoyager.ipad
+```
+
+| `SHOWCASE_RUN` | 用途 |
+|---|---|
+| `keep` | 旧版固定比例对照，3 秒预热 + 12 秒采样 |
+| `expand` | 使用移动端默认视口，3 秒预热 + 12 秒采样 |
+| `long` | 使用移动端默认视口，10 秒预热 + 170 秒采样 |
+| `verify` | 首帧绘制后单独写 `Documents/showcase_view.png`，仅包含应用视口，不做性能采样 |
+
+固定随机种子 20261223，保留场景默认 HUD 和战斗规则。等待按钮显示保存结果后再重启。iOS Release 控制台可能不输出 GDScript 的 `print`，以 JSON 文件为准。按 `keep / expand / expand / keep / keep / expand` 独立启动，最后单独测 `long`。不要把重复拷贝的旧记录计入新批次。
+
+将同批次完整 JSON 放在一个目录，运行 `python3 tools/testing/ipad_showcase.py 目录`。脚本校验帧数、总时长、百分位、绘制与镜头，写入 `summary.csv`、`seconds.csv` 和 `buckets.csv`。帧时是连续 `_process` 调用间的墙钟间隔，百分位使用最近秩；每秒快照记录舰船、弹体、绘制、处理时间与渲染内存。峰值为每秒采样点中的最大值。15 秒桶按帧开始时间归属，最后不足 15 秒也保留。测量包含每秒抓取快照的开销。`process_ms`、`physics_ms` 为 Godot 监视器读数，不代表 GPU 执行时间。

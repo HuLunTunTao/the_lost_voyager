@@ -3,6 +3,8 @@ extends Control
 
 func _ready() -> void:
 	PlayerInputService.set_base_mode(PlayerInputService.InputMode.UI_PAGE)
+	if OS.has_feature("ios") and OS.get_environment("SHOWCASE_RUN") in ["keep", "expand", "long", "verify"]:
+		_run_showcase.call_deferred()
 	var resume := $Content/ContinueButton as Button
 	resume.visible = RpgSaveStore.available()
 	if resume.visible:
@@ -17,6 +19,18 @@ func _ready() -> void:
 
 func _on_challenge_pressed() -> void:
 	SceneManager.change_scene("recruitment_ground")
+
+
+func _run_showcase() -> void:
+	var run := OS.get_environment("SHOWCASE_RUN")
+	if OS.get_environment("AUTOMATED_TEST_MUTE_AUDIO") == "1":
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Master"), true)
+	if run == "keep":
+		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	print("SHOWCASE_START ", run, " ", get_window().size, " ", get_viewport_rect().size)
+	SimRng.lock_to(20261223)
+	seed(20261223)
+	_on_showcase_pressed()
 
 
 func _on_showcase_pressed() -> void:

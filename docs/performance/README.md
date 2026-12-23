@@ -4,7 +4,7 @@
 
 ## 场景
 
-`res://scene/test/space_showcase_test.tscn`（`scripts/test/space_showcase_test.gd`）
+`res://scene/test/space_showcase_test.tscn`（继承 `scene/showcase/space_showcase_test.tscn`，脚本 `scripts/showcase/space_showcase_test.gd`）。[iPad 真机采样](ipad_showcase.md)单列，保留设备刷新率与垂直同步。
 
 - 三阵营混战，无玩家机，`ObserverCamera` 观察
 - 初始 **150 舰**（48 战机 + 2 巡洋 × 3 队）、**6 空间站**、**72 炮塔**
@@ -31,7 +31,7 @@
 | `scripts/test/run_macos_release_bench.py` | macOS arm64 官方 Release 模板，单进程单次窗口测试 |
 | `scripts/test/win/run_case.sh` | **Windows**：bash 启 Godot + 系统监控 |
 | `scripts/test/win/bench_monitor.ps1` | **Windows**：CPU/内存/GPU 计数器（纯 ASCII） |
-| `scripts/test/combat_bench_hooks.gd` | 隔离开关、固定舰数等 hook |
+| `scripts/showcase/combat_bench_hooks.gd` | 隔离开关、固定舰数等 hook |
 
 每个 case **必须单独起一个 Godot 进程**。原始 CSV/JSON 写在 `.godot/perf_runs/`（不要提交 git）。
 
