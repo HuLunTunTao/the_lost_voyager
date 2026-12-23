@@ -9,6 +9,12 @@ const _Config := preload("res://scripts/test/space_showcase_bench_config.gd")
 
 func _initialize() -> void:
 	var failures: PackedStringArray = []
+	for hz in [60, 90, 120]:
+		var fixed := _Config.parse(PackedStringArray(["baseline", "short", "--fixed-hz=%d" % hz, "--fixed-tick=1"]))
+		_Assert.keep(fixed.ok and fixed.fixed_hz == hz, "fixed clock %d" % hz, failures)
+	for args in [["--fixed-hz=90"], ["--fixed-tick=1", "--fixed-hz=0"]]:
+		var invalid := _Config.parse(PackedStringArray(["baseline", "short"] + args))
+		_Assert.keep(not invalid.ok, "invalid clock accepted", failures)
 	var bad := _Config.parse(PackedStringArray(["not_a_real_case", "short"]))
 	if bool(bad.get("ok", true)):
 		failures.append("unknown case should fail")

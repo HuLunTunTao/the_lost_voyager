@@ -53,6 +53,9 @@
 | headless | CPU/脚本趋势；不画激光/粒子/行星，不能当 GPU 正式成绩 |
 | `--probe=1` | CPU 归因（`PerfProbe`）；父子探针不能相加 |
 | 隔离 case | 定位瓶颈，不能当正式通过 |
+| `--fixed-tick=1` | 舰船、NPC、武器补给和动能弹随物理帧推进。可加 `--fixed-hz=60`、`90` 或 `120`；该参数会改变整个进程的物理频率。 |
+
+固定模式单独报告渲染 FPS 与 `physics_steps_per_second`（采样期实际物理步数 / 墙钟秒），同时核对 `env.fixed_tick`、`env.physics_ticks`、开火和弹丸数量。录制和回放须选择相同的物理频率，旧录像可能因时钟修正而产生不同战果。默认战斗保留原时钟。
 
 隔离语义：`hide` 只隐藏；`stop_script` 停处理并隐藏；`stop_fire` 仍移动/思考只禁开火；`stop_collision` / `stop_physics` 进一步拆物理。
 
@@ -186,6 +189,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/win/bench_monit
 
 - 战斗/HUD/武器：F6 `scene/test/ship_loadout_test.tscn`
 - 综合场景：`space_showcase_check.gd` 等现有 check
-- `Ground` 子类 `_process` 必须 `super._process(delta)`，否则池弹不 tick
+- `Ground` 子类覆盖 `_process` 或 `_physics_process` 时必须调用对应的父方法。联机弹丸的权威判断统一放在 `_tick_projectiles`，避免客户端重复模拟。
 
 自动化启动脚本默认设置 `AUTOMATED_TEST_MUTE_AUDIO=1`，只静音测试进程的 Master 总线，保留音频驱动；编辑器/F6 手动运行保持声音。音效专项验收可将该变量设为 `0`。临时测试命令也应传入此标记；A/B 使用相同设置，`summary.json` 的 `env.audio_master_muted` 记录实际静音状态。

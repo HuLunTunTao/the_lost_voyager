@@ -88,6 +88,7 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		"record": "",
 		"replay": "",
 		"fixed_tick": false,
+		"fixed_hz": 0,
 		"vsync": -1,
 		"max_fps": -1,
 		"revision": "",
@@ -135,6 +136,8 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		return _fail("warmup and sample must both be set")
 	if float(cfg["sample"]) <= 0.0:
 		return _fail("sample duration must be > 0")
+	if int(cfg["fixed_hz"]) > 0 and not cfg["fixed_tick"]:
+		return _fail("--fixed-hz requires --fixed-tick=1")
 	return cfg
 
 
@@ -183,6 +186,10 @@ static func _apply_flag(cfg: Dictionary, key: String, value: String) -> String:
 			cfg["fixed_tick"] = true
 		"fixed-tick", "fixed_tick":
 			cfg["fixed_tick"] = _truthy(value)
+		"fixed-hz":
+			if value not in ["60", "90", "120"]:
+				return "expected 60, 90 or 120"
+			cfg["fixed_hz"] = int(value)
 		"vsync":
 			if not value.is_valid_int():
 				return "not an int"

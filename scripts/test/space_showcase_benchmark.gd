@@ -57,6 +57,8 @@ func _initialize() -> void:
 			return
 	elif bool(_cfg.get("fixed_tick", false)):
 		_Replay.uses_fixed_tick = true
+	if int(_cfg["fixed_hz"]) > 0:
+		Engine.physics_ticks_per_second = int(_cfg["fixed_hz"])
 	await _run()
 
 
@@ -144,6 +146,7 @@ func _run() -> void:
 	if hooks and hooks.has_method("benchmark_snapshot"):
 		start_snapshot = hooks.call("benchmark_snapshot")
 		print("start_snapshot %s" % JSON.stringify(start_snapshot))
+	var first_physics_frame := Engine.get_physics_frames()
 	var previous_usec := Time.get_ticks_usec()
 	for manager in get_nodes_in_group(&"missile_batch"):
 		manager.get_motion_stats(true)
@@ -204,6 +207,7 @@ func _run() -> void:
 				over_33 += 1
 
 	var wall_s := float(Time.get_ticks_usec() - sample_started_usec) / 1000000.0
+	var physics_steps := Engine.get_physics_frames() - first_physics_frame
 	var marathon_summary: Dictionary = {}
 	if marathon:
 		marathon_summary = marathon.finish(wall_s)
@@ -219,6 +223,8 @@ func _run() -> void:
 		"mean_fps": mean_fps,
 		"wall_s": wall_s,
 		"sample_count": sample_count,
+		"physics_steps": physics_steps,
+		"physics_steps_per_second": physics_steps / maxf(wall_s, 0.000001),
 		"avg_frame_ms": float(marathon_summary.get("avg_frame_ms", _average(frame_samples))),
 		"p95_frame_ms": float(marathon_summary.get("p95_frame_ms", _percentile(frame_samples, 0.95))),
 		"p99_frame_ms": float(marathon_summary.get("p99_frame_ms", _percentile(frame_samples, 0.99))),
@@ -311,6 +317,7 @@ func _collect_env(root: Node) -> Dictionary:
 		"vsync": DisplayServer.window_get_vsync_mode(),
 		"max_fps": Engine.max_fps,
 		"physics_ticks": Engine.physics_ticks_per_second,
+		"fixed_tick": _Replay.uses_fixed_tick,
 		"window_focused": DisplayServer.window_is_focused(),
 		"audio_driver": audio,
 		"audio_master_muted": AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")),
