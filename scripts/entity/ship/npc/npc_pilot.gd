@@ -20,7 +20,7 @@ var escort_slot: int = 0
 var low_cooling: bool = false
 var full_poll_count: int = 0
 var _rng: RandomNumberGenerator
-var _native_controller: RefCounted
+var _native_controller: NpcController
 var _native_quarantined: bool = false
 var native_last_error: String = ""
 var native_failure_count: int = 0
@@ -35,14 +35,14 @@ func _ready() -> void:
 	if _Platform.missing_native(&"NpcController"):
 		_native_failure("NpcController unavailable")
 		return
-	_native_controller = ClassDB.instantiate(&"NpcController") as RefCounted
+	_native_controller = NpcController.new()
 	var initial := "Idle"
 	if profile.duty == NpcProfile.Duty.GUARD or escort != null:
 		initial = "Guard"
 	if formation != null:
 		initial = "Travel"
-	if not bool(_native_controller.call("setup", profile, _rng, initial)):
-		_native_failure("NpcController setup failed: " + String(_native_controller.call("get_last_error")))
+	if not _native_controller.setup(profile, _rng, initial):
+		_native_failure("NpcController setup failed: " + _native_controller.get_last_error())
 		return
 	native_created += 1
 	_connect_host_hit()
@@ -55,14 +55,14 @@ func active_decision_backend() -> String:
 
 
 func native_inspect() -> Dictionary:
-	return _native_controller.call("inspect") if _native_controller != null else {}
+	return _native_controller.inspect() if _native_controller != null else {}
 
 
 func set_formation(new_formation, slot: int) -> void:
 	formation = new_formation
 	formation_slot = slot
 	if _native_controller != null:
-		_native_controller.call("transition", "Travel")
+		_native_controller.transition("Travel")
 
 
 func set_escort(new_escort, slot: int) -> void:
@@ -73,7 +73,7 @@ func set_escort(new_escort, slot: int) -> void:
 		if protectee != null:
 			set_guard_target(protectee)
 	if _native_controller != null:
-		_native_controller.call("transition", "Guard")
+		_native_controller.transition("Guard")
 
 
 func set_guard_target(node) -> void:
@@ -109,12 +109,13 @@ func live_guard_target() -> Node2D:
 func poll_command(ship: Node2D) -> ShipCommand:
 	if _native_quarantined or _native_controller == null:
 		return _neutral_command()
-	var started := _Probe.begin()
+	var started := _Probe.begin() if _Probe.enabled else 0
 	# 录制时驾驶员随物理帧运行；渲染 delta 会让高刷新率下的决策时钟变慢。
 	var delta := get_physics_process_delta_time() if CombatReplay.uses_fixed_tick else get_process_delta_time()
-	if not bool(_native_controller.call("poll", ship, self, command, delta, Weapon.block_laser_and_melee)):
-		_native_failure("NpcController poll failed: " + String(_native_controller.call("get_last_error")))
-	_Probe.end(&"NpcPilot.poll_command", started)
+	if not _native_controller.poll(ship, self, command, delta, Weapon.block_laser_and_melee):
+		_native_failure("NpcController poll failed: " + _native_controller.get_last_error())
+	if _Probe.enabled:
+		_Probe.end(&"NpcPilot.poll_command", started)
 	return command
 
 
@@ -129,7 +130,7 @@ func _connect_host_hit() -> void:
 
 func _on_host_hit() -> void:
 	if _native_controller != null:
-		_native_controller.call("notify_hit")
+		_native_controller.notify_hit()
 
 
 func _neutral_command() -> ShipCommand:

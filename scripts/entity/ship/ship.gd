@@ -252,7 +252,8 @@ func _physics_process(delta: float) -> void:
 func _tick_combat(delta: float) -> void:
 	if is_dead:
 		return
-	var started := _Probe.begin()
+	var profiling := _Probe.enabled
+	var started := _Probe.begin() if profiling else 0
 	var cmd: ShipCommand
 	if _Replay.mode == _Replay.Mode.PLAYBACK:
 		cmd = _Replay.command_for(name)
@@ -263,13 +264,15 @@ func _tick_combat(delta: float) -> void:
 	_apply_drive_command(cmd)
 	_toward_aim(delta)
 	_try_fire(cmd)
-	var move_started := _Probe.begin()
+	var move_started := _Probe.begin() if profiling else 0
 	_move(delta)
-	_Probe.end(&"Ship.move_collision", move_started)
+	if profiling:
+		_Probe.end(&"Ship.move_collision", move_started)
 	_damp(delta)
 	_tick_shield(delta)
 	_tick_flash(delta)
-	_Probe.end(&"Ship.process", started)
+	if profiling:
+		_Probe.end(&"Ship.process", started)
 
 
 func _combat_command() -> ShipCommand:
@@ -333,13 +336,14 @@ func apply_weapon_ammo(saved: Array[int]) -> void:
 func _try_fire(cmd: ShipCommand) -> void:
 	if not weapons_armed:
 		return
-	if bool(get_meta(&"bench_block_fire", false)):
-		return
-	# 同一条指令的齐射共享开火前朝向，空闲时不计算方向。
+	# 命令没有开火时不查元数据；同一条指令的齐射共享开火前朝向。
 	var direction := Vector2.ZERO
-	for i in mini(4, weapon_slots.size()):
-		if i < cmd.fire_slots.size() and cmd.fire_slots[i]:
+	var triggers := cmd.fire_slots
+	for i in mini(4, mini(weapon_slots.size(), triggers.size())):
+		if triggers[i]:
 			if direction == Vector2.ZERO:
+				if bool(get_meta(&"bench_block_fire", false)):
+					return
 				direction = facing_direction()
 			weapon_slots[i].try_fire(direction, team_id)
 
