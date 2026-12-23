@@ -168,6 +168,7 @@ func configure(snapshot: Dictionary, dimensions: Vector2i, live := false, phase 
 	var auto := _auto_layout(snapshot, Vector2(size)) if preview else {}
 	var mapped: Dictionary = {}
 	var placed: Array[Dictionary] = []
+	var badge_id: StringName = snapshot.get("station_badge", &"")
 	var i := 0
 	for d: Dictionary in snapshot.layers:
 		var center := Vector2(0.68, 0.52) if preview else Vector2(0.5, 0.5)
@@ -180,6 +181,9 @@ func configure(snapshot: Dictionary, dimensions: Vector2i, live := false, phase 
 			mapped = auto[d.id]
 			center = mapped.center
 			scale_ratio = mapped.scale_ratio
+		elif not preview and badge_id != &"" and d.id == badge_id:
+			# 角标稍后按实际贴图贴到左下角；这里只定长边为图标一半。
+			scale_ratio = 0.5
 		elif i > 0:
 			center = [Vector2(0.18,0.27),Vector2(0.36,0.32),Vector2(0.24,0.71),Vector2(0.82,0.77)][(i-1)%4]
 			scale_ratio = 0.27 if d.kind != "station" else 0.21
@@ -214,6 +218,11 @@ func configure(snapshot: Dictionary, dimensions: Vector2i, live := false, phase 
 					pmat.set_shader_parameter("fixed_clock", 0.0)
 					pmat.set_shader_parameter("bake_phase", float(phase) / 16.0)
 		obj.position = center * Vector2(size)
+		if not preview and badge_id != &"" and d.id == badge_id and obj is Sprite2D:
+			var badge := obj as Sprite2D
+			if badge.texture:
+				var drawn := badge.texture.get_size() * badge.scale.abs()
+				obj.position = Vector2(drawn.x * 0.5, float(size.y) - drawn.y * 0.5)
 		obj.z_index = _layout_z(d) + i
 		$Layers.add_child(obj)
 		if not live: obj.set_process(false)

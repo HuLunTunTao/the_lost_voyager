@@ -43,6 +43,41 @@ func _run() -> void:
 	var ids := []
 	for d in data.layers: ids.append(d.id)
 	check(ids.has(w.visual.preview_focus_id) and ids.has(w.station_id),"预览包含焦点与主站等井内实体")
+	var qiming_icon := WellSnapshot.resolve(qiming, &"icon")
+	check(qiming_icon.focus == &"planet" and qiming_icon.layers.size() == 2 and qiming_icon.layers[0].kind == "planet" and qiming_icon.get("station_badge") == &"qiming_station",
+		"启明港图标改画行星，站留作角标")
+	var qiming_atlas := WellSnapshot.resolve(qiming, &"atlas")
+	check(qiming_atlas.focus == qiming_icon.focus and qiming_atlas.layers.size() == 2 and qiming_atlas.get("station_badge") == &"qiming_station",
+		"启明港转动帧与图标同一套主体")
+	check(WellSnapshot.resolve(qiming, &"preview").focus == &"qiming_station", "启明港大预览仍以站为主体")
+	var iron := load("res://resource/rpg/wells/red_iron_belt.tres") as GravityWellDef
+	var iron_icon := WellSnapshot.resolve(iron, &"icon")
+	check(iron_icon.focus == &"planet" and iron_icon.layers.size() == 1 and not iron_icon.has("station_badge"),
+		"行星主体井的图标仍只画行星")
+	var star_port := GravityWellDef.new()
+	star_port.well_id = &"star_port"
+	var star_only := WellStarDef.new()
+	star_only.id = &"star"
+	star_only.diameter = 220.0
+	star_port.stars.append(star_only)
+	var star_station := WellStationDef.new()
+	star_station.station_id = &"star_port_station"
+	star_port.stations.append(star_station)
+	star_port.primary_station_id = star_station.station_id
+	star_port.visual.icon_target_id = star_station.station_id
+	var star_icon := WellSnapshot.resolve(star_port, &"icon")
+	check(star_icon.focus == &"star" and star_icon.layers.size() == 2 and star_icon.get("station_badge") == &"star_port_station",
+		"没有行星时图标改画恒星并保留站角标")
+	var bare := GravityWellDef.new()
+	bare.well_id = &"bare_port"
+	var bare_station := WellStationDef.new()
+	bare_station.station_id = &"bare_station"
+	bare.stations.append(bare_station)
+	bare.primary_station_id = bare_station.station_id
+	bare.visual.icon_target_id = bare_station.station_id
+	var bare_icon := WellSnapshot.resolve(bare, &"icon")
+	check(bare_icon.focus == &"bare_station" and bare_icon.layers.size() == 1 and not bare_icon.has("station_badge"),
+		"没有行星和恒星时图标仍画站")
 	var renderer := WellVisualService.RENDERER.instantiate() as WellPreviewRenderer
 	root.add_child(renderer)
 	renderer.configure(data,Vector2i(1024,512))
@@ -57,6 +92,17 @@ func _run() -> void:
 			check(definition != null and n.ocean_color == definition.appearance.ocean_color and n.animation_speed == 0,"每颗行星按自身 ID 冻结实际外观")
 			check(not materials.has(n._owned_material()),"各预览实例材质独立")
 			materials[n._owned_material()] = true
+	renderer.configure(qiming_icon, Vector2i(128,128))
+	var icon_layers := renderer.get_node("Layers")
+	var planet_body := icon_layers.get_child(0) as Node2D
+	var station_badge := icon_layers.get_child(1) as Sprite2D
+	check(planet_body.position.is_equal_approx(Vector2(64,64)), "站角标不挪动行星图标中心")
+	check(station_badge != null and station_badge.texture != null, "启明港图标画出站角标")
+	if station_badge and station_badge.texture:
+		var drawn := station_badge.texture.get_size() * station_badge.scale.abs()
+		check(is_equal_approx(maxf(drawn.x, drawn.y), 64.0), "站角标长边占图标一半")
+		check(station_badge.position.x - drawn.x * 0.5 <= 0.5 and station_badge.position.y + drawn.y * 0.5 >= 127.5,
+			"站角标贴在图标左下角")
 	var subject := w.planets[0]
 	var old_layout := WellPreviewRenderer._auto_layout(data,Vector2(1024,512))
 	var original_position := subject.position
@@ -86,7 +132,7 @@ func _run() -> void:
 	check(service._slot(id,&"preview").key!=original_key and service._slot(id,&"icon").key==icon_key,"环境只影响预览")
 	var previous: Dictionary = service._slot(id,&"icon")
 	state.remove_station(w.primary_station_id)
-	check(not service._current(previous) and service._slot(id,&"icon").snap.focus!=previous.snap.focus,"移除主体使旧回调无效")
+	check(not service._current(previous) and service._slot(id,&"icon").key!=previous.key,"移除主站使旧图标回调无效")
 	var clean := WellTestFixtures.multi()
 	clean.universe_key = "fixture/cache-independent"
 	var gen := service.generation

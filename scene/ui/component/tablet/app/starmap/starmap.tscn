@@ -114,7 +114,7 @@ text = "不可达"
 [node name="Help" type="Label" parent="Layout/Chart/Legend"]
 theme_override_colors/font_color = Color(0.678, 0.753, 0.769, 1)
 theme_override_font_sizes/font_size = 24
-text = "滚轮缩放 · 拖动平移"
+text = "滚轮或双指缩放 · 拖动平移"
 
 [node name="Side" type="VBoxContainer" parent="Layout"]
 custom_minimum_size = Vector2(460, 0)

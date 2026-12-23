@@ -64,6 +64,8 @@ var zoom_progress: float:
 		_pan = _zoom_anchor - (_zoom_anchor - _pan_start) * (_zoom / _zoom_start)
 		_layout_well_buttons()
 var _pan := Vector2.ZERO
+var _touch_points: Dictionary = {}
+var _joy_zoom := 0.0
 
 
 func setup(state: UniverseState, can_jump: bool, _embedded: bool = false, jump_range_hops: int = 1, shared: WellVisualService = null) -> void:
@@ -155,6 +157,7 @@ func _ready() -> void:
 	_state.well_changed.connect(_on_well_change)
 	_state.knowledge_changed.connect(refresh,CONNECT_DEFERRED)
 	visibility_changed.connect(_visibility)
+	set_process(true)
 	_jump_btn = $Layout/Side/Jump
 	_jump_btn.clip_text = true
 	_jump_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -259,9 +262,91 @@ func _zoom_at(point: Vector2, factor: float) -> void:
 	$ZoomPlayer.play(&"zoom")
 
 
+## 触控捏合和手柄扳机要跟手，不走滚轮那一段缓动。
+func _zoom_immediate(point: Vector2, factor: float) -> void:
+	if _map_canvas == null or factor <= 0.0:
+		return
+	var next := clampf(_zoom * factor, 1.0, 12.0)
+	if is_equal_approx(next, _zoom):
+		return
+	_cancel_zoom()
+	var anchor := point - _map_canvas.size * 0.5
+	_pan = anchor - (anchor - _pan) * (next / _zoom)
+	_zoom = next
+	_zoom_start = next
+	_zoom_target = next
+	_layout_well_buttons()
+
+
 func _cancel_zoom() -> void:
 	$ZoomPlayer.stop(true)
 	_zoom_target = _zoom
+
+
+func _canvas_local(viewport_pos: Vector2) -> Vector2:
+	return _map_canvas.get_global_transform_with_canvas().affine_inverse() * viewport_pos
+
+
+func _over_canvas(local: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, _map_canvas.size).has_point(local)
+
+
+func _input(event: InputEvent) -> void:
+	if _map_canvas == null or not is_visible_in_tree():
+		return
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		var local := _canvas_local(touch.position)
+		if touch.pressed and not touch.canceled:
+			if _over_canvas(local) or not _touch_points.is_empty():
+				_touch_points[touch.index] = local
+		else:
+			_touch_points.erase(touch.index)
+		if _touch_points.size() >= 2:
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenDrag and _touch_points.has(event.index):
+		var drag := event as InputEventScreenDrag
+		var local := _canvas_local(drag.position)
+		var previous: Vector2 = _touch_points[drag.index]
+		if _touch_points.size() >= 2:
+			var other := Vector2.ZERO
+			for index in _touch_points:
+				if index != drag.index:
+					other = _touch_points[index]
+					break
+			var old_span := previous.distance_to(other)
+			var new_span := local.distance_to(other)
+			if old_span > 1.0 and new_span > 1.0:
+				_zoom_immediate((previous + other) * 0.5, new_span / old_span)
+			_cancel_zoom()
+			_pan += (local + other) * 0.5 - (previous + other) * 0.5
+			_layout_well_buttons()
+			get_viewport().set_input_as_handled()
+		elif not Input.is_emulating_mouse_from_touch():
+			_cancel_zoom()
+			_pan += local - previous
+			_layout_well_buttons()
+			get_viewport().set_input_as_handled()
+		_touch_points[drag.index] = local
+		return
+	if event is InputEventJoypadMotion:
+		var motion := event as InputEventJoypadMotion
+		if motion.axis == JOY_AXIS_TRIGGER_LEFT:
+			_joy_zoom = Input.get_joy_axis(motion.device, JOY_AXIS_TRIGGER_RIGHT) - motion.axis_value
+		elif motion.axis == JOY_AXIS_TRIGGER_RIGHT:
+			_joy_zoom = motion.axis_value - Input.get_joy_axis(motion.device, JOY_AXIS_TRIGGER_LEFT)
+
+
+func _process(delta: float) -> void:
+	if _map_canvas == null or not is_visible_in_tree():
+		return
+	if absf(_joy_zoom) < 0.24:
+		return
+	var step := delta
+	if Engine.time_scale > 0.0:
+		step = delta / Engine.time_scale
+	_zoom_immediate(_map_canvas.size * 0.5, pow(1.8, _joy_zoom * step))
 
 
 func _layout_well_content(wid: StringName, btn: Button) -> void:
@@ -436,6 +521,8 @@ func _visibility() -> void:
 		_visuals.attach_consumer(self)
 		refresh()
 	else:
+		_touch_points.clear()
+		_joy_zoom = 0.0
 		_visuals.detach_consumer(self)
 
 

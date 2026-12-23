@@ -1,7 +1,7 @@
 extends RefCounted
 
 # 由 tools/starmap_asset_digests.py 生成。
-const PIPELINE := "89585ccb6c4ae301d2ea3ebca11bc3aef18a965cb7aded12f7b8b466ca8de44d"
+const PIPELINE := "8757e796a7b5d9cc3888bc174d3835d3f8a330664d1704ac3ab3930d81a5ac71"
 const HASHES := {
 	"res://resource/shader/space/abstract3D.gdshader": "9a24a6f4292e498a60ea9e5afe41f5b3b0718478913d4411e55510fd7b650385",
 	"res://resource/shader/space/nebula_noise.tres": "39fb16e7385f22ae3a93e12da0251433cf0b2a71212106ac3b22b26f29b88a8f",
@@ -26,13 +26,13 @@ const HASHES := {
 	"res://scene/vfx/vfx_prewarm.tscn": "fe47649066f5f35e63d1c0c8717bc5c4d96db4fbd36c590b07abc5ee583421ea",
 	"res://scripts/rpg/planet_appearance.gd": "358e7d39a643932696bdcc45d91f02352b2a2c0c1f766f3c78d02529d4fdcfe6",
 	"res://scripts/rpg/well_bodies.gd": "9023c0f3acf36e5ae37ecf928feb97bc7a940423b3aef2727c954c82f80ce548",
-	"res://scripts/rpg/well_snapshot.gd": "1d589805a6b5ebcee91f2c5e6ba6e8376f82cc650dadc9a469ca9cc565c2b856",
+	"res://scripts/rpg/well_snapshot.gd": "cbe0c3f429fbd0e6ce7315da967c562540adf7eb2e11c4c872ea0ccde5bbfac6",
 	"res://scripts/rpg/well_star_def.gd": "2fb56ec41ca55e84838b378652b590969bf886b6121879e35d4de9422bbcc2f7",
-	"res://scripts/ui/component/well_preview_renderer.gd": "a852cda9c629d1534f24164b807093428658d52f0a87fe1b044eb5763b7d3ede",
+	"res://scripts/ui/component/well_preview_renderer.gd": "33b3e993b00e069675e5f79aef0e963cd7ca687d8223bca9276137cd84e741b0",
 	"res://scripts/vfx/explosion_fx.gd": "63e237fefd7d4fdaac7d0e4aec4309df8f2d299ded52cd181065c45eaf98b942",
 	"res://scripts/vfx/explosion_sprite.gd": "1f02ab4bd344cf0a2680ebd75fa5672353c14d10cdf294946413645231b5acb9",
 	"res://scripts/vfx/explosion_variant_index.gd": "70a8174c8582d6db44c97e9170bfa9b76339d6b97deffb546898afc8379f9032",
-	"res://scripts/vfx/laser_vfx_batch.gd": "e700e9ab996c46fd665646b12fa771db796edcda80a5bbb7b9af0e126079707e",
+	"res://scripts/vfx/laser_vfx_batch.gd": "2cdaa83930976d257e5fc2a319830984ccf032c8897a90549e43732f04bf6bd6",
 	"res://scripts/vfx/melee_pulse.gd": "f1474cbfb12a0e9e2c47c8f5ea20ee681763a3ec8a35a230308f730360f9bfc4",
 	"res://scripts/vfx/nebula_settings.gd": "80f1b3f851aa86836ac3005afb8006fb58644752700fa9698b88a2301f735faf",
 	"res://scripts/vfx/planet.gd": "03b26c4b100a28f9f9a1aa9ce00b4344bd5a0e1a460e1b1794de6ecbf44af1b6",

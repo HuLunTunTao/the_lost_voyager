@@ -68,6 +68,7 @@ static func resolve(w: GravityWellDef, kind: StringName) -> Dictionary:
 		if focus.is_empty() and not group.is_empty():
 			focus = group[0]
 	var layers: Array[Dictionary] = []
+	var station_badge: StringName = &""
 	if preview:
 		var seen := {}
 		for d in stars + planets + stations:
@@ -76,12 +77,29 @@ static func resolve(w: GravityWellDef, kind: StringName) -> Dictionary:
 			seen[d.id] = true
 			layers.append(d)
 	elif not focus.is_empty():
-		layers.append(focus)
+		# 图标主体是站时，改画行星或恒星，站只作为左下角角标。
+		if String(focus.get("kind", "")) == "station":
+			var body: Dictionary = {}
+			if not planets.is_empty():
+				body = planets[0]
+			elif not stars.is_empty():
+				body = stars[0]
+			if not body.is_empty():
+				station_badge = focus.id
+				focus = body
+				layers.append(body)
+				layers.append(items[station_badge])
+			else:
+				layers.append(focus)
+		else:
+			layers.append(focus)
 	var result := {"focus": focus.get("id", &""), "layers": layers, "kind": kind, "id": w.well_id}
 	if preview:
 		result["composition"] = w.visual.composition.duplicate(true)
 		result["ambient"] = w.ambient_tint
 		result["nebula"] = values_of(w.nebula) if w.nebula else {}
+	elif station_badge != &"":
+		result["station_badge"] = station_badge
 	return result
 
 
