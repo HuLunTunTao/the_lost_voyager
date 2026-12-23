@@ -28,11 +28,26 @@
 | `scripts/test/space_showcase_benchmark.gd` | 主 benchmark（v3） |
 | `scripts/test/space_showcase_bench_config.gd` | case / span 定义；未知参数退出码 2 |
 | `scripts/test/run_space_showcase_bench.sh` | macOS/Linux 串行多次独立进程 |
+| `scripts/test/run_macos_release_bench.py` | macOS arm64 官方 Release 模板，单进程单次窗口测试 |
 | `scripts/test/win/run_case.sh` | **Windows**：bash 启 Godot + 系统监控 |
 | `scripts/test/win/bench_monitor.ps1` | **Windows**：CPU/内存/GPU 计数器（纯 ASCII） |
 | `scripts/test/combat_bench_hooks.gd` | 隔离开关、固定舰数等 hook |
 
 每个 case **必须单独起一个 Godot 进程**。原始 CSV/JSON 写在 `.godot/perf_runs/`（不要提交 git）。
+
+### macOS Release 模板复测
+
+编辑器可执行文件加载 Release 扩展与 Release 模板加载 Release 扩展分开统计。每组 A/B 使用同一引擎二进制、同一启动方式，记录 `env.video_adapter`，区分 Apple OpenGL 和 ANGLE Metal。测代码收益时两边显式指定相同驱动；测项目默认配置的整体变化时两边都省略 `--driver`。
+
+在 Mac mini 上准备无 `.git` 的独立副本，用同版编辑器完成导入，确认 `native/combat/bin/` 下有 arm64 Release 库。官方 4.8 `macos.zip` 中的 `godot_macos_release.arm64` 需放在有有效签名的应用包中。以下 `ENGINE` 指向包内可执行文件：
+
+```bash
+python3 scripts/test/run_macos_release_bench.py --engine "$ENGINE" --span short
+python3 scripts/test/run_macos_release_bench.py --engine "$ENGINE" --span medium --driver opengl3
+python3 scripts/test/run_macos_release_bench.py --engine "$ENGINE" --span long --driver opengl3_angle
+```
+
+官方模板不支持通过 `--path` 和 `-s` 运行基准。脚本在副本中临时注册基准主循环和空启动场景，结束时恢复脚本缓存并移除 `override.cfg`。不要同时打开这个副本；若进程被强制终止，请重新建立副本。每次运行输出目录、命令和 SHA 见 `.godot/perf_runs/release_*/manifest.json`。另记 Git 版本并检查日志、战斗负载和截图。
 
 ## 正式成绩 vs 诊断
 
