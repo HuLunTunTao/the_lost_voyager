@@ -2,10 +2,11 @@
 
 [ext_resource type="Script" uid="uid://bxihyhpbr6kg" path="res://scripts/entity/ship/ship.gd" id="1_ship"]
 [ext_resource type="PackedScene" uid="uid://3owm1bforxoy" path="res://scene/vfx/explosion/Explosion.tscn" id="2_boom"]
-[ext_resource type="SpriteFrames" uid="uid://cna4b53cqi0ix" path="res://resource/double_plane_sprite_frame/blue_plane_sprite_frame.tres" id="3_blue"]
-[ext_resource type="SpriteFrames" uid="uid://dao7gprobt8b3" path="res://resource/double_plane_sprite_frame/red_plane_sprite_frame.tres" id="4_red"]
+[ext_resource type="SpriteFrames" uid="uid://cna4b53cqi0ix" path="res://resource/sprite/ship/small/ship_13.tres" id="3_hull"]
 [ext_resource type="Script" uid="uid://dacb7010yxp80" path="res://scripts/entity/ship/weapon_slot.gd" id="7_slot"]
 [ext_resource type="Resource" uid="uid://ci8ksu7h5g3y2" path="res://resource/ship/default_ship_loadout.tres" id="9_loadout"]
+[ext_resource type="Texture2D" path="res://resource/sprite/ship/small/ship_13_paint.png" id="10_paint"]
+[ext_resource type="SpriteFrames" path="res://resource/sprite/ship/small/exhaust.tres" id="11_exhaust"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hull"]
 radius = 23.0
@@ -20,8 +21,8 @@ collision_mask = 14
 script = ExtResource("1_ship")
 loadout = ExtResource("9_loadout")
 explosion = ExtResource("2_boom")
-player_frames = ExtResource("3_blue")
-npc_frames = ExtResource("4_red")
+player_frames = ExtResource("3_hull")
+npc_frames = ExtResource("3_hull")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=112389986]
 shape = SubResource("CircleShape2D_hull")
@@ -50,8 +51,19 @@ accepted_sizes = Array[int]([0, 1])
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="RotationNode" unique_id=1137415165]
 rotation = 1.5708
-sprite_frames = ExtResource("3_blue")
+sprite_frames = ExtResource("3_hull")
 animation = &"jet0"
+texture_filter = 1
+
+[node name="FactionPaint" type="Sprite2D" parent="RotationNode/AnimatedSprite2D"]
+visible = false
+texture = ExtResource("10_paint")
+
+[node name="Exhaust" type="AnimatedSprite2D" parent="RotationNode/AnimatedSprite2D"]
+visible = false
+show_behind_parent = true
+position = Vector2(0, 39)
+sprite_frames = ExtResource("11_exhaust")
 
 [node name="Area2D" type="Area2D" parent="." unique_id=1293127121]
 collision_layer = 2

@@ -35,8 +35,6 @@ signal unit_died(uid: String, team: int, kind: String, pos: Vector2, recipe: Dic
 	Color(1.0, 0.42, 0.42, 1.0),
 	Color(0.32, 1.0, 0.48, 1.0),
 ]
-@export var blue_frames: SpriteFrames
-@export var red_frames: SpriteFrames
 ## 增援模式：波次增援，或摧毁后原地同型补员。
 @export var reinforcement_mode: ReinforcementMode = ReinforcementMode.REPLACE:
 	set(value):
@@ -166,13 +164,6 @@ func spawn_ship(
 	ship.use_player_pilot = false
 	if team >= 0 and team < team_tints.size():
 		ship.hull_tint = team_tints[team]
-	if not is_cruiser:
-		if team == 1 and red_frames:
-			ship.player_frames = red_frames
-			ship.npc_frames = red_frames
-		elif blue_frames:
-			ship.player_frames = blue_frames
-			ship.npc_frames = blue_frames
 	_apply_hp(ship, is_cruiser)
 	ship.overheat_disabled = spawn_overheat_disabled
 	ship.infinite_ammo = spawn_infinite_ammo

@@ -181,8 +181,26 @@ func _apply_visuals() -> void:
 		sprite.animation = &"jet0"
 	sprite.frame = 0
 	_sprite_thrust_frame = 0
-	if rotation_node:
+	var paint := sprite.get_node_or_null("FactionPaint") as Sprite2D
+	if paint == null:
+		# 巡洋舰沿用独立的舰体和引擎资源。
 		rotation_node.modulate = hull_tint
+		return
+	paint.visible = hull_tint != Color.WHITE or team_id != 0
+	paint.self_modulate = hull_tint if hull_tint != Color.WHITE else Color("#ff3845")
+	# 联机客户端收到的是机体帧号，0、1 共用机体贴图，只切换独立尾焰。
+	if not sprite.frame_changed.is_connected(_sync_exhaust):
+		sprite.frame_changed.connect(_sync_exhaust)
+	_sync_exhaust()
+
+
+func _sync_exhaust() -> void:
+	var exhaust := sprite.get_node("Exhaust") as AnimatedSprite2D
+	exhaust.visible = sprite.frame == 1
+	if exhaust.visible:
+		exhaust.play()
+	else:
+		exhaust.stop()
 
 
 func _setup_weapon_slots() -> void:

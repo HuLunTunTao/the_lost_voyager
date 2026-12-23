@@ -96,7 +96,7 @@ func _sprite_frame(path: String) -> Texture2D:
 	var frames := load(path) as SpriteFrames
 	if frames == null or frames.get_animation_names().is_empty():
 		return null
-	# 与舰体场景一致：战机默认播 jet0，idle 是另一张旧贴图。
+	# 与舰体场景一致：战机预览取 jet0 的停机帧。
 	var anim: StringName = &"jet0" if frames.has_animation(&"jet0") else (&"idle" if frames.has_animation(&"idle") else frames.get_animation_names()[0])
 	if frames.get_frame_count(anim) <= 0:
 		return null

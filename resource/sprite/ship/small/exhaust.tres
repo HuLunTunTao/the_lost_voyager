@@ -1,0 +1,39 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://resource/sprite/ship/small/exhaust.png" id="1"]
+
+[sub_resource type="AtlasTexture" id="jet_0"]
+atlas = ExtResource("1")
+region = Rect2(0, 0, 12, 24)
+
+[sub_resource type="AtlasTexture" id="jet_1"]
+atlas = ExtResource("1")
+region = Rect2(12, 0, 12, 24)
+
+[sub_resource type="AtlasTexture" id="jet_2"]
+atlas = ExtResource("1")
+region = Rect2(24, 0, 12, 24)
+
+[sub_resource type="AtlasTexture" id="jet_3"]
+atlas = ExtResource("1")
+region = Rect2(36, 0, 12, 24)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("jet_0")
+}, {
+"duration": 1.0,
+"texture": SubResource("jet_1")
+}, {
+"duration": 1.0,
+"texture": SubResource("jet_2")
+}, {
+"duration": 1.0,
+"texture": SubResource("jet_3")
+}],
+"loop": true,
+"name": &"default",
+"speed": 12.0
+}]

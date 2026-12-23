@@ -11,8 +11,6 @@ const BUILDING_SCENE: PackedScene = preload("res://scene/entity/building/buildin
 const FIGHTER_LOADOUT: ShipLoadout = preload("res://resource/ship/default_ship_loadout.tres")
 const CRUISER_LOADOUT: ShipLoadout = preload("res://resource/ship/battlecruiser_loadout.tres")
 const AGGRESSIVE: NpcProfile = preload("res://resource/ship/npc/aggressive.tres")
-const BLUE_FRAMES: SpriteFrames = preload("res://resource/double_plane_sprite_frame/blue_plane_sprite_frame.tres")
-const RED_FRAMES: SpriteFrames = preload("res://resource/double_plane_sprite_frame/red_plane_sprite_frame.tres")
 const PIXEL_FONT: FontFile = preload("res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf")
 
 const TEAM_COUNT := 3
@@ -147,14 +145,6 @@ func _spawn_ship(
 	ship.use_player_pilot = is_player
 	if not is_player:
 		ship.npc_profile = _fight_profile
-	if not is_cruiser:
-		if team == 1:
-			ship.player_frames = RED_FRAMES
-			ship.npc_frames = RED_FRAMES
-		else:
-			# 绿队用蓝精灵 + 绿色 modulate，避免红帧乘绿变成泥色。
-			ship.player_frames = BLUE_FRAMES
-			ship.npc_frames = BLUE_FRAMES
 	_arena.add_child(ship)
 	var rot := ship.get_node_or_null("RotationNode") as Node2D
 	if rot and inward.length_squared() > 0.0001:

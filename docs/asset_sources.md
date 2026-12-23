@@ -30,7 +30,10 @@
 | 文件 | 描述与用途 | 来源 |
 |---|---|---|
 | `sprite/rpg/station_girl_sheet.png` | 4×4 行走图，站内角色与对话头像 | `0c21254` |
-| `sprite/plane/{blue_plane,red_plane}.png` | 蓝红两队战机 | `8b546a1` |
+| `sprite/ship/small/ship_01.png` 至 `ship_16.png` | 小型飞船，64×64 透明 PNG，机头朝上。13 号为默认战机，16 号为短机鼻、无翼面白条的变体 | OpenAI imagegen 独立生成，未使用旧战机作参考，2026-12-23 |
+| `sprite/ship/small/ship_13_paint.png` | 13 号机翼灰度涂装，按阵营着色 | 从 13 号蓝色区域提取 |
+| `sprite/ship/small/exhaust.png` | 4 帧独立尾焰，单帧 12×24 | 项目程序绘制 |
+| `sprite/plane/{blue_plane,red_plane}.png`、`img/plane.png` | 已停用，禁止用于生成 AI 衍生素材 | 旧战机，蓝红图入库于 `8b546a1` |
 | `sprite/plane/Spaceship_Asset.png` | 飞船图集，旧版备选 | `94b3c29` |
 | `sprite/ship/klaed/battlecruiser_{base,engine}.png` | 巡洋舰船体与引擎动画 | `501c918` |
 | `sprite/weapon/klaed_torpedo.png` | 鱼雷弹体贴图，备选 | `e7746a5` |
