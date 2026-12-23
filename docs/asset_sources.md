@@ -2,6 +2,12 @@
 
 路径相对 [resource/](../resource/)。用途随场景调整。仅有提交号的旧素材可追溯到入库记录，原作者与许可未记录。
 
+## 启动插画
+
+- [hangar_sunset.png](../resource/ui/hangar_sunset.png)：两名角色坐在机库内，望向飞机与窗外的星球。用于 Godot 静态启动图和首次进入主菜单前的加载页。
+- 2026-12-23 用户提供 `Gemini_Generated_Image_562d3b7893a933e9.jpeg`（1344 × 756）。根据原文件名标记为 Google Gemini，具体模型、版本和许可未记录。用 ImageMagick 转为 PNG，保留原尺寸和构图。
+- 原 JPEG SHA-256：`f4afde5ed0e8676a26b6121bf60358cfe2a8610459682fdaaf510d2958e0391a`。
+
 ## 星门与空间站
 
 2026-12-18 使用 OpenAI imagegen，参考原有空间站与星门素材重绘；保留透明背景。旧版及其他风格素材已移至项目外备份目录。

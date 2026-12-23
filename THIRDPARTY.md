@@ -1,5 +1,9 @@
 # Third-party
 
+## Startup illustration
+
+`resource/ui/hangar_sunset.png` was converted from a user-supplied JPEG identified by filename as Google Gemini output. Model, version and license were not recorded. See [asset sources](docs/asset_sources.md#启动插画).
+
 ## GDQuest Harvester laser VFX
 
 Player laser visuals are transplanted from

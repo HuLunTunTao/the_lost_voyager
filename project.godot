@@ -15,8 +15,10 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="project_3_the_lost_jet_plane"
-run/main_scene="uid://pv3co8a7kfwn"
+run/main_scene="res://scene/ui/page/startup_loading.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/image="res://resource/ui/hangar_sunset.png"
 config/icon="res://icon.svg"
 
 [autoload]
@@ -568,6 +570,7 @@ fire_slot_3={
 
 [rendering]
 
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 gl_compatibility/driver.macos="opengl3_angle"
 textures/vram_compression/import_etc2_astc=true
 textures/canvas_textures/default_texture_filter=0

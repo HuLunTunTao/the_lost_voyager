@@ -27,6 +27,11 @@ func _ready() -> void:
 		return
 
 
+func is_prewarm_complete() -> bool:
+	# 无窗口测试没有绘制帧，不能等待 GPU 预热。
+	return _done or DisplayServer.get_name() == "headless"
+
+
 func cancel_prewarm() -> void:
 	_shutting_down = true
 	if RenderingServer.frame_post_draw.is_connected(_on_frame_post_draw):

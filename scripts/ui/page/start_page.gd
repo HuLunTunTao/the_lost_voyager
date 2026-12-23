@@ -1,9 +1,13 @@
 extends Control
 
 
+static func is_showcase_run() -> bool:
+	return OS.has_feature("ios") and OS.get_environment("SHOWCASE_RUN") in ["keep", "expand", "long", "verify"]
+
+
 func _ready() -> void:
 	PlayerInputService.set_base_mode(PlayerInputService.InputMode.UI_PAGE)
-	if OS.has_feature("ios") and OS.get_environment("SHOWCASE_RUN") in ["keep", "expand", "long", "verify"]:
+	if is_showcase_run():
 		_run_showcase.call_deferred()
 	var resume := $Content/ContinueButton as Button
 	resume.visible = RpgSaveStore.available()
