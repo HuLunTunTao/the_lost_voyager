@@ -33,10 +33,12 @@ func _run() -> void:
 	ship._move(0.1)
 	ship._move(0.1)
 	Assert.keep(ship.velocity.is_equal_approx(Vector2(-13, 0)), "持续倒车不稳定", failures)
+	Assert.keep(JetAudio._owner_thrusting.has(ship.get_instance_id()), "倒车期间应保持推进音", failures)
 	cmd.thrusting = false
 	cmd.brake_strength = 0.0
 	ship._apply_drive_command(cmd)
 	ship._move(0.1)
+	Assert.keep(not JetAudio._owner_thrusting.has(ship.get_instance_id()), "松开制动应结束推进音", failures)
 	cmd.brake_strength = 0.5
 	ship._apply_drive_command(cmd)
 	ship._move(0.1)

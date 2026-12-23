@@ -68,6 +68,7 @@ var brake_strength: float = 0.0
 var _reversing: bool = false
 var _jet_direction: Vector2 = Vector2.ZERO
 var has_shut_sound_played: bool = true
+var _thrust_audio_active: bool = false
 
 var weapon_slots: Array[WeaponSlot] = []
 ## 由生成方在入树前配置，驾驶员随后由船体节点持有。
@@ -201,6 +202,7 @@ func _setup_weapon_slots() -> void:
 
 
 func _exit_tree() -> void:
+	_thrust_audio_active = false
 	_JetAudio.release_owner(self)
 	super._exit_tree()
 
@@ -270,7 +272,8 @@ func _tick_combat(delta: float) -> void:
 		_Probe.end(&"Ship.move_collision", move_started)
 	_damp(delta)
 	_tick_shield(delta)
-	_tick_flash(delta)
+	if _flash_left > 0.0:
+		_tick_flash(delta)
 	if profiling:
 		_Probe.end(&"Ship.process", started)
 
@@ -400,12 +403,14 @@ func _move(delta: float) -> void:
 		else:
 			velocity += _jet_direction * impulse
 		has_shut_sound_played = false
-		_JetAudio.sync_thrust(self, true)
+		if not _thrust_audio_active:
+			_set_thrust_audio(true)
 		if use_player_pilot and _JetAudio.is_shut_down_playing():
 			_JetAudio.stop_shut_down()
 	else:
 		_set_thrust_frame(0)
-		_JetAudio.sync_thrust(self, false)
+		if _thrust_audio_active:
+			_set_thrust_audio(false)
 		if use_player_pilot and not _JetAudio.is_shut_down_playing() and not has_shut_sound_played:
 			_JetAudio.play_shut_down()
 			has_shut_sound_played = true
@@ -428,9 +433,14 @@ func _apply_wall_slide_relief(delta: float) -> void:
 		return
 	if (is_thrusting or brake_strength > 0.0) and _jet_direction.dot(_wall_contact_normal) < -0.1:
 		is_thrusting = false
-		_JetAudio.sync_thrust(self, false)
+		_set_thrust_audio(false)
 		_set_thrust_frame(0)
 	velocity += _wall_contact_normal * minf(40.0, 120.0 * delta)
+
+
+func _set_thrust_audio(active: bool) -> void:
+	_thrust_audio_active = active
+	_JetAudio.sync_thrust(self, active)
 
 
 func _set_thrust_frame(frame: int) -> void:
@@ -454,7 +464,7 @@ func _tick_shield(delta: float) -> void:
 	if is_dead or maximum <= 0.0:
 		return
 	_since_last_hit += delta
-	if _since_last_hit < shield_regen_delay:
+	if shield == maximum or _since_last_hit < shield_regen_delay:
 		return
 	if shield >= maximum:
 		shield = maximum
@@ -553,6 +563,7 @@ func _apply_death() -> void:
 	collision_mask = 0
 	_flash_left = 0.0
 	sprite.visible = false
+	_thrust_audio_active = false
 	_JetAudio.release_owner(self)
 	if use_player_pilot:
 		_JetAudio.stop_shut_down()
