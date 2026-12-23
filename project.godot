@@ -36,7 +36,9 @@ PixelCoverage="*res://scripts/autoload/pixel_coverage.gd"
 window/size/viewport_width=2200
 window/size/viewport_height=1200
 window/stretch/mode="viewport"
+window/stretch/aspect.mobile="expand"
 window/stretch/scale_mode="integer"
+window/stretch/scale_mode.mobile="fractional"
 
 [editor]
 

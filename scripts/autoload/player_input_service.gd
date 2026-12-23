@@ -67,7 +67,6 @@ func _ready() -> void:
 	layer.add_child(touch_pad)
 	touch_pad.fire_pressed.connect(func(slot: int) -> void: _record_just_pressed(FIRE_ACTIONS[slot]))
 	if OS.has_feature("mobile"):
-		get_window().content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 		set_prompt_device(InputPrompt.Device.TOUCH)
 
 
