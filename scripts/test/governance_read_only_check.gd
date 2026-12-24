@@ -91,10 +91,17 @@ func _write() -> void:
 	var save := shell.status.get_node("SaveGame") as Button
 	check(save.visible, "真实平板显示保存按钮")
 	save.pressed.emit()
-	await _frames()
-	var loaded := RpgSaveStore.read()
+	await _frames(2)
+	var external := root.get_node_or_null("ExternalUi")
+	check(external != null and external._mode == "save", "平板保存进入统一手动槽位")
+	if external == null: return
+	external._confirm.pressed.emit()
+	await _frames(2)
+	var loaded := RpgSaveSlotCatalog.read_slot("manual_01")
 	check(loaded.ok and loaded.state.governance.region(WELL).term == region.term,
 		"正常保存后主档可读且保留新任期")
+	external.close_panel()
+	await _frames(2)
 	var expected := _snapshot(s)
 	expected["notice_id"] = int(old_notice.id)
 	var file := FileAccess.open(EXPECTED, FileAccess.WRITE)

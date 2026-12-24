@@ -51,6 +51,8 @@
 | 文件 | 描述与用途 | 来源 |
 |---|---|---|
 | `ui/tablet/{horizon,footer}.png` | 平板侧栏与页底 | 用户提供 `orbit-poster-kit.zip/art/`，2026-12-15 |
+| `ui/theme/home_theme.tres` | 开始页与系统菜单的深空蓝按钮、面板、焦点和设置控件主题 | 项目样式资源，2026-12-24 |
+| `ui/theme/save_preview_placeholder.svg` | 空槽位与缺失缩略图占位插画 | 项目 SVG 代码绘制，2026-12-24 |
 | `font/fusion-pixel-12px-monospaced-zh_hans.ttf` | 简中等宽 12px 像素字，HUD 与界面。字号只用 12 的整数倍；导入关闭抗锯齿、hinting、亚像素和超采样 | [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) 2026.11.10，OFL-1.1，见 `font/fusion-pixel-OFL.txt` |
 | `icon/enemy_arrow.png` | 敌人方向指示 | `508b8f8` |
 | `icon/{icon_heart,Missile}.png` | 恢复与攻击强化拾取物 | `fd73f19` |

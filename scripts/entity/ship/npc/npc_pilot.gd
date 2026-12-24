@@ -86,7 +86,7 @@ func set_guard_target(node) -> void:
 func current_mode_name() -> String:
 	if _native_controller == null:
 		return "IDLE"
-	var mode := _native_controller.get_mode()
+	var mode: int = _native_controller.get_mode()
 	if mode < 0 or mode >= _MODE_NAMES.size():
 		return "IDLE"
 	return _MODE_NAMES[mode]

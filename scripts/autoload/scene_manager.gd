@@ -86,6 +86,11 @@ func presented_cover_blocks() -> bool:
 func presented_holds_toast() -> bool:
 	return _presentation.holds_arrival_toast()
 
+
+func presented_is_clear() -> bool:
+	return _presentation.is_clear()
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		request_quit()

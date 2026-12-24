@@ -95,6 +95,8 @@ def isolated_env(base, root):
     env["TMPDIR"] = str(root / "tmp")
     env["AUTOMATED_TEST_MUTE_AUDIO"] = "1"
     env["GODOT_SILENCE_ROOT_WARNING"] = "1"
+    # 会清空或覆盖 user:// 存档的检查靠它确认自己不在日常用户目录里。
+    env["VOYAGER_TEST_USER_DIR_ISOLATED"] = "1"
     if platform.system() == "Darwin":
         # macOS Godot ignores XDG for user data and follows HOME. An isolated HOME
         # keeps every replay away from the regular Library/Application Support saves.
@@ -441,10 +443,10 @@ def window_report_error(report, expected, output):
             or size != expected):
         return "invalid window status, display, size, or assertion counts"
     files = report.get("screenshots")
-    if not isinstance(files, list) or len(files) != 7 or any(not isinstance(p, str) or not p for p in files):
-        return "expected seven window screenshots"
+    if not isinstance(files, list) or len(files) != 9 or any(not isinstance(p, str) or not p for p in files):
+        return "expected nine window screenshots"
     paths = [Path(p).resolve() for p in files]
-    if len(set(paths)) != 7:
+    if len(set(paths)) != 9:
         return "duplicate window screenshots"
     for path in paths:
         if not path.is_relative_to(output.resolve()) or not path.is_file() or list(png_size(path)) != expected:
@@ -466,6 +468,7 @@ def invoke_window(engine, project, env, size, output, run):
     command = ["open", "-n", "-W", "-a", str(app)]
     for key in ("HOME", "TMPDIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
                 "AUTOMATED_TEST_MUTE_AUDIO", "GODOT_SILENCE_ROOT_WARNING", "CPP_DRAW_TEST_SCRIPT",
+                "VOYAGER_TEST_USER_DIR_ISOLATED",
                 "VOYAGER_WINDOW_SIZE", "VOYAGER_WINDOW_OUTPUT", "VOYAGER_WINDOW_RESULT"):
         command += ["--env", f"{key}={scoped[key]}"]
     command += ["--args", "--path", str(project), "--resolution", size, "--log-file", str(log),

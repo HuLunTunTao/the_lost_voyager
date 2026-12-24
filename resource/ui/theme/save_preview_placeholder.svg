@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270">
+<rect width="480" height="270" fill="#071426"/>
+<path d="M0 210 130 150l76 30 108-90 166 78v102H0z" fill="#102b49"/>
+<circle cx="375" cy="65" r="27" fill="#3e7191" opacity=".7"/>
+<path d="M0 236h480" stroke="#62c7f5" stroke-width="2" opacity=".6"/>
+<text x="240" y="250" fill="#a9cde0" font-family="sans-serif" font-size="16" text-anchor="middle">暂无存档截图</text>
+</svg>

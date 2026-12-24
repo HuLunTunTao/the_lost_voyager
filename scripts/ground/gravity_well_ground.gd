@@ -12,6 +12,7 @@ const RpgTopBar := preload("res://scripts/ui/hud/rpg_top_bar.gd")
 const PROMPT_BANNER_SCENE: PackedScene = preload("res://scene/ui/hud/well_prompt_banner.tscn")
 const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf")
 const DeveloperTools := preload("res://scripts/debug/rpg_developer_tools.gd")
+const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
 
 const STATION_POSITION: Vector2 = Vector2(-360.0, 0.0)
 const JUMP_GATE_POSITION: Vector2 = Vector2(1760.0, 0.0)
@@ -702,12 +703,16 @@ func _build_overlay_ui() -> void:
 	_raid_btn = _top_bar.add_action("", _raid)
 	_raid_btn.visible = false
 	_raid_btn.add_theme_color_override("font_color", Color.SALMON)
-	_top_bar.add_action("返回标题", _on_return_home_pressed)
+	_top_bar.add_action("系统", _open_external_ui)
 
 	_prompt_panel = PROMPT_BANNER_SCENE.instantiate() as WellPromptBanner
 	_overlay_layer.add_child(_prompt_panel)
 
 	_ground_ui.attach(_overlay_layer, "ModalRoot")
+
+
+func _open_external_ui() -> void:
+	ExternalUi.open(self)
 
 
 func _refresh_overlay_text() -> void:
@@ -947,11 +952,6 @@ func _on_player_died() -> void:
 	btn.add_theme_font_size_override("font_size", 22)
 	btn.pressed.connect(func() -> void: RpgSession.emergency_rescue_to_hub())
 	vbox.add_child(btn)
-
-
-func _on_return_home_pressed() -> void:
-	close_active_modal()
-	SceneManager.change_scene("start_page")
 
 
 class _SpaceGuideControl:

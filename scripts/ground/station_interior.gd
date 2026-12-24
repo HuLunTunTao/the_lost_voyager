@@ -8,6 +8,7 @@ const AVATAR_SCENE: PackedScene = preload("res://scene/entity/rpg/station_avatar
 const DIALOGUE_SCENE: PackedScene = preload("res://scene/ui/component/dialogue_panel.tscn")
 const RpgTopBar := preload("res://scripts/ui/hud/rpg_top_bar.gd")
 const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf")
+const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
 
 const MAP_WIDTH: float = 1920.0
 const MAP_HEIGHT: float = 820.0
@@ -367,7 +368,7 @@ func _build_hud() -> void:
 	_tablet_btn = _top_bar.add_action("", func() -> void: open_tablet(&""))
 	_tablet_btn.add_theme_color_override("font_color", Color("#efbb69"))
 	_top_bar.add_action("登舰出港", func() -> void: RpgSession.undock_to_well())
-	_top_bar.add_action("返回标题", func() -> void: SceneManager.change_scene("start_page"))
+	_top_bar.add_action("系统", _open_external_ui)
 
 	_prompt_panel = PanelContainer.new()
 	var pstyle := StyleBoxFlat.new()
@@ -396,6 +397,10 @@ func _build_hud() -> void:
 	_prompt_panel.add_child(_prompt_label)
 
 	_ground_ui.attach(_ui_layer, "StationModalRoot")
+
+
+func _open_external_ui() -> void:
+	ExternalUi.open(self)
 
 
 func _refresh_ship_pad_preview() -> void:

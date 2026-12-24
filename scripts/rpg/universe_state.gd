@@ -78,6 +78,7 @@ var _retired_station_ids := {}
 var _station_serial := 0
 var _knowledge: KnowledgeService
 signal knowledge_changed
+signal autosave_requested(reason: String)
 
 func knowledge() -> KnowledgeService:
 	if not _knowledge:
@@ -684,6 +685,7 @@ func turn_in_quest(quest_id: StringName) -> Dictionary:
 	ledger.external("player", q.reward_credits, "任务奖励", "", actor_context("player", "任务结算"))
 	q.status = RpgQuestState.Status.COMPLETED
 	tablet.messages.quest_update(clock.cycle, q, "已完成")
+	autosave_requested.emit("任务完成：" + q.title)
 	knowledge_changed.emit()
 	return {"ok": true, "reward": q.reward_credits, "note": q.reward_note}
 

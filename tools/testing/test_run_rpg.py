@@ -14,8 +14,8 @@ from rpg_cases import ALL, COMPAT, FIXTURES, Group, LONG, SHORT, Stage
 
 class RunnerTests(unittest.TestCase):
     def test_exact_gate_inventory(self):
-        self.assertEqual(sum(len(g.stages) for g in SHORT), 131)
-        self.assertEqual(sum(len(g.stages) for g in ALL.values()), 137)
+        self.assertEqual(sum(len(g.stages) for g in SHORT), 133)
+        self.assertEqual(sum(len(g.stages) for g in ALL.values()), 139)
         self.assertEqual(ALL["game_clock"], Group("game_clock", (Stage("game_clock_check", "game_clock"),)))
         self.assertEqual(len(LONG), 5)
         self.assertTrue(all(g.heavy for g in LONG))
@@ -288,7 +288,7 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             files = []
-            for i in range(7):
+            for i in range(9):
                 path = root / f"{i}.png"
                 path.touch()
                 files.append(str(path))
@@ -297,7 +297,7 @@ class RunnerTests(unittest.TestCase):
             with patch.object(runner, "png_size", return_value=(1280, 720)):
                 self.assertIsNone(runner.window_report_error(good, [1280, 720], root))
                 for changes in ({"ok": "false"}, {"focused": 1}, {"checks": 0}, {"failures": 1},
-                                {"display": "headless"}, {"screenshots": [files[0]] * 7},
+                                {"display": "headless"}, {"screenshots": [files[0]] * 9},
                                 {"size": [1280.0, 720]}):
                     with self.subTest(changes=changes):
                         self.assertIsNotNone(runner.window_report_error(good | changes, [1280, 720], root))

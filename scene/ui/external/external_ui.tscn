@@ -1,0 +1,192 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Theme" path="res://resource/ui/theme/home_theme.tres" id="theme"]
+[ext_resource type="Script" path="res://scripts/ui/external/external_ui.gd" id="script"]
+
+[node name="ExternalUi" type="CanvasLayer"]
+layer = 100
+process_mode = 2
+script = ExtResource("script")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("theme")
+
+[node name="Shade" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.005, 0.012, 0.028, 0.92)
+mouse_filter = 0
+
+[node name="Frame" type="PanelContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_left = 0.04
+anchor_top = 0.05
+anchor_right = 0.96
+anchor_bottom = 0.95
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Layout" type="VBoxContainer" parent="Root/Frame"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Header" type="HBoxContainer" parent="Root/Frame/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="Root/Frame/Layout/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 40
+text = "星海系统"
+
+[node name="Close" type="Button" parent="Root/Frame/Layout/Header"]
+custom_minimum_size = Vector2(150, 64)
+layout_mode = 2
+theme_type_variation = &"SaveSecondary"
+text = "返回游戏"
+
+[node name="Body" type="HBoxContainer" parent="Root/Frame/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 22
+
+[node name="Navigation" type="VBoxContainer" parent="Root/Frame/Layout/Body"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Save" type="Button" parent="Root/Frame/Layout/Body/Navigation"]
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+theme_type_variation = &"SaveSecondary"
+text = "存档"
+
+[node name="Load" type="Button" parent="Root/Frame/Layout/Body/Navigation"]
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+theme_type_variation = &"SaveSecondary"
+text = "读档"
+
+[node name="Settings" type="Button" parent="Root/Frame/Layout/Body/Navigation"]
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+theme_type_variation = &"SaveSecondary"
+text = "设置"
+
+[node name="Home" type="Button" parent="Root/Frame/Layout/Body/Navigation"]
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+theme_type_variation = &"SaveSecondary"
+text = "返回标题"
+
+[node name="ListPanel" type="PanelContainer" parent="Root/Frame/Layout/Body"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="List" type="VBoxContainer" parent="Root/Frame/Layout/Body/ListPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ListTitle" type="Label" parent="Root/Frame/Layout/Body/ListPanel/List"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "存档位置"
+
+[node name="Scroll" type="ScrollContainer" parent="Root/Frame/Layout/Body/ListPanel/List"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/scroll_bar_h_separation = 8
+
+[node name="Rows" type="VBoxContainer" parent="Root/Frame/Layout/Body/ListPanel/List/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="DetailPanel" type="PanelContainer" parent="Root/Frame/Layout/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Detail" type="VBoxContainer" parent="Root/Frame/Layout/Body/DetailPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="DetailTitle" type="Label" parent="Root/Frame/Layout/Body/DetailPanel/Detail"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "选择存档位置"
+
+[node name="Preview" type="TextureRect" parent="Root/Frame/Layout/Body/DetailPanel/Detail"]
+custom_minimum_size = Vector2(360, 202)
+layout_mode = 2
+size_flags_horizontal = 3
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Info" type="RichTextLabel" parent="Root/Frame/Layout/Body/DetailPanel/Detail"]
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+fit_content = true
+scroll_active = true
+text = "选择左侧存档位置查看详情。"
+
+[node name="SettingsControls" type="VBoxContainer" parent="Root/Frame/Layout/Body/DetailPanel/Detail"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="VolumeLabel" type="Label" parent="Root/Frame/Layout/Body/DetailPanel/Detail/SettingsControls"]
+layout_mode = 2
+text = "主音量"
+
+[node name="Volume" type="HSlider" parent="Root/Frame/Layout/Body/DetailPanel/Detail/SettingsControls"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+min_value = 0.0
+max_value = 1.0
+step = 0.01
+
+[node name="Fullscreen" type="CheckButton" parent="Root/Frame/Layout/Body/DetailPanel/Detail/SettingsControls"]
+layout_mode = 2
+text = "全屏显示"
+
+[node name="Footer" type="HBoxContainer" parent="Root/Frame/Layout"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 12
+
+[node name="Status" type="Label" parent="Root/Frame/Layout/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 2
+vertical_alignment = 1
+
+[node name="Delete" type="Button" parent="Root/Frame/Layout/Footer"]
+custom_minimum_size = Vector2(180, 64)
+layout_mode = 2
+theme_type_variation = &"SaveSecondary"
+text = "删除手动档"
+
+[node name="Confirm" type="Button" parent="Root/Frame/Layout/Footer"]
+custom_minimum_size = Vector2(220, 64)
+layout_mode = 2
+theme_type_variation = &"SavePrimary"
+text = "保存到此槽位"
+
+

@@ -11,6 +11,7 @@ const CARD := preload("res://scene/ui/component/tablet/task_card.tscn")
 const Look := preload("res://scripts/ui/component/tablet/notification/notification_look.gd")
 const ENVELOPE := preload("res://resource/ui/tablet/icons/inbox.svg")
 const MESSAGE := preload("res://scene/ui/component/tablet/notification/message.tscn")
+const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
 const WALLS := [
 	preload("res://resource/ui/tablet/art/06-orbit.png"),
 	preload("res://resource/ui/tablet/art/03-binary.png"),
@@ -97,6 +98,9 @@ func _ready() -> void:
 	var save := status.get_node("SaveGame") as Button
 	save.visible = _state==RpgSession.state
 	save.pressed.connect(_save_game)
+	var system := status.get_node("System") as Button
+	system.visible = _state==RpgSession.state
+	system.pressed.connect(_open_external_ui)
 	status.get_node("Nav/Back").pressed.connect(go_back)
 	status.get_node("Nav/Forward").pressed.connect(go_forward)
 	inbox_button.pressed.connect(_open_inbox)
@@ -178,10 +182,11 @@ func _enable_input() -> void:
 
 func _save_game() -> void:
 	manager.snapshot()
-	var result := RpgSession.save_game()
-	var button := status.get_node("SaveGame") as Button
-	button.tooltip_text = result.reason
-	NotificationService.show(result.reason,"",3.2,NotificationHud.Style.NEUTRAL)
+	ExternalUi.open(self, "save")
+
+
+func _open_external_ui() -> void:
+	ExternalUi.open(self)
 
 
 func restore_time() -> void:

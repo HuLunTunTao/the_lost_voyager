@@ -42,7 +42,7 @@ static func _refs(messages: TabletNotificationStore) -> Dictionary:
 static func _restore_refs(messages: TabletNotificationStore, refs: Dictionary) -> bool:
 	return messages.restore_reference_ids(refs)
 
-static func snapshot(s: UniverseState) -> Dictionary:
+static func snapshot(s: UniverseState, metadata: Dictionary = {}) -> Dictionary:
 	if s.has_meta(CIVIC_BENCH_EPHEMERAL):
 		return _fail("民事沙盘仅在内存中，不能写入任何存档。")
 	var codec := RpgSaveGraph.new()
@@ -54,13 +54,16 @@ static func snapshot(s: UniverseState) -> Dictionary:
 	var bookmarks := s.knowledge().bookmarks.snapshot()
 	return {"ok":true,"data":{"state":value,"universe":s.universe_key,"catalog":RpgSaveWorld.catalog(s),
 		"world":world,"fitting":fitting,"rng_seed":s.economy.rng.seed,"rng_state":s.economy.rng.state,
-		"messages":_refs(s.tablet.messages),"favorites":bookmarks.favorites,"recent":bookmarks.recent}}
+		"messages":_refs(s.tablet.messages),"favorites":bookmarks.favorites,"recent":bookmarks.recent,
+		"slot_metadata":metadata}}
 
 static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	if version not in [VERSION,PUBLIC_RACK_VERSION,PRIVATE_FORGE_VERSION] and (version<LEGACY_VERSION or version>ORE_LIFT_VERSION): return _fail("未支持的存档版本")
 	var legacy := version==LEGACY_VERSION
-	if not data is Dictionary or data.size()!=10 or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
+	if not data is Dictionary or data.size() not in [10,11] or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
 		return _fail("存档主结构无效")
+	if data.has("slot_metadata") and not data.slot_metadata is Dictionary:
+		return _fail("存档槽位信息无效")
 	# Version adapters rewrite nested records; a failed load must leave the caller's
 	# snapshot available for retry, inspection or an independent conversion.
 	if version < VERSION:
@@ -289,8 +292,8 @@ static func read(path := SLOT) -> Dictionary:
 		return backup
 	return main if FileAccess.file_exists(path) else backup
 
-static func write(s: UniverseState, path := SLOT) -> Dictionary:
-	var captured := snapshot(s)
+static func write(s: UniverseState, path := SLOT, metadata: Dictionary = {}) -> Dictionary:
+	var captured := snapshot(s, metadata)
 	if not captured.ok: return captured
 	var bytes := var_to_bytes(captured.data)
 	if bytes.is_empty() or bytes.size()>MAX_BYTES: return _fail("存档超过大小限制")

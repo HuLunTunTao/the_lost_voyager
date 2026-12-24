@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[node name="SlotRow" type="Button"]
+custom_minimum_size = Vector2(0, 104)
+size_flags_horizontal = 3
+theme_type_variation = &"SaveSecondary"
+text = "存档位置"
+alignment = 0
+clip_text = true

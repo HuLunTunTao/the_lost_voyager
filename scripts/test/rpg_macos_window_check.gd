@@ -116,6 +116,50 @@ func _run() -> void:
 	shell.restore_time()
 	shell.queue_free()
 	await _frames(2)
+	SceneManager.change_scene("start_page")
+	await _frames(6)
+	var settings := current_scene.get_node("Content/SettingsButton") as Button
+	await _mouse_click(settings)
+	var external := root.get_node_or_null("ExternalUi")
+	check(external != null and external._mode == "settings", "开始页设置通过真实点击打开")
+	if external:
+		_scan_text(external)
+		await _capture(output, "08_system_settings")
+		await _key(KEY_ESCAPE)
+		check(not is_instance_valid(external), "Esc 关闭开始页设置")
+		await _mouse_click(settings)
+		external = root.get_node_or_null("ExternalUi")
+		check(external != null, "重新打开设置验证手柄返回")
+		await _joy(JOY_BUTTON_B)
+		check(not is_instance_valid(external), "手柄 B 关闭开始页设置")
+	await _capture(output, "09_start_page")
+	RpgSession.start_new_session()
+	await _frames(6)
+	var interior := current_scene as StationInterior
+	interior.open_tablet(&"profile")
+	await _frames(3)
+	var auto := RpgSession.autosave("真实窗口缩略图验收", false)
+	check(auto.ok, "真实窗口写入自动存档")
+	if auto.ok:
+		await RpgSession.capture_autosave_thumbnail(String(auto.slot_id))
+		check(SceneManager.presented_is_clear(), "自动缩略图等待地名卡完全退出")
+		# 截图不再隐藏任何界面，这里只取回平板用于收尾，不再断言它的可见性。
+		var tablet := interior.notification_tablet()
+		var thumbnail := Image.load_from_file(RpgSaveSlotCatalog.path(String(auto.slot_id), ".png"))
+		check(thumbnail != null and thumbnail.get_width() == 480 and thumbnail.get_height() == 270,
+			"自动缩略图写入固定预览尺寸")
+		if thumbnail:
+			var brightness := 0.0
+			var samples := 0
+			for y in range(0, thumbnail.get_height(), 12):
+				for x in range(0, thumbnail.get_width(), 12):
+					var pixel := thumbnail.get_pixel(x, y)
+					brightness += pixel.r + pixel.g + pixel.b
+					samples += 1
+			check(samples > 0 and brightness / samples > 0.03, "自动缩略图不是黑幕或地名卡")
+		if tablet:
+			tablet.restore_time()
+			tablet.queue_free()
 	await _finish(output)
 
 
@@ -241,7 +285,7 @@ func _finish(output: String) -> void:
 	if not result_path.is_empty():
 		var files: Array[String] = []
 		for name_text in ["01_tablet_home","02_governance_mouse","03_governance_keyboard",
-				"04_governance_gamepad","05_enterprise_assets","06_stock","07_funds"]:
+				"04_governance_gamepad","05_enterprise_assets","06_stock","07_funds","08_system_settings","09_start_page"]:
 			var path := output.path_join(name_text + ".png")
 			if FileAccess.file_exists(path):
 				files.append(path)

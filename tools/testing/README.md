@@ -106,6 +106,12 @@ headless 门禁不替代该项。发布候选需要 **gate** 与 **window** 均�
 
 公共交货的单独热跑：`python3 tools/testing/run_rpg.py warm --case parts_delivery_intent`。同一组验证已托管订单竞争、真成交及独立续档；对照普通交易，不会借公共托管结算现货。
 
+## 存档槽位目录
+
+游戏存档分布在 `user://voyager_rpg_saves/`：3 个自动档（`auto_01` ~ `auto_03`，到站、离港、任务完成、救援和返回标题前写入，按序号轮换）、15 个手动档（`manual_01` ~ `manual_15`）。每个槽位由主体 `.sav`、上个有效版本 `.sav.bak`、列表信息 `.json` 和预览图 `.png` 组成；旧版单文件存档仍是 `user://voyager_rpg_v1.sav`，只读不覆盖；音量与全屏设置在 `user://settings.cfg`。
+
+`save_slot_catalog` 与 `external_ui` 两项检查会清空或改写这些文件。运行器只在隔离 `HOME` 下置 `VOYAGER_TEST_USER_DIR_ISOLATED=1`，缺少该变量时这两项直接失败而不去动日常存档；不要在编辑器里直接 F6 跑它们。
+
 ## 门禁契约 v1
 
 | 层级 | 入口 | 通过意味着 |

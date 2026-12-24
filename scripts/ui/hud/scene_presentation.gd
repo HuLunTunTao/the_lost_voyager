@@ -140,6 +140,10 @@ func holds_arrival_toast() -> bool:
 	return _defer_toast
 
 
+func is_clear() -> bool:
+	return not _curtain.visible and not _card.visible
+
+
 func _release_pointer(generation: int) -> void:
 	if generation != _generation:
 		return

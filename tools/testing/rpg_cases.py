@@ -52,6 +52,7 @@ governance_world rpg_management governance_tax rpg_mvp governance_budget governa
 governance_charter rpg_economy governance_ui enterprise_ui tablet funds shareholder_meeting
 company_activity shareholder_meeting_ui knowledge_content knowledge_index world_scene organization
 developer_test_points civic_developer_bench knowledge_refresh notification_interaction space_net world_catalog
+save_slot_catalog external_ui
 """.split()
 
 SHORT = (
@@ -139,7 +140,7 @@ PROFILES = {
     "smoke": tuple("funds tablet coherent_economy knowledge_index enterprise_ui governance_tax".split()),
     "economy": tuple(("coherent_economy rpg_economy rpg_company_trade rpg_enterprise_capacity governance_tax "
                       "civilian_provisioning private_batch_shipyard private_batch_early public_forge_refit public_forge_refit_guards refit_handoff managed_dividend managed_dividend_split market_fact").split()),
-    "ui": tuple("tablet funds enterprise_ui governance_ui knowledge_content knowledge_refresh notification_interaction".split()),
+    "ui": tuple("tablet external_ui funds enterprise_ui governance_ui knowledge_content knowledge_refresh notification_interaction".split()),
     "story": tuple("person_identity person_identity_guards person_posting person_posting_office frontier_arrival rpg_people_accounts public_security_scope enclave_encounter".split()),
     "world": tuple("world_scene world_catalog knowledge_index".split()),
 }

@@ -95,9 +95,19 @@ func _write_phase() -> void:
 	var save := shell.status.get_node("SaveGame") as Button
 	check(save.visible,"真实平板中可保存")
 	save.pressed.emit()
-	var loaded := RpgSaveStore.read()
+	await _frames(2)
+	var external := root.get_node_or_null("ExternalUi")
+	check(external != null and external._mode == "save", "平板保存按钮打开手动槽位界面")
+	if external == null: return
+	external._confirm.pressed.emit()
+	await _frames(2)
+	var loaded := RpgSaveSlotCatalog.read_slot("manual_01")
 	check(loaded.ok,"平板写盘后可通过真实读取接口 "+str(loaded.get("reason","")) + " · " + save.tooltip_text)
 	if not loaded.ok: return
+	check(external._status.text == "已保存" and external._info.text.contains("保存时间"),
+		"保存反馈不会覆盖手动槽位详情")
+	external.close_panel()
+	await _frames(2)
 	check(loaded.state.supply.yard.next_cycle==s.supply.yard.next_cycle
 		and loaded.state.supply.shipment_ref==s.supply.shipment_ref and loaded.state.clock.remainder==s.clock.remainder,
 		"在途单、计时器和未完成工程精确落盘")
