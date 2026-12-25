@@ -44,7 +44,7 @@
 | `sprite/ship/klaed/battlecruiser_{base,engine}.png` | 巡洋舰船体与引擎动画 | `501c918` |
 | `sprite/weapon/klaed_torpedo.png` | 鱼雷弹体贴图，备选 | `e7746a5` |
 | `sprite/vfx/explosion/256/explosion_v01…03.png` | 三组爆炸序列帧 | [项目粒子烘焙](../scripts/tools/explosion_sprite_bake.gd)，`b294ae9` |
-| [laser_beam/](../scene/vfx/laser_beam/) | 激光束与光斑 | [GDQuest Harvester](https://github.com/gdquest-demos/godot-2d-space-game)，脚本 MIT，`glowing_circle.png` CC BY-NC-SA 4.0，见[许可](../THIRDPARTY.md) |
+| [laser_beam/](../scene/vfx/laser_beam/) | 激光束与光斑 | [GDQuest Harvester](https://github.com/gdquest-demos/godot-2d-space-game)，脚本与场景 MIT，`ion_spark.svg` 为项目独立绘制，见[许可](../THIRDPARTY.md) |
 
 ## 界面与声音
 

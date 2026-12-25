@@ -1,7 +1,6 @@
 # Transplants GDQuest Harvester LaserBeam2D (MIT).
 # Source: https://github.com/gdquest-demos/godot-2d-space-game
 #   project/vfx/laser_beam/laser_beam.gd
-# Art (glowing_circle.png) is CC-BY-NC-SA 4.0 from the same repo.
 # Godot 4.x adaptations: Line2D point writes, GPUParticles box emission enum,
 # and skip_team_id so the ray ignores allied ships.
 class_name LaserBeam2D

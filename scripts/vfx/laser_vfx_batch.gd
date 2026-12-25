@@ -7,7 +7,7 @@ extends Node2D
 const GROUND_GROUP := &"ground"
 const GROUP := &"laser_vfx_batch"
 const _Probe := preload("res://scripts/debug/perf_probe.gd")
-const PARTICLE_TEX: Texture2D = preload("res://scene/vfx/laser_beam/glowing_circle.png")
+const PARTICLE_TEX: Texture2D = preload("res://scene/vfx/laser_beam/ion_spark.svg")
 const CAST_COUNT := 8
 const MAX_PARTICLES := 1024
 
@@ -116,7 +116,7 @@ func _upload(delta: float = 0.0) -> void:
 
 
 ## MultiMesh 的 AABB 在相机远离原点后会过期，整批粒子被视锥剔除、看起来"不显示"。
-## 按当前粒子范围重设 custom_aabb；粒子只是小圆点，用固定半径兜住即可。
+## 按当前粒子范围重设 custom_aabb；按贴图对角线预留边距。
 func _sync_particle_aabb(count: int, min_local: Vector2, max_local: Vector2) -> void:
 	if count <= 0 or not is_finite(min_local.x):
 		_multimesh.custom_aabb = AABB(Vector3.ZERO, Vector3.ZERO)

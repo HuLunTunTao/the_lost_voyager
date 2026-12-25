@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://dlksrlwpu1heh"]
 
 [ext_resource type="Script" uid="uid://xq4hdo821mkq" path="res://scene/vfx/laser_beam/laser_beam.gd" id="1"]
-[ext_resource type="Texture2D" uid="uid://hxgijmy8uqyx" path="res://scene/vfx/laser_beam/glowing_circle.png" id="2"]
+[ext_resource type="Texture2D" uid="uid://dk3juvvdi8f0t" path="res://scene/vfx/laser_beam/ion_spark.svg" id="2"]
 [ext_resource type="Script" uid="uid://e688vvj3nsmk" path="res://scripts/vfx/vfx_prewarm_entry.gd" id="prewarm_entry"]
 
 [sub_resource type="Gradient" id="1"]

@@ -2,21 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hxgijmy8uqyx"
-path="res://.godot/imported/glowing_circle.png-118448e55f90d7d4587e6108c96eb9e6.ctex"
+uid="uid://dk3juvvdi8f0t"
+path="res://.godot/imported/ion_spark.svg-cac2cf0da88e2514d1799050db158e35.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://scene/vfx/laser_beam/glowing_circle.png"
-dest_files=["res://.godot/imported/glowing_circle.png-118448e55f90d7d4587e6108c96eb9e6.ctex"]
+source_file="res://scene/vfx/laser_beam/ion_spark.svg"
+dest_files=["res://.godot/imported/ion_spark.svg-cac2cf0da88e2514d1799050db158e35.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -25,6 +26,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0
@@ -38,3 +41,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

@@ -6,9 +6,9 @@
 
 ## GDQuest Harvester laser VFX
 
-Player laser visuals are transplanted from
+The laser script and scene are adapted from
 [gdquest-demos/godot-2d-space-game](https://github.com/gdquest-demos/godot-2d-space-game)
-(Harvester), not a from-scratch rewrite.
+(Harvester).
 
 Copied into `scene/vfx/laser_beam/`:
 
@@ -16,8 +16,9 @@ Copied into `scene/vfx/laser_beam/`:
 | --- | --- |
 | `scene/vfx/laser_beam/laser_beam.gd` | `project/vfx/laser_beam/laser_beam.gd` (MIT) |
 | `scene/vfx/laser_beam/laser_beam.tscn` | `project/vfx/laser_beam/laser_beam.tscn` (MIT) |
-| `scene/vfx/laser_beam/glowing_circle.png` | `project/vfx/glowing_circle.png` (CC-BY-NC-SA 4.0) |
 | `scene/vfx/laser_beam/GDQUEST_LICENSE.txt` | `LICENSE` |
+
+The particle texture `ion_spark.svg` was drawn independently using a radial gradient for this project. No Harvester artwork is included.
 
 Damage-over-time numbers come from `project/ships/guns/laser_gun/laser_gun.tscn`
 (`damage_per_second = 300`). The rest of Harvester is not included.

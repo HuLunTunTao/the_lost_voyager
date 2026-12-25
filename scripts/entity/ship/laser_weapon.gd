@@ -5,7 +5,7 @@ extends Weapon
 ## Original LaserGun is hold-to-fire and deals damage_per_second every physics
 ## frame (laser_gun.tscn = 300). One press sustains that beam for 1.0s
 ## (original has no shot length; 1s matches the requested 0.8–1.0s floor).
-## VFX: scene/vfx/laser_beam (MIT script/scene, CC-BY-NC-SA texture).
+## VFX: scene/vfx/laser_beam (MIT script/scene, project ion_spark.svg).
 
 const BEAM_SCENE: PackedScene = preload("res://scene/vfx/laser_beam/laser_beam.tscn")
 ## 与动能弹相同的命中层：船体 + 岩石。
