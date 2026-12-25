@@ -2,11 +2,11 @@
 
 [ext_resource type="Script" uid="uid://bxihyhpbr6kg" path="res://scripts/entity/ship/ship.gd" id="1_ship"]
 [ext_resource type="PackedScene" uid="uid://3owm1bforxoy" path="res://scene/vfx/explosion/Explosion.tscn" id="2_boom"]
-[ext_resource type="SpriteFrames" uid="uid://cna4b53cqi0ix" path="res://resource/sprite/ship/small/ship_13.tres" id="3_hull"]
+[ext_resource type="SpriteFrames" path="res://resource/sprite/ship/small/ship_20.tres" id="3_hull"]
 [ext_resource type="Script" uid="uid://dacb7010yxp80" path="res://scripts/entity/ship/weapon_slot.gd" id="7_slot"]
 [ext_resource type="Resource" uid="uid://ci8ksu7h5g3y2" path="res://resource/ship/default_ship_loadout.tres" id="9_loadout"]
-[ext_resource type="Texture2D" path="res://resource/sprite/ship/small/ship_13_paint.png" id="10_paint"]
-[ext_resource type="SpriteFrames" path="res://resource/sprite/ship/small/exhaust.tres" id="11_exhaust"]
+[ext_resource type="Texture2D" path="res://resource/sprite/ship/small/ship_20_paint.png" id="10_paint"]
+[ext_resource type="SpriteFrames" path="res://resource/sprite/ship/small/ship_20_exhaust.tres" id="11_exhaust"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_hull"]
 radius = 23.0
@@ -62,7 +62,7 @@ texture = ExtResource("10_paint")
 [node name="Exhaust" type="AnimatedSprite2D" parent="RotationNode/AnimatedSprite2D"]
 visible = false
 show_behind_parent = true
-position = Vector2(0, 39)
+position = Vector2(0, 26)
 sprite_frames = ExtResource("11_exhaust")
 
 [node name="Area2D" type="Area2D" parent="." unique_id=1293127121]

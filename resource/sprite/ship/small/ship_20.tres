@@ -1,0 +1,17 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://resource/sprite/ship/small/ship_20.png" id="1_ship"]
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_ship")
+}, {
+"duration": 1.0,
+"texture": ExtResource("1_ship")
+}],
+"loop": false,
+"name": &"jet0",
+"speed": 5.0
+}]
