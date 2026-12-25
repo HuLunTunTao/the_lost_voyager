@@ -1,6 +1,7 @@
 class_name Ship
 extends Combatant
 
+const FighterExhaust := preload("res://scripts/entity/ship/fighter_exhaust.gd")
 const _Probe := preload("res://scripts/debug/perf_probe.gd")
 const _Replay := preload("res://scripts/debug/combat_replay.gd")
 const _JetAudio := preload("res://scripts/audio/jet_audio.gd")
@@ -24,6 +25,7 @@ const _JetAudio := preload("res://scripts/audio/jet_audio.gd")
 @export var weapons_armed: bool = true
 
 @onready var sprite: AnimatedSprite2D = $RotationNode/AnimatedSprite2D
+@onready var _exhaust: FighterExhaust = sprite.get_node_or_null("Exhaust") as FighterExhaust
 @onready var rotation_node: Node2D = $RotationNode
 
 var rotation_speed: float:
@@ -189,19 +191,6 @@ func _apply_visuals() -> void:
 		return
 	paint.visible = hull_tint != Color.WHITE or team_id != 0
 	paint.self_modulate = hull_tint if hull_tint != Color.WHITE else Color("#ff3845")
-	# 联机客户端收到的是机体帧号，0、1 共用机体贴图，只切换独立尾焰。
-	if not sprite.frame_changed.is_connected(_sync_exhaust):
-		sprite.frame_changed.connect(_sync_exhaust)
-	_sync_exhaust()
-
-
-func _sync_exhaust() -> void:
-	var exhaust := sprite.get_node("Exhaust") as AnimatedSprite2D
-	exhaust.visible = sprite.frame == 1
-	if exhaust.visible:
-		exhaust.play()
-	else:
-		exhaust.stop()
 
 
 func _setup_weapon_slots() -> void:
@@ -413,9 +402,18 @@ func _move(delta: float) -> void:
 	_tick_heat(delta, thrust_amount)
 	if thrust_amount > 0.0:
 		# 紧急制动始终保留全部制动力，停稳后的倒车才受限。
+		var output := thrust_amount
 		if overheated and (brake_strength <= 0.0 or _reversing):
 			acceleration *= loadout.overheated_thrust_ratio
-		# 原有尾焰仅表示主推进，制动不改变瞄准方向。
+			output *= loadout.overheated_thrust_ratio
+		if _exhaust:
+			# 制动沿惯性方向排气，倒车沿机头排气。必须在速度被消减前取方向。
+			if _reversing:
+				output *= loadout.reverse_multiplier
+			var plume := Vector2.DOWN
+			if brake_strength > 0.0:
+				plume = (-_jet_direction).rotated(-rotation_node.rotation - sprite.rotation)
+			_exhaust.target = (plume * output).snappedf(1.0 / 32.0)
 		_set_thrust_frame(0 if brake_strength > 0.0 else 1)
 		var impulse := acceleration * thrust_amount * delta
 		if brake_strength > 0.0 and not _reversing:
@@ -428,6 +426,8 @@ func _move(delta: float) -> void:
 		if use_player_pilot and _JetAudio.is_shut_down_playing():
 			_JetAudio.stop_shut_down()
 	else:
+		if _exhaust:
+			_exhaust.target = Vector2.ZERO
 		_set_thrust_frame(0)
 		if _thrust_audio_active:
 			_set_thrust_audio(false)
@@ -454,6 +454,8 @@ func _apply_wall_slide_relief(delta: float) -> void:
 	if (is_thrusting or brake_strength > 0.0) and _jet_direction.dot(_wall_contact_normal) < -0.1:
 		is_thrusting = false
 		_set_thrust_audio(false)
+		if _exhaust:
+			_exhaust.target = Vector2.ZERO
 		_set_thrust_frame(0)
 	velocity += _wall_contact_normal * minf(40.0, 120.0 * delta)
 
