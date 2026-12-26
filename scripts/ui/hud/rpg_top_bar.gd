@@ -2,8 +2,15 @@ extends VBoxContainer
 
 ## 空间站与飞行共用顶栏。外层只负责左对齐，空白区域不拦截游戏输入。
 var _nav := HBoxContainer.new()
+var _nav_divider: ColorRect
 var _location_label: Label
+var _ship_title: Label
 var _ship_label: Label
+var _calendar_title: Label
+var _credits_title: Label
+var _cargo_title: Label
+var _fleet_title: Label
+var _quest_title: Label
 var _calendar_label: Label
 var _credits_label: Label
 var _cargo_label: Label
@@ -42,15 +49,25 @@ func _init() -> void:
 	location.add_theme_constant_override("separation", 20)
 	info.add_child(location)
 	_location_label = _bar_label(location, "", Color("#ffe9bb"))
-	_ship_label = _stat(location, "座驾")
+	var ship_pair := _stat_pair(location, "座驾")
+	_ship_title = ship_pair[0]
+	_ship_label = ship_pair[1]
 
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 20)
 	info.add_child(stats)
-	_calendar_label = _stat(stats, "星历")
-	_credits_label = _stat(stats, "信用点")
-	_cargo_label = _stat(stats, "货舱")
-	_fleet_label = _stat(stats, "编队")
+	var calendar_pair := _stat_pair(stats, "星历")
+	_calendar_title = calendar_pair[0]
+	_calendar_label = calendar_pair[1]
+	var credits_pair := _stat_pair(stats, "信用点")
+	_credits_title = credits_pair[0]
+	_credits_label = credits_pair[1]
+	var cargo_pair := _stat_pair(stats, "货舱")
+	_cargo_title = cargo_pair[0]
+	_cargo_label = cargo_pair[1]
+	var fleet_pair := _stat_pair(stats, "编队")
+	_fleet_title = fleet_pair[0]
+	_fleet_label = fleet_pair[1]
 
 	_divider(row)
 	var quest := VBoxContainer.new()
@@ -58,11 +75,11 @@ func _init() -> void:
 	quest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quest.add_theme_constant_override("separation", 12)
 	row.add_child(quest)
-	_bar_label(quest, "当前任务", Color("#efbb69"))
+	_quest_title = _bar_label(quest, "当前任务", Color("#efbb69"))
 	_quest_label = _bar_label(quest, "", Color("#d0dfda"))
 	_quest_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
-	_divider(row)
+	_nav_divider = _divider(row)
 	_nav.add_theme_constant_override("separation", 2)
 	row.add_child(_nav)
 
@@ -115,6 +132,35 @@ func refresh(state: UniverseState, location: String) -> void:
 	_quest_label.tooltip_text = _quest_label.text
 
 
+## 复用顶栏外观给非 RPG 玩法：替换各栏目标题，不改默认布局与主题。
+func configure_slots(primary_title: String, stat_titles: Array[String], quest_title: String) -> void:
+	_state = null
+	_ship_title.text = primary_title
+	var titles: Array[Label] = [_calendar_title, _credits_title, _cargo_title, _fleet_title]
+	for i in mini(stat_titles.size(), titles.size()):
+		titles[i].text = stat_titles[i]
+	_quest_title.text = quest_title
+	_quest_label.text = ""
+	_quest_label.tooltip_text = ""
+	_layout_width.call_deferred()
+
+## 直接写入各栏数值（街机等实时状态用），不再由 UniverseState 驱动。
+func set_slots(location: String, primary_value: String, stat_values: Array[String], quest_value: String) -> void:
+	_state = null
+	if _location_label.text != location:
+		_location_label.text = location
+	if _ship_label.text != primary_value:
+		_ship_label.text = primary_value
+	var values: Array[Label] = [_calendar_label, _credits_label, _cargo_label, _fleet_label]
+	for i in mini(stat_values.size(), values.size()):
+		if values[i].text != stat_values[i]:
+			values[i].text = stat_values[i]
+		values[i].tooltip_text = ""
+	if _quest_label.text != quest_value:
+		_quest_label.text = quest_value
+	_quest_label.tooltip_text = quest_value
+
+
 func _refresh_calendar() -> void:
 	if _state == null:
 		return
@@ -140,12 +186,20 @@ func add_divider() -> void:
 	_divider(_nav)
 
 
-func _divider(parent: HBoxContainer) -> void:
+## 结算等场景隐藏右侧操作区时，连它前面的分隔线一起收起，避免留下孤线。
+func set_nav_visible(show_nav: bool) -> void:
+	_nav.visible = show_nav
+	if _nav_divider != null:
+		_nav_divider.visible = show_nav
+
+
+func _divider(parent: HBoxContainer) -> ColorRect:
 	var line := ColorRect.new()
 	line.color = Color("#34535a")
 	line.custom_minimum_size = Vector2(1, 44)
 	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(line)
+	return line
 
 
 func _bar_label(parent: BoxContainer, value: String, ink: Color) -> Label:
@@ -158,12 +212,13 @@ func _bar_label(parent: BoxContainer, value: String, ink: Color) -> Label:
 	return label
 
 
-func _stat(parent: HBoxContainer, title: String) -> Label:
+func _stat_pair(parent: HBoxContainer, title: String) -> Array[Label]:
 	var pair := HBoxContainer.new()
 	pair.add_theme_constant_override("separation", 10)
 	parent.add_child(pair)
-	_bar_label(pair, title, Color("#92cbb0"))
-	return _bar_label(pair, "", Color("#ffe9bb"))
+	var title_label := _bar_label(pair, title, Color("#92cbb0"))
+	var value_label := _bar_label(pair, "", Color("#ffe9bb"))
+	return [title_label, value_label]
 
 
 func add_action(label: String, cb: Callable) -> Button:

@@ -57,10 +57,15 @@ func _run_check() -> void:
 	_Assert.keep(not (player.weapon_slots[0].weapon == null or not (player.weapon_slots[3].weapon is LaserWeapon)), "battlecruiser weapons not equipped", _failures)
 	_Assert.keep(not (player.loadout.weapons[3].kind != WeaponLoadout.Kind.LASER), "B weapon loadout is not laser", _failures)
 	_Assert.keep(not (_ground.get_node_or_null("CelestialLayer/PlanetParallax/SpacePlanet") == null or _ground.get_node_or_null("CelestialLayer/StarParallax/SpaceStar") == null), "earth or sun background missing", _failures)
-	_Assert.keep(not (_ground.get_node_or_null("Camera2D") == null), "fixed arena camera missing", _failures)
+	_Assert.keep(not (_ground.get_node_or_null("Camera2D") == null), "arena follow camera missing", _failures)
 	_Assert.keep(not (hud == null or hud.subject != player), "player HUD not bound", _failures)
 	_Assert.keep(hud != null and hud._exit_button != null and hud._exit_button.visible and hud._exit_button.text == "退出挑战",
 		"challenge exit button missing", _failures)
+	_Assert.keep(hud != null and hud._top_bar != null and hud._top_bar._location_label.text == "三分钟挑战"
+		and hud._top_bar._quest_label.text.begins_with("第 1 波"),
+		"arcade top bar did not reuse the RPG top bar slots", _failures)
+	_Assert.keep(hud != null and (hud.get_node("Root/VBox") as Control).offset_top >= 112.0,
+		"arcade ship status HUD overlaps the top bar", _failures)
 	_Assert.keep(not (int(_ground.get("_wave")) != 1 or int(_ground.get("_remaining")) != 2), "first wave not spawned", _failures)
 	for child in enemies.get_children():
 		var enemy := child as Ship
@@ -70,6 +75,15 @@ func _run_check() -> void:
 	player.velocity = Vector2(100.0, 0.0)
 	_ground._keep_ship_in_arena(player)
 	_Assert.keep(not (player.global_position.length() > RecruitmentGround.ARENA_RADIUS - player.hull_radius() + 0.1 or player.velocity.x > 0.1), "arena boundary did not contain the player", _failures)
+	player.global_position = Vector2.ZERO
+	player.velocity = Vector2.ZERO
+	player.global_position = Vector2(220.0, 0.0)
+	for _i in 24:
+		await physics_frame
+		await process_frame
+	var camera := _ground.get_node("Camera2D") as Camera2D
+	_Assert.keep(not (camera.global_position.distance_to(player.global_position) > 20.0),
+		"arcade camera did not follow the player", _failures)
 	player.global_position = Vector2.ZERO
 	player.velocity = Vector2.ZERO
 	var released_ship := Ship.new()
@@ -100,7 +114,16 @@ func _run_check() -> void:
 	_Assert.keep(not (player.hp != 148), "heal pickup did not restore HP", _failures)
 	for child in enemies.get_children():
 		(child as Ship).hit(100000)
-	_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.CHOOSING), "cleared wave did not offer upgrade", _failures)
+	_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.WAVE_CLEARED),
+		"cleared wave did not enter the clear prompt state", _failures)
+	_Assert.keep(hud != null and hud._banner_root != null and hud._banner_root.visible
+		and hud._banner_title.text == "第 1 波已肃清", "wave clear text prompt missing", _failures)
+	_Assert.keep(not hud._overlay.visible, "upgrade overlay appeared before the 0.5s prompt delay", _failures)
+	await create_timer(RecruitmentGround.WAVE_CLEAR_SECONDS + 0.1).timeout
+	_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.CHOOSING),
+		"cleared wave did not offer upgrade after the prompt", _failures)
+	_Assert.keep(hud._overlay.visible and hud._modal_root.visible and not hud._banner_root.visible,
+		"upgrade overlay not shown after the prompt", _failures)
 	_ground._on_upgrade_selected("hull")
 	_Assert.keep(not (player.hp_max != 1590 or int(_ground.get("_wave")) != 2), "upgrade or next wave failed", _failures)
 	for wave in range(2, 6):
@@ -109,9 +132,28 @@ func _run_check() -> void:
 			if enemy != null and not enemy.is_dead:
 				enemy.hit(100000)
 		if wave < 5:
+			_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.WAVE_CLEARED),
+				"wave %d clear prompt missing" % wave, _failures)
+			_ground.set("_clear_left", 0.0)
+			await process_frame
+			await process_frame
+			_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.CHOOSING),
+				"wave %d did not offer upgrade after the prompt" % wave, _failures)
 			_ground._on_upgrade_selected("attack")
+		else:
+			_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.WAVE_CLEARED),
+				"final wave did not show the clear prompt", _failures)
+			_Assert.keep(hud._banner_root.visible and hud._banner_title.text == "五波全清！",
+				"final wave clear prompt missing", _failures)
+			await create_timer(RecruitmentGround.WAVE_CLEAR_SECONDS + 0.1).timeout
 	_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.FINISHED), "final wave did not finish the run", _failures)
 	_Assert.keep(not (int(_ground.get("_kills")) != 31), "unexpected total kill count", _failures)
+	_Assert.keep(hud._title.text == "挑战胜利" and hud._hint.text.begins_with("五波全清！"),
+		"final victory title or subtitle missing", _failures)
+	_Assert.keep(hud._stats_panel.visible and hud._stats_row.get_child_count() >= 7,
+		"final victory stats missing", _failures)
+	_Assert.keep(not hud._exit_button.visible and not hud._zoom_button.visible and not hud._top_bar._nav.visible,
+		"result overlay should hide top bar actions", _failures)
 	var previous_id := _ground.get_instance_id()
 	hud.replay_requested.emit()
 	var replayed: RecruitmentGround

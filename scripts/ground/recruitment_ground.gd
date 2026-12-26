@@ -9,16 +9,18 @@ const FlightCameraZoom := preload("res://scripts/camera/flight_camera_zoom.gd")
 const AppSettings := preload("res://scripts/ui/external/app_settings.gd")
 const RUN_SECONDS: float = 180.0
 const CHOICE_SECONDS: float = 5.0
+const WAVE_CLEAR_SECONDS: float = 0.5
 const WAVE_COUNTS: Array[int] = [2, 4, 6, 8, 10]
 const ARENA_RADIUS: float = 650.0
 const SPAWN_RADIUS: float = 380.0
 
-enum RunState { FIGHTING, CHOOSING, FINISHED }
+enum RunState { FIGHTING, WAVE_CLEARED, CHOOSING, FINISHED }
 
 @onready var _player: Ship = $PlayerShip
 @onready var _enemies: Node2D = $Enemies
 @onready var _pickups: Node2D = $Pickups
 @onready var _background: SpaceBackground = $BackgroundLayer/SpaceBackground
+@onready var _camera: Camera2D = $Camera2D
 
 var _hud: RecruitmentHud
 var _camera_zoom := FlightCameraZoom.new()
@@ -26,6 +28,8 @@ var _rng := RandomNumberGenerator.new()
 var _state: RunState = RunState.FIGHTING
 var _time_left: float = RUN_SECONDS
 var _choice_left: float = 0.0
+var _clear_left: float = 0.0
+var _previous_player_position: Vector2
 var _wave: int = 0
 var _remaining: int = 0
 var _kills: int = 0
@@ -54,11 +58,12 @@ func _ready() -> void:
 		_hud.replay_requested.connect(func() -> void: get_tree().reload_current_scene())
 		_hud.home_requested.connect(func() -> void: SceneManager.change_scene("start_page"))
 	_player.died.connect(_on_player_died)
-	var camera := get_node_or_null("Camera2D") as Camera2D
-	if camera != null:
-		camera.make_current()
-		_camera_zoom.bind(camera, AppSettings.load_arcade_zoom())
+	if _camera != null:
+		_camera.make_current()
+		_camera_zoom.bind(_camera, AppSettings.load_arcade_zoom())
 		_camera_zoom.changed.connect(_on_camera_zoom_changed)
+		_camera.global_position = _player.global_position
+		_previous_player_position = _player.global_position
 	if _hud != null:
 		_hud.zoom_pressed.connect(_camera_zoom.toggle)
 		_hud.set_zoom_label(_camera_zoom.label())
@@ -121,15 +126,28 @@ func _on_input_device_changed(_device: InputPrompt.Device, _style: InputPrompt.J
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	var camera := get_viewport().get_camera_2d()
-	if camera != null:
-		(_background.material as ShaderMaterial).set_shader_parameter("offset", camera.global_position)
+	# 与 RPG 重力井同一套跟随相机：物理帧之间插值，再按指数平滑靠近。
+	if _camera != null and is_instance_valid(_player):
+		var target := _previous_player_position.lerp(_player.global_position, Engine.get_physics_interpolation_fraction())
+		_camera.global_position = _camera.global_position.lerp(target, minf(1.0, delta * 8.0))
+	if _camera != null:
+		(_background.material as ShaderMaterial).set_shader_parameter("offset", _camera.global_position)
 	_camera_zoom.tick(delta)
 	if _state == RunState.FINISHED:
 		return
 	_time_left = maxf(0.0, _time_left - delta)
-	if _time_left <= 0.0:
+	# 清波提示期间不判超时，避免最后一艘敌舰刚击毁却因时间到判负。
+	if _time_left <= 0.0 and _state != RunState.WAVE_CLEARED:
 		_finish(false, "时间到")
+		return
+	if _state == RunState.WAVE_CLEARED:
+		_clear_left = maxf(0.0, _clear_left - delta)
+		if _clear_left <= 0.0:
+			if _wave >= WAVE_COUNTS.size():
+				_finish(true, "五波全清！")
+			else:
+				_begin_upgrade_choice()
+		_refresh_hud()
 		return
 	if _state == RunState.CHOOSING:
 		_choice_left -= delta
@@ -145,6 +163,9 @@ func _physics_process(delta: float) -> void:
 	_keep_ship_in_arena(_player)
 	for child in _enemies.get_children():
 		_keep_ship_in_arena(child)
+	# 父节点先于子船执行，记录本次移动前的位置，供相机在两个物理帧之间插值。
+	if is_instance_valid(_player):
+		_previous_player_position = _player.global_position
 
 
 func _draw() -> void:
@@ -234,10 +255,7 @@ func _on_enemy_died(enemy: Ship) -> void:
 	_spawn_drop(enemy.global_position)
 	if _remaining > 0:
 		return
-	if _wave >= WAVE_COUNTS.size():
-		_finish(true, "五波全清！")
-	else:
-		_begin_upgrade_choice()
+	_begin_wave_clear()
 
 
 func _spawn_drop(at: Vector2) -> void:
@@ -270,6 +288,18 @@ func _on_pickup_collected(kind: RecruitmentPickup.Kind, amount: float) -> void:
 	else:
 		_attack_multiplier = minf(2.0, _attack_multiplier + amount)
 		_apply_weapon_modifiers()
+	_refresh_hud()
+
+
+func _begin_wave_clear() -> void:
+	_state = RunState.WAVE_CLEARED
+	_clear_left = WAVE_CLEAR_SECONDS
+	_player.invincible = true
+	if _hud != null:
+		if _wave >= WAVE_COUNTS.size():
+			_hud.show_wave_clear("五波全清！", "全部敌舰已肃清 · 即将结算战绩")
+		else:
+			_hud.show_wave_clear("第 %d 波已肃清" % _wave, "强化选择即将出现")
 	_refresh_hud()
 
 
@@ -353,12 +383,20 @@ func _finish(won: bool, title: String) -> void:
 	_state = RunState.FINISHED
 	_camera_zoom.set_target(_camera_zoom.target(), false)
 	AppSettings.save_arcade_zoom(_camera_zoom.target())
-	var completed := _wave if won else _wave - 1
-	var detail := "守住 %d / %d 波 · 击毁 %d 艘敌舰 · 用时 %d 秒" % [
-		completed, WAVE_COUNTS.size(), _kills, int(RUN_SECONDS - _time_left)
+	var completed := _wave if won else maxi(0, _wave - 1)
+	var elapsed := int(round(RUN_SECONDS - _time_left))
+	var stats: Array[Dictionary] = [
+		{"label": "守住波次", "value": "%d / %d" % [completed, WAVE_COUNTS.size()]},
+		{"label": "击毁敌舰", "value": str(_kills)},
+		{"label": "用时", "value": "%d 秒" % elapsed},
+		{"label": "攻击加成", "value": "+%d%%" % int(round((_attack_multiplier - 1.0) * 100.0))},
 	]
+	var subtitle := title
+	if won:
+		var seconds := maxi(0, int(ceil(_time_left)))
+		subtitle = "%s · 剩余 %02d:%02d" % [title, seconds / 60, seconds % 60]
 	if _hud != null:
-		_hud.show_result(title, detail)
+		_hud.show_result("挑战胜利" if won else "挑战失败", subtitle, won, stats)
 	set_process(false)
 	for enemy in _enemies.get_children():
 		enemy.process_mode = Node.PROCESS_MODE_DISABLED
