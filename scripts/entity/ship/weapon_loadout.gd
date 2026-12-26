@@ -7,6 +7,7 @@ enum Kind {
 	PROJECTILE,
 	LASER,
 	MELEE,
+	MISSILE,
 }
 
 ## 槽位硬点规格。战机槽只吃轻/中；巡洋槽只吃中/重。

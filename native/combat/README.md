@@ -4,11 +4,12 @@
 
 项目使用 Godot 4.8 运行和验收。扩展仍按 `dependency.json` 锁定的 4.7 API 构建，`combat.gdextension` 中的 4.7 表示扩展最低兼容版本。
 
-本模块注册五个原生接口。所有平台都只走这些类；类不存在就是失败，没有脚本兜底。更新脚本后需要同步重建各目标库。iOS arm64 与 Intel Mac（x86_64）的 debug/release 库按 `combat.gdextension` 放在 `bin/`。没有做签名、真机或加载验收。
+本模块注册六个原生接口。所有平台都只走这些类；类不存在就是失败，没有脚本兜底。更新脚本后需要同步重建各目标库。iOS arm64 与 Intel Mac（x86_64）的 debug/release 库按 `combat.gdextension` 放在 `bin/`。没有做签名、真机或加载验收。
 
 | 接口 | 职责 | 接入方式 |
 |---|---|---|
 | `ProjectileSimulation` | 动能弹状态、移动、命中及即时伤害桥接；`build_draw` 直接调用 `core/projectile_draw` | 唯一动能弹状态与绘制数据 |
+| `MissileSimulation` | 齐射、追踪、扫线碰撞、近炸、寿命与三帧图集批绘 | `MissileWeapon` 处理锁定及触发，`missile_batch.gd` 接回伤害与特效 |
 | `CombatCandidateQuery` | 保留空间桶顺序的数值 ID 索引 | 唯一候选查询 |
 | `NpcController` | 完整 NPC 决策，输出 ShipCommand | 唯一 NPC 决策 |
 | `CombatHull` | 形状距离、最近表面、射线和外接范围 | `NpcHull` 维护形状缓存，几何计算复用 `combat_support` |
@@ -38,7 +39,7 @@
 
 `shared/` 中辅助函数仍保留历史 `npc` 命名空间，供 NPC 与两类弹体共同调用；本轮目录整理不改 C++ 接口语义。Godot 扩展类名、`combat.gdextension` 和 `bin/` 路径保持稳定。
 
-舰船、武器、导航与编队继续使用现有系统。参数来自 NpcProfile、ShipLoadout 和 WeaponLoadout。NPC 决策、动能弹、绘制和候选查询没有脚本实现。制导导弹的武器、锁定和弹体都已删除。
+舰船、武器、导航与编队继续使用现有系统。参数来自 NpcProfile、ShipLoadout 和 WeaponLoadout。NPC 决策、动能弹、绘制和候选查询没有脚本实现。制导导弹只使用原生批量模拟。
 
 ## 构建
 
@@ -137,4 +138,12 @@ Agent 的设备选择、SSH 地址、解释器路径、独立副本位置和验�
 
 检查用 kinetic_state 返回数值副本。set_kinetic_lifetime 和 clear_kinetic 是明确修改入口。发射参数包提供位置、方向、阵营、伤害、颜色、速度、发射者句柄与寿命。模拟不因绘制容量截断弹体数量。
 
-制导导弹的武器、锁定和弹体都已删除。巡洋舰对应槽位留空，不另装武器。
+## 制导导弹
+
+巡洋舰 W 按住瞄准，松开锁敌，再点按发射六枚。锁定后按住至少 0.16 秒重新瞄准。NPC 用当前目标位置对准，发射时同样检查机头射线。单次齐射消耗一组弹药。
+
+每个战场首次发射时创建一个 MissileSimulation，物理帧按发射顺序推进。相邻同目标导弹复用目标位置，引爆后立即失效。目标消失后沿原方向飞到碰撞或寿命结束。爆炸通过战场名册查询附近目标，由权威端按阵营过滤并调用 CombatDamage。三帧图集各用一个 MultiMesh，空闲时停掉物理处理。
+
+混战 benchmark 的 summary.json 中，missile_motion 记录采样段发射枚数 launched、引爆枚数 detonated、在飞峰值 peak 及存储容量 capacity。预热期发射的弹体可能在采样期引爆。
+
+隔离飞行成本可运行 `AUTOMATED_TEST_MUTE_AUDIO=1 CPP_DRAW_TEST_SCRIPT=res://scripts/test/missile_step_benchmark.gd godot --headless -s res://scripts/test/deferred_check_runner.gd`。测试按 60 Hz 步长推进，分别统计 0、18、36、144 枚导弹的单步耗时，不包含命中结算与 GPU 渲染。

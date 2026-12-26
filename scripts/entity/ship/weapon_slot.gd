@@ -9,7 +9,13 @@ const _Probe := preload("res://scripts/debug/perf_probe.gd")
 	WeaponLoadout.Size.MEDIUM,
 ]
 
-var weapon: Weapon
+signal weapon_changed
+
+var weapon: Weapon:
+	set(value):
+		if weapon != value:
+			weapon = value
+			weapon_changed.emit()
 
 var max_ammo: int:
 	get:
@@ -79,6 +85,8 @@ func _matches_kind(existing: Weapon, def: WeaponLoadout) -> bool:
 	match def.kind:
 		WeaponLoadout.Kind.LASER:
 			return existing is LaserWeapon
+		WeaponLoadout.Kind.MISSILE:
+			return existing is MissileWeapon
 		WeaponLoadout.Kind.MELEE:
 			return existing is MeleeWeapon
 		_:
@@ -103,6 +111,8 @@ func _instantiate_weapon(def: WeaponLoadout) -> Weapon:
 	match def.kind:
 		WeaponLoadout.Kind.LASER:
 			return LaserWeapon.new()
+		WeaponLoadout.Kind.MISSILE:
+			return MissileWeapon.new()
 		WeaponLoadout.Kind.MELEE:
 			return MeleeWeapon.new()
 		_:

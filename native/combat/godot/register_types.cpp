@@ -1,3 +1,4 @@
+#include "godot/projectile/missile_simulation.h"
 #include "godot/candidate/combat_candidate_query.h"
 #include "godot/npc/npc_controller.h"
 #include "godot/projectile/laser_particles.h"
@@ -13,6 +14,7 @@ static void initialize_combat(godot::ModuleInitializationLevel level) {
 		npc::initialize_symbols();
 		GDREGISTER_CLASS(CombatHull);
 		GDREGISTER_CLASS(LaserParticles);
+		GDREGISTER_CLASS(MissileSimulation);
 		GDREGISTER_CLASS(ProjectileSimulation);
 		GDREGISTER_CLASS(CombatCandidateQuery);
 		GDREGISTER_CLASS(NpcController);

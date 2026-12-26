@@ -76,6 +76,8 @@ void Impl::sync_slots(Object *ship) {
 			s._kind = 1;
 		else if (kind(w, symbols().type_melee_weapon) || (def && integer(def, symbols().kind) == 2))
 			s._kind = 2;
+		else if (def && integer(def, symbols().kind) == 3)
+			s._kind = 3;
 		if (s._kind == 2) {
 			double radius = double(ship->call(symbols().hull_radius));
 			s._preferred = double(ship->call(symbols().hull_max_length)) * 0.5 * 2.51;
@@ -248,7 +250,7 @@ void Impl::evaluate_fire(Object *ship, Object *t, bool bold) {
 	const Vector2 origin = position(ship);
 	const Vector2 target = position(t);
 	double distance = origin.distance_to(target);
-	if (_laser || _melee) {
+	if (_laser || _melee || _slots[_primary_slot]._kind == 3) {
 		_aim_point = target;
 	} else {
 		ObjectValue slot(list[_primary_slot]);

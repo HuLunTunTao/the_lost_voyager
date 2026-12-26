@@ -46,14 +46,22 @@ func refresh() -> void:
 	var live := _live_subject()
 	var is_ship := live is Ship
 	var armed := (live as Ship).weapons_armed if is_ship else true
+	var missile: MissileWeapon
 	for i in slot_rows.size():
 		var weapon: Weapon = null
 		if live != null and "weapon_slots" in live:
 			var slots: Array = live.weapon_slots
 			if i < slots.size() and is_instance_valid(slots[i]):
 				weapon = slots[i].weapon if slots[i].get("weapon") else null
+		if armed and weapon is MissileWeapon:
+			missile = weapon
 		slot_rows[i].refresh(InputPrompt.slot_label(i), weapon)
 		slot_rows[i].visible = armed and (weapon != null or is_ship)
+	$MissileLockMarker.follow(missile.lock_target if missile and missile.has_lock() else null)
+	$LockPaint.visible = missile != null and missile.is_painting
+	if $LockPaint.visible:
+		var canvas := get_viewport().get_canvas_transform()
+		$LockPaint.points = PackedVector2Array([canvas * missile.paint_from, canvas * missile.paint_to])
 	if vitality:
 		vitality.refresh(live)
 	if heat_row == null:

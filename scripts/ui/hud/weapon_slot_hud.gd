@@ -1,7 +1,7 @@
 class_name WeaponSlotHud
 extends VBoxContainer
 
-enum State { READY, COOLDOWN, DRY }
+enum State { READY, COOLDOWN, DRY, PAINTING, LOCKED }
 
 var prompt_text: String = ""
 var weapon_name: String = ""
@@ -25,6 +25,11 @@ func refresh(prompt: String, weapon: Weapon) -> void:
 		return
 	var raw: Variant = weapon.get("display_name")
 	weapon_name = String(raw) if raw else ""
+	var lock_text := ""
+	if weapon is MissileWeapon:
+		lock_text = (weapon as MissileWeapon).lock_status_text()
+		if not lock_text.is_empty():
+			weapon_name = "%s %s" % [weapon_name, lock_text]
 	shots = 0
 	if weapon.ammo_cost > 0:
 		shots = int(weapon.ammo / weapon.ammo_cost)
@@ -44,6 +49,14 @@ func refresh(prompt: String, weapon: Weapon) -> void:
 		if weapon.cooldown > 0.0:
 			cd_ratio = clampf(weapon.cooldown_left / weapon.cooldown, 0.0, 1.0)
 		_apply_visuals(tint, ammo_ratio, cd_ratio)
+		return
+	if lock_text == "瞄准中":
+		state = State.PAINTING
+		_apply_visuals(tint, ammo_ratio, 0.0)
+		return
+	if lock_text == "已锁定":
+		state = State.LOCKED
+		_apply_visuals(tint, ammo_ratio, 0.0)
 		return
 	state = State.READY
 	_apply_visuals(tint, ammo_ratio, 0.0)
@@ -72,3 +85,9 @@ func _apply_visuals(tint: Color, ammo_ratio: float, cd_ratio: float) -> void:
 		State.DRY:
 			modulate = Color(1.0, 0.42, 0.42, 1.0)
 			_prompt.modulate = Color(1.0, 0.55, 0.55, 1.0)
+		State.PAINTING:
+			modulate = Color(1.0, 0.82, 0.78, 1.0)
+			_prompt.modulate = Color(1.0, 0.45, 0.32, 1.0)
+		State.LOCKED:
+			modulate = Color(1.0, 0.7, 0.7, 1.0)
+			_prompt.modulate = Color(1.0, 0.22, 0.18, 1.0)

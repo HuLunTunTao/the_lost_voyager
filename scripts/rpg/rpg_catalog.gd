@@ -353,6 +353,8 @@ static func kind_label(kind: WeaponLoadout.Kind) -> String:
 			return "弹体"
 		WeaponLoadout.Kind.LASER:
 			return "激光"
+		WeaponLoadout.Kind.MISSILE:
+			return "导弹"
 		WeaponLoadout.Kind.MELEE:
 			return "近战"
 		_:

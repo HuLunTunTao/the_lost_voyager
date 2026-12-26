@@ -50,7 +50,7 @@ func _run_check() -> void:
 	var e := player.weapon_slots[2].weapon
 	_Assert.keep(q != null and q.get("damage") == 58 and is_equal_approx(q.cooldown, 0.3) and q.max_ammo == 72 and is_equal_approx(q.ammo_regen_per_sec, 4.0), "Q loadout was not applied once from the tres", _failures)
 	_Assert.keep(e != null and e.get("damage") == 48 and is_equal_approx(e.cooldown, 0.45), "E loadout was not applied once from the tres", _failures)
-	_Assert.keep(player.weapon_slots[1].weapon == null, "W slot should stay empty", _failures)
+	_Assert.keep(player.weapon_slots[1].weapon is MissileWeapon, "W missile missing", _failures)
 	var disk := load("res://resource/ship/recruitment_battlecruiser_loadout.tres") as ShipLoadout
 	_Assert.keep(player.loadout != disk and player.loadout.weapons[0] != disk.weapons[0], "run loadout aliases the tres or its Q weapon", _failures)
 	_Assert.keep(not (player.get_node("Pilot") is not PlayerMousePilot), "manual player pilot missing", _failures)

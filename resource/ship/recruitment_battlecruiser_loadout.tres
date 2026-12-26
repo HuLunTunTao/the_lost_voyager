@@ -13,6 +13,21 @@ ammo_regen_per_sec = 4.0
 damage = 58
 cooldown = 0.3
 
+[sub_resource type="Resource" id="Weapon_w"]
+script = ExtResource("2_weapon")
+kind = 3
+damage_type = 3
+size = 1
+display_name = "制导导弹"
+max_ammo = 18
+ammo_regen_per_sec = 0.15
+damage = 40
+cooldown = 2.2
+bullet_speed = 320
+color = Color(0.55, 0.45, 1, 1)
+preferred_range = 380.0
+max_range = 850.0
+
 [sub_resource type="Resource" id="Weapon_e"]
 script = ExtResource("2_weapon")
 size = 1
@@ -48,4 +63,4 @@ cooling_per_second = 50.0
 propulsion_acceleration = 70.0
 rotation_speed = 6.5
 zeta = 18.0
-weapons = Array[ExtResource("2_weapon")]([SubResource("Weapon_q"), null, SubResource("Weapon_e"), SubResource("Weapon_b")])
+weapons = Array[ExtResource("2_weapon")]([SubResource("Weapon_q"), SubResource("Weapon_w"), SubResource("Weapon_e"), SubResource("Weapon_b")])

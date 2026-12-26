@@ -22,7 +22,7 @@ GODOT_TESTS = [
     "npc_native_lifetime_check", "npc_target_lock_check", "npc_avoidance_check", "ship_brake_check",
     "runtime_cleanup_check", "kinetic_projectile_check", "npc_pilot_check", "combat_roster_lifecycle_check",
     "projectile_pool_check", "batched_multimesh_aabb_check", "combat_smoke_check", "space_showcase_check",
-    "combat_integration_check",
+    "combat_integration_check", "missile_weapon_check",
 ]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--checks", nargs="+", choices=["static", "build", "core", "godot", "window"], default=["static"])

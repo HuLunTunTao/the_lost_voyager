@@ -73,6 +73,7 @@ var _jet_direction: Vector2 = Vector2.ZERO
 var has_shut_sound_played: bool = true
 var _thrust_audio_active: bool = false
 
+var _missile_mask := 0
 var weapon_slots: Array[WeaponSlot] = []
 ## 由生成方在入树前配置，驾驶员随后由船体节点持有。
 var assigned_pilot: Pilot
@@ -207,6 +208,17 @@ func _setup_weapon_slots() -> void:
 		if i < weapon_defs.size() and weapon_defs[i] != null:
 			found[i].apply_definition(weapon_defs[i])
 		weapon_slots.append(found[i])
+		if not found[i].weapon_changed.is_connected(_refresh_missile_mask):
+			found[i].weapon_changed.connect(_refresh_missile_mask)
+	_refresh_missile_mask()
+
+
+# 只有导弹要处理松开事件。换装时刷新，普通舰船无需逐帧读取武器对象。
+func _refresh_missile_mask() -> void:
+	_missile_mask = 0
+	for i in mini(4, weapon_slots.size()):
+		if weapon_slots[i].weapon is MissileWeapon:
+			_missile_mask |= 1 << i
 
 
 func _exit_tree() -> void:
@@ -273,7 +285,7 @@ func _tick_combat(delta: float) -> void:
 		_Replay.record(name, cmd)
 	_apply_drive_command(cmd)
 	_toward_aim(delta)
-	_try_fire(cmd)
+	_try_fire(cmd, delta)
 	var move_started := _Probe.begin() if profiling else 0
 	_move(delta)
 	if profiling:
@@ -316,6 +328,8 @@ func set_weapons_armed(armed: bool) -> void:
 		for slot in weapon_slots:
 			if is_instance_valid(slot) and is_instance_valid(slot.weapon) and slot.weapon is LaserWeapon:
 				(slot.weapon as LaserWeapon).stop_casting()
+			elif is_instance_valid(slot) and slot.weapon is MissileWeapon:
+				slot.weapon.cancel_lock()
 	elif use_player_pilot and PlayerInputService != null:
 		# 收起武器期间按下的开火键不得在展开瞬间积压补发。
 		PlayerInputService.discard_pending_presses(self)
@@ -345,14 +359,19 @@ func apply_weapon_ammo(saved: Array[int]) -> void:
 			slot.weapon.restore_ammo(saved[i])
 
 
-func _try_fire(cmd: ShipCommand) -> void:
+func _try_fire(cmd: ShipCommand, delta: float = 0.0) -> void:
 	if not weapons_armed:
 		return
 	# 命令没有开火时不查元数据；同一条指令的齐射共享开火前朝向。
 	var direction := Vector2.ZERO
 	var triggers := cmd.fire_slots
 	for i in mini(4, mini(weapon_slots.size(), triggers.size())):
-		if triggers[i]:
+		if _missile_mask & (1 << i):
+			if not bool(get_meta(&"bench_block_fire", false)):
+				var missile := weapon_slots[i].weapon as MissileWeapon
+				var held := i < cmd.fire_held.size() and cmd.fire_held[i]
+				missile.tick_trigger(self, facing_direction(), team_id, held, triggers[i], delta, _pilot is NpcPilot)
+		elif triggers[i]:
 			if direction == Vector2.ZERO:
 				if bool(get_meta(&"bench_block_fire", false)):
 					return

@@ -108,7 +108,7 @@ func _check_default_tags() -> PackedStringArray:
 		failures.append("battlecruiser_loadout missing 4 weapons")
 		return failures
 	_Assert.keep(not (cruiser.weapons[0].size != WeaponLoadout.Size.MEDIUM), "cruiser Q should be medium", failures)
-	_Assert.keep(not (cruiser.weapons[1] != null), "cruiser W should be empty", failures)
+	_Assert.keep(cruiser.weapons[1].damage_type == CombatDamage.Type.EXPLOSIVE, "cruiser W damage", failures)
 	_Assert.keep(not (cruiser.weapons[2].size != WeaponLoadout.Size.MEDIUM), "cruiser E should be medium", failures)
 	_Assert.keep(not (cruiser.weapons[3].size != WeaponLoadout.Size.HEAVY), "cruiser R should be heavy", failures)
 	_Assert.keep(not (cruiser.weapons[3].damage_type != CombatDamage.Type.KINETIC), "cruiser R should stay kinetic projectile", failures)

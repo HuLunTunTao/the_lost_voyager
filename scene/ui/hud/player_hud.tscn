@@ -7,6 +7,8 @@
 [ext_resource type="Script" uid="uid://bcp847qc4nnh4" path="res://scripts/ui/hud/enemy_indicator.gd" id="4_indicator"]
 [ext_resource type="Script" path="res://scripts/ui/safe_area_content.gd" id="6_safe"]
 
+[ext_resource type="Script" path="res://scripts/ui/hud/missile_lock_marker.gd" id="7_lock"]
+
 [node name="PlayerHud" type="CanvasLayer" unique_id=501918031]
 layer = 10
 script = ExtResource("1_hud")
@@ -55,3 +57,13 @@ layout_mode = 2
 [node name="EnemyIndicator" type="Node2D" parent="." unique_id=1983111805]
 script = ExtResource("4_indicator")
 ring_radius = 450.0
+
+[node name="LockPaint" type="Line2D" parent="."]
+visible = false
+width = 2.4
+default_color = Color(1, 0.18, 0.12, 0.95)
+antialiased = true
+
+[node name="MissileLockMarker" type="Node2D" parent="."]
+visible = false
+script = ExtResource("7_lock")
