@@ -4,14 +4,19 @@
 
 ## 构建准备
 
-使用 Godot 4.8 与匹配的 `ios.zip`，在项目根目录用装有 SCons 的 Python 构建真机库：
+使用 Godot 4.8 与匹配的 `ios.zip`，在 `code/` 根目录用装有 SCons 的 Python 构建真机库（或直接加 `--build-native` 交给统一脚本）：
 
 ```sh
 python3 native/combat/build.py --label ipad_release platform=ios arch=arm64 ios_simulator=no target=template_release
-mkdir -p build/ipad
 ```
 
-Godot 导出预设选 `iPad`，在本机填写 Apple Team ID，关闭“带调试导出”，仅导出 Xcode 工程。预设使用独立的 `com.hultuntao.thelostvoyager.ipad`，如签名需要可调整。用 Xcode 选择实际开发团队和真机，确认链接 `libcombat` 与 `libgodot-cpp` 两份 arm64 发布归档。用开发签名运行 Release 配置，方便访问应用数据容器。不要提交团队凭据或构建产物。
+推荐用统一脚本完成导出、归档、安装与可选评测。所有构建产物和中间文件都放在仓库外的 `../build/ios/ipad/<YYYYMMDD-HHMMSS>/`（`source/`、`export/`、`DerivedData/`、`Voyager.xcarchive/`、`logs/`、`perf/`），不会写入 `code/` 内：
+
+```sh
+python3 tools/deploy_ios.py --target ipad --device '<设备标识>' --launch
+```
+
+手工流程：Godot 导出预设选 `iPad`，默认导出路径为 `../build/ios/ipad/Voyager.xcodeproj`；在本机填写 Apple Team ID，关闭“带调试导出”，仅导出 Xcode 工程。预设使用独立的 `com.hultuntao.thelostvoyager.ipad`，如签名需要可调整。用 Xcode 选择实际开发团队和真机，确认链接 `libcombat` 与 `libgodot-cpp` 两份 arm64 发布归档。用开发签名运行 Release 配置，方便访问应用数据容器。不要提交团队凭据、设备信息或构建产物。
 
 ## 操作与采样
 
@@ -25,7 +30,7 @@ Godot 导出预设选 `iPad`，在本机填写 Apple Team ID，关闭“带调�
 
 ```sh
 xcrun devicectl list devices
-bash tools/collect_ipad_showcase.sh 'hltt tablet'
+bash tools/collect_ipad_showcase.sh '<设备标识>'
 ```
 
 首参可换成设备 UUID；若改过 Bundle ID，作为第二个参数传入。脚本只复制应用容器的 `Documents/showcase_results` 到新的 `.godot/perf_runs/ipad-*` 目录，保留原始 JSON 并列出结果，不删除设备数据。每次回收包含历史记录，按文件名去重。若无法访问开发容器，可在 Xcode 的 Devices and Simulators 下载应用容器，查看 `AppData/Documents/showcase_results`。卸载或换签名前先回收。
@@ -35,13 +40,13 @@ bash tools/collect_ipad_showcase.sh 'hltt tablet'
 要自动串行运行并回收本批次新增的 JSON，可执行以下命令。它会多次重启应用，运行前先保存进度，期间保持设备解锁。每轮为启动、预热和落盘多留 10 秒，如果设备过慢或被打断，脚本会停止，原始数据仍在设备上。
 
 ```sh
-python3 tools/testing/run_ipad_showcase.py --device 'hltt tablet' keep expand expand keep keep expand long
+python3 tools/testing/run_ipad_showcase.py --device '<设备标识>' keep expand expand keep keep expand long
 ```
 
 安装新版后，`devicectl` 可用环境变量在独立进程中直接进入评测。每次会终止当前游戏进程，先保存手动游戏进度。正常桌面启动没有这些变量，仍显示主页。
 
 ```sh
-xcrun devicectl device process launch --device 'hltt tablet' --terminate-existing \
+xcrun devicectl device process launch --device '<设备标识>' --terminate-existing \
   --environment-variables '{"SHOWCASE_RUN":"expand","AUTOMATED_TEST_MUTE_AUDIO":"1"}' \
   com.hultuntao.thelostvoyager.ipad
 ```
