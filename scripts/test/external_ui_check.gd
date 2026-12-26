@@ -20,6 +20,9 @@ func _run() -> void:
 	external._show_saves()
 	await _frames(2)
 	check(external._preview.is_visible_in_tree(), "存档页显示缩略图区域")
+	check(external._preview.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		and is_equal_approx(external._preview.custom_minimum_size.x / external._preview.custom_minimum_size.y, 480.0 / 270.0),
+		"存档预览按完整 16:9 缩略图显示，不裁切")
 	external._confirm.pressed.emit()
 	await _frames(3)
 	check(RpgSaveSlotCatalog.exists("manual_01"), "系统菜单写入手动槽位")

@@ -132,11 +132,11 @@ theme_override_font_sizes/font_size = 32
 text = "选择存档位置"
 
 [node name="Preview" type="TextureRect" parent="Root/Frame/Layout/Body/DetailPanel/Detail"]
-custom_minimum_size = Vector2(360, 202)
+custom_minimum_size = Vector2(480, 270)
 layout_mode = 2
-size_flags_horizontal = 3
+size_flags_horizontal = 4
 expand_mode = 1
-stretch_mode = 6
+stretch_mode = 5
 
 [node name="Info" type="RichTextLabel" parent="Root/Frame/Layout/Body/DetailPanel/Detail"]
 layout_mode = 2
