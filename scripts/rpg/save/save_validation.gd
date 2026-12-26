@@ -1,12 +1,16 @@
 class_name RpgSaveValidation
 extends RefCounted
 
+const CameraZoom := preload("res://scripts/camera/camera_zoom.gd")
+
 static func _whole(row: Dictionary, key: String, lo: int, hi: int) -> bool:
 	return row.get(key) is int and row[key]>=lo and row[key]<=hi
 
 static func check(s: UniverseState) -> String:
 	if s.clock.seconds<0 or s.clock.cycle<0 or s.clock.cycle!=floori(float(s.clock.seconds)/GameClock.PERIOD) 			or s.clock.remainder<0 or s.clock.remainder>=1 or s.ledger.cycle!=s.clock.cycle:
 		return "时钟"
+	if not is_finite(s.camera_zoom) or s.camera_zoom<CameraZoom.MIN or s.camera_zoom>CameraZoom.MAX:
+		return "镜头缩放"
 	if not s.get_well(s.current_well_id) or not s.active_loadout():
 		return "当前位置或舰船"
 	if not s.docked_station_id.is_empty():

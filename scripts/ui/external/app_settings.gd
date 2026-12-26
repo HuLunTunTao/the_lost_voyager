@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## 本机设置读写：音量与全屏。系统菜单修改后立即应用，启动时由首页统一恢复。
+const CameraZoom := preload("res://scripts/camera/camera_zoom.gd")
 
 const PATH := "user://settings.cfg"
 
@@ -30,6 +31,20 @@ static func save_fullscreen(enabled: bool) -> void:
 	var config := ConfigFile.new()
 	config.load(PATH)
 	config.set_value("display", "fullscreen", enabled)
+	config.save(PATH)
+
+
+static func load_arcade_zoom() -> float:
+	var config := ConfigFile.new()
+	if config.load(PATH) != OK:
+		return CameraZoom.MIN
+	return CameraZoom.clamp_zoom(float(config.get_value("camera", "arcade_zoom", CameraZoom.MIN)))
+
+
+static func save_arcade_zoom(value: float) -> void:
+	var config := ConfigFile.new()
+	config.load(PATH)
+	config.set_value("camera", "arcade_zoom", CameraZoom.clamp_zoom(value))
 	config.save(PATH)
 
 

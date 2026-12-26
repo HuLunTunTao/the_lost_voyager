@@ -52,7 +52,7 @@ governance_world rpg_management governance_tax rpg_mvp governance_budget governa
 governance_charter rpg_economy governance_ui enterprise_ui tablet funds shareholder_meeting
 enterprise_merge enterprise_merge_ui civic_duty_plan company_activity shareholder_meeting_ui knowledge_content knowledge_index world_scene organization
 developer_test_points civic_developer_bench knowledge_refresh notification_interaction space_net world_catalog
-save_slot_catalog external_ui
+save_slot_catalog external_ui rpg_camera_zoom
 """.split()
 
 SHORT = (

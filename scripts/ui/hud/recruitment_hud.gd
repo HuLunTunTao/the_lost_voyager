@@ -6,6 +6,7 @@ const PIXEL_FONT: FontFile = preload("res://resource/font/fusion-pixel-12px-mono
 signal upgrade_selected(upgrade_id: String)
 signal replay_requested
 signal home_requested
+signal zoom_pressed
 
 var _status_label: Label
 var _bonus_label: Label
@@ -13,6 +14,7 @@ var _overlay: ColorRect
 var _modal_root: Control
 var _modal: PanelContainer
 var _exit_button: Button
+var _zoom_button: Button
 var _title: Label
 var _hint: Label
 var _offer_buttons: Array[Button] = []
@@ -40,6 +42,8 @@ func show_upgrades(offers: Array[Dictionary], seconds: float) -> void:
 	if _exit_button != null:
 		_exit_button.visible = true
 	_overlay.visible = true
+	if _zoom_button != null:
+		_zoom_button.visible = false
 	_modal.offset_top = -270.0
 	_modal.offset_bottom = 270.0
 	_hide_enemy_indicator()
@@ -61,6 +65,8 @@ func update_choice_time(seconds: float) -> void:
 
 func hide_upgrades() -> void:
 	_overlay.visible = false
+	if _zoom_button != null:
+		_zoom_button.visible = true
 	_offers.clear()
 	if _enemy_indicator != null:
 		_enemy_indicator.bind_unit(subject)
@@ -73,6 +79,8 @@ func show_result(title: String, detail: String) -> void:
 	_overlay.visible = true
 	_modal.offset_top = -165.0
 	_modal.offset_bottom = 165.0
+	if _zoom_button != null:
+		_zoom_button.visible = false
 	_hide_enemy_indicator()
 	_title.text = title
 	_hint.text = detail
@@ -86,6 +94,11 @@ func _hide_enemy_indicator() -> void:
 	if _enemy_indicator != null:
 		_enemy_indicator.visible = false
 		_enemy_indicator.set_process(false)
+
+
+func set_zoom_label(text: String) -> void:
+	if _zoom_button != null:
+		_zoom_button.text = text
 
 
 func _build_run_ui() -> void:
@@ -136,6 +149,16 @@ func _build_run_ui() -> void:
 	add_child(_exit_button)
 	SafeArea.safe_rect_changed.connect(_layout_exit_button)
 	_layout_exit_button()
+	_zoom_button = Button.new()
+	_zoom_button.text = "镜头 1.0x"
+	_zoom_button.custom_minimum_size = Vector2(320, 68)
+	_zoom_button.focus_mode = Control.FOCUS_NONE
+	_zoom_button.add_theme_font_override("font", PIXEL_FONT)
+	_zoom_button.add_theme_font_size_override("font_size", 26)
+	_zoom_button.pressed.connect(func() -> void: zoom_pressed.emit())
+	add_child(_zoom_button)
+	SafeArea.safe_rect_changed.connect(_layout_zoom_button)
+	_layout_zoom_button()
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 18)
 	_modal.add_child(content)
@@ -181,6 +204,16 @@ func _layout_exit_button(_rect: Rect2 = Rect2()) -> void:
 	# 常规宽度下贴在右上状态栏左侧；窄安全区时下移，避免压住左上计时面板。
 	var top := 24.0 if safe.size.x >= 1100.0 else 140.0
 	SafeArea.apply_offsets(_exit_button, Vector4(-548, top, -348, top + 72.0))
+
+
+func _layout_zoom_button(_rect: Rect2 = Rect2()) -> void:
+	if not is_instance_valid(_zoom_button):
+		return
+	_zoom_button.anchor_left = 0.0
+	_zoom_button.anchor_right = 0.0
+	_zoom_button.anchor_top = 0.0
+	_zoom_button.anchor_bottom = 0.0
+	SafeArea.apply_offsets(_zoom_button, Vector4(24, 136, 344, 204))
 
 
 func _on_exit_pressed() -> void:

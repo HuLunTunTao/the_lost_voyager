@@ -2,6 +2,7 @@ class_name UniverseState
 extends RefCounted
 
 ## 单一权威 RPG 运行时状态根对象：跨重力井、2D 空间站与 UI 保持持久化。
+const CameraZoom := preload("res://scripts/camera/camera_zoom.gd")
 
 const INITIAL_CREDITS: int = 1200
 
@@ -62,6 +63,8 @@ var owned_ships: Dictionary = {}
 var _parked_ship_state: Dictionary = {}
 var active_ship_id: StringName = &"starter_fighter"
 var active_ship_hp: int = 800
+## 重力井飞行镜头缩放：a=1.0（普通 RPG 镜头），b=2.8（三阵营混战观察相机的最大放大）。
+var camera_zoom: float = CameraZoom.MIN
 ## RPG 探索模式下默认关闭武器保险，进入高危空域或按快捷键再展开；跨重力井持久化。
 var weapons_armed: bool = false
 ## 四槽武器剩余弹药缓存（-1 表示满弹），用于跃迁/停靠时保持真实弹药状态。

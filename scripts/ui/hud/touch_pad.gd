@@ -71,6 +71,10 @@ func held(button: int) -> bool:
 	return _owners.find_key(button) != null
 
 
+func owns_touch(index: int) -> bool:
+	return _owners.has(index)
+
+
 func has_stick() -> bool:
 	return _buttons.has(0)
 

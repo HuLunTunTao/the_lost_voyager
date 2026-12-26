@@ -5,6 +5,8 @@ const ENEMY_SCENE: PackedScene = preload("res://scene/entity/ship/ship.tscn")
 const CRUISER_SCENE: PackedScene = preload("res://scene/entity/ship/battlecruiser_ship.tscn")
 const PICKUP_SCENE: PackedScene = preload("res://scene/entity/item/recruitment_pickup.tscn")
 const AGGRESSIVE_PROFILE: NpcProfile = preload("res://resource/ship/npc/aggressive.tres")
+const FlightCameraZoom := preload("res://scripts/camera/flight_camera_zoom.gd")
+const AppSettings := preload("res://scripts/ui/external/app_settings.gd")
 const RUN_SECONDS: float = 180.0
 const CHOICE_SECONDS: float = 5.0
 const WAVE_COUNTS: Array[int] = [2, 4, 6, 8, 10]
@@ -19,6 +21,7 @@ enum RunState { FIGHTING, CHOOSING, FINISHED }
 @onready var _background: SpaceBackground = $BackgroundLayer/SpaceBackground
 
 var _hud: RecruitmentHud
+var _camera_zoom := FlightCameraZoom.new()
 var _rng := RandomNumberGenerator.new()
 var _state: RunState = RunState.FIGHTING
 var _time_left: float = RUN_SECONDS
@@ -36,7 +39,7 @@ var _rush_profile: NpcProfile
 
 func _ready() -> void:
 	super._ready()
-	# 镜头缩放保持 1，和重力井一样，避免非整数像素把精灵拉出条纹。
+	# 镜头缩放范围与重力井共用 CameraZoom；连续非整数缩放可能让像素精灵线条错相。
 	_rng.randomize()
 	_rush_profile = AGGRESSIVE_PROFILE.duplicate(true) as NpcProfile
 	_rush_profile.personality = NpcProfile.Personality.AGGRESSIVE
@@ -54,8 +57,66 @@ func _ready() -> void:
 	var camera := get_node_or_null("Camera2D") as Camera2D
 	if camera != null:
 		camera.make_current()
+		_camera_zoom.bind(camera, AppSettings.load_arcade_zoom())
+		_camera_zoom.changed.connect(_on_camera_zoom_changed)
+	if _hud != null:
+		_hud.zoom_pressed.connect(_camera_zoom.toggle)
+		_hud.set_zoom_label(_camera_zoom.label())
+	if PlayerInputService != null and not PlayerInputService.mode_changed.is_connected(_on_input_mode_changed):
+		PlayerInputService.mode_changed.connect(_on_input_mode_changed)
+	if PlayerInputService != null and not PlayerInputService.input_device_changed.is_connected(_on_input_device_changed):
+		PlayerInputService.input_device_changed.connect(_on_input_device_changed)
 	_spawn_next_wave()
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	AppSettings.save_arcade_zoom(_camera_zoom.target())
+	if PlayerInputService != null and PlayerInputService.mode_changed.is_connected(_on_input_mode_changed):
+		PlayerInputService.mode_changed.disconnect(_on_input_mode_changed)
+	if PlayerInputService != null and PlayerInputService.input_device_changed.is_connected(_on_input_device_changed):
+		PlayerInputService.input_device_changed.disconnect(_on_input_device_changed)
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_camera_zoom.reset_pinch()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _state == RunState.FINISHED:
+		return
+	if PlayerInputService.current_mode() != PlayerInputService.InputMode.SPACE_FLIGHT:
+		return
+	if _camera_zoom.handle_input(event):
+		get_viewport().set_input_as_handled()
+
+
+func _on_camera_zoom_changed(_value: float) -> void:
+	if _hud != null:
+		_hud.set_zoom_label(_camera_zoom.label())
+
+
+func set_camera_zoom(value: float, smooth: bool = true) -> void:
+	_camera_zoom.set_target(value, smooth)
+
+
+func toggle_camera_zoom() -> void:
+	_camera_zoom.toggle()
+
+
+func camera_zoom_target() -> float:
+	return _camera_zoom.target()
+
+
+func _on_input_mode_changed(_old_mode: PlayerInputService.InputMode, _new_mode: PlayerInputService.InputMode) -> void:
+	_camera_zoom.reset_pinch()
+
+
+func _on_input_device_changed(_device: InputPrompt.Device, _style: InputPrompt.JoyStyle) -> void:
+	_camera_zoom.reset_pinch()
+	if _hud != null:
+		_hud.set_zoom_label(_camera_zoom.label())
 
 
 func _process(delta: float) -> void:
@@ -63,6 +124,7 @@ func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_2d()
 	if camera != null:
 		(_background.material as ShaderMaterial).set_shader_parameter("offset", camera.global_position)
+	_camera_zoom.tick(delta)
 	if _state == RunState.FINISHED:
 		return
 	_time_left = maxf(0.0, _time_left - delta)
@@ -289,6 +351,8 @@ func _finish(won: bool, title: String) -> void:
 	if _state == RunState.FINISHED:
 		return
 	_state = RunState.FINISHED
+	_camera_zoom.set_target(_camera_zoom.target(), false)
+	AppSettings.save_arcade_zoom(_camera_zoom.target())
 	var completed := _wave if won else _wave - 1
 	var detail := "守住 %d / %d 波 · 击毁 %d 艘敌舰 · 用时 %d 秒" % [
 		completed, WAVE_COUNTS.size(), _kills, int(RUN_SECONDS - _time_left)

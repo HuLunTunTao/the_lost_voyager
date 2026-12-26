@@ -5,6 +5,7 @@ signal organization_requested(subject: String)
 ## 仅用于调试构建的 RPG 运行时工具；背景改动保留到离开当前重力井。
 const EntityMap := preload("res://scripts/debug/rpg_entity_map.gd")
 const EntityMarker := preload("res://scripts/debug/rpg_entity_marker.gd")
+const CameraZoom := preload("res://scripts/camera/camera_zoom.gd")
 ## 预设外观由对应场景负责；新增预设时在此登记，确保导出时也包含场景。
 const CELESTIAL_PRESETS: Array[Dictionary] = [
 	{"name": "蓝绿行星", "scene": preload("res://scene/vfx/celestial_presets/blue_world.tscn")},
@@ -325,10 +326,26 @@ func _build_navigation(tabs: TabContainer) -> void:
 	_free_toggle = free
 	free.text = "自由视角（WASD 平移）"
 	navigation.add_child(free)
-	free.toggled.connect(func(on: bool) -> void: free_camera = on)
 	_label(navigation, "视角缩放")
-	var zoom := _spin(navigation, 0.2, 3.0, 0.05, camera.zoom.x)
-	zoom.value_changed.connect(func(value: float) -> void: camera.zoom = Vector2(value, value))
+	var zoom := _spin(navigation, CameraZoom.MIN, CameraZoom.MAX, 0.05, camera.zoom.x)
+	zoom.value_changed.connect(func(value: float) -> void:
+		if free_camera:
+			camera.zoom = Vector2(value, value)
+		elif ground != null and ground.has_method("set_camera_zoom"):
+			ground.call("set_camera_zoom", value)
+		else:
+			camera.zoom = Vector2(value, value))
+	free.toggled.connect(func(on: bool) -> void:
+		free_camera = on
+		zoom.min_value = 0.2 if on else CameraZoom.MIN
+		zoom.max_value = 3.0 if on else CameraZoom.MAX
+		if on:
+			zoom.set_value_no_signal(camera.zoom.x)
+		elif ground != null and ground.has_method("camera_zoom_target"):
+			var target := float(ground.call("camera_zoom_target"))
+			if ground.has_method("set_camera_zoom"):
+				ground.call("set_camera_zoom", target, false)
+			zoom.set_value_no_signal(target))
 	_button(navigation, "视角回到飞船", func() -> void: camera.global_position = ship.global_position)
 
 

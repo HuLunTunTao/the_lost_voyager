@@ -13,6 +13,7 @@ const PROMPT_BANNER_SCENE: PackedScene = preload("res://scene/ui/hud/well_prompt
 const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf")
 const DeveloperTools := preload("res://scripts/debug/rpg_developer_tools.gd")
 const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
+const FlightCameraZoom := preload("res://scripts/camera/flight_camera_zoom.gd")
 
 const STATION_POSITION: Vector2 = Vector2(-360.0, 0.0)
 const JUMP_GATE_POSITION: Vector2 = Vector2(1760.0, 0.0)
@@ -56,6 +57,7 @@ var _configured_well_id: StringName
 var _top_bar: RpgTopBar
 var _weapon_btn: Button
 var _tablet_btn: Button
+var _zoom_btn: Button
 var _prompt_panel: WellPromptBanner
 var _guide_layer: Control
 var _rescue_panel: PanelContainer
@@ -66,6 +68,8 @@ var _raid_btn: Button
 var _raid_target: StringName
 var _enclave_marker: EnclaveRosterMarker
 var _enclave_button: Button
+var _camera_zoom := FlightCameraZoom.new()
+var _camera_zoom_initialized: bool = false
 
 
 ## 入树前由 SceneManager 注入本次切换的会话与目标井；不改会话、不连信号、不生成实体。
@@ -116,10 +120,16 @@ func _ready() -> void:
 	nebula = _well.nebula.duplicate() as NebulaSettings if _well.nebula != null else NebulaSettings.new()
 	super._ready()
 	PlayerInputService.touch_action.connect(_touch_action)
+	if not PlayerInputService.mode_changed.is_connected(_on_input_mode_changed):
+		PlayerInputService.mode_changed.connect(_on_input_mode_changed)
 	_background.shader_material().set_shader_parameter("bg_color", _well.ambient_tint)
 	_spawn_celestials()
 	_spawn_station_and_gate()
 	_spawn_player_ship()
+	_camera_zoom.bind(_camera, _state.camera_zoom)
+	_camera_zoom.changed.connect(_on_camera_zoom_changed)
+	_state.camera_zoom = _camera_zoom.target()
+	_camera_zoom_initialized = true
 	if _well.well_id==CivilianOperations.FIELD:
 		var beacon := preload("res://scene/world/civilian_field_marker.tscn").instantiate() as CivilianFieldMarker
 		beacon.position = Vector2(220,-160)
@@ -174,18 +184,25 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if _state:
+		if _camera_zoom_initialized:
+			_state.camera_zoom = _camera_zoom.target()
 		if _state.well_changed.is_connected(_on_well_changed): _state.well_changed.disconnect(_on_well_changed)
 		if _state.market_changed.is_connected(_refresh_overlay_text): _state.market_changed.disconnect(_refresh_overlay_text)
 	if PlayerInputService != null and PlayerInputService.input_device_changed.is_connected(_on_input_device_changed):
 		PlayerInputService.input_device_changed.disconnect(_on_input_device_changed)
+	if PlayerInputService != null and PlayerInputService.mode_changed.is_connected(_on_input_mode_changed):
+		PlayerInputService.mode_changed.disconnect(_on_input_mode_changed)
 
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	# 镜头缩放保持 1。站和星门是 2 倍精灵，这样每个纹素正好 2 个屏幕像素；0.85 会让内部线条错相成条纹。
+	# 相机位置在物理帧之间插值；缩放由 _advance_camera_zoom 按目标平滑推进。
+	# 连续非整数缩放可能让 2 倍像素的站/星门内部线条错相，这是连续缩放的已知取舍。
 	if is_instance_valid(_player) and _camera != null and (not is_instance_valid(_developer_tools) or not _developer_tools.free_camera):
 		var target := _previous_player_position.lerp(_player.global_position, Engine.get_physics_interpolation_fraction())
 		_camera.global_position = _camera.global_position.lerp(target, minf(1.0, delta * 8.0))
+	if _camera != null and (not is_instance_valid(_developer_tools) or not _developer_tools.free_camera):
+		_camera_zoom.tick(delta)
 	if _background != null and _camera != null:
 		_background.shader_material().set_shader_parameter("offset", _camera.global_position)
 	if is_instance_valid(_player):
@@ -234,6 +251,9 @@ func _open_shortcut(page: StringName) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if PlayerInputService.current_mode() != PlayerInputService.InputMode.SPACE_FLIGHT:
 		return
+	if _camera_zoom.handle_input(event):
+		_mark_input_handled()
+		return
 	if PlayerInputService.is_event_action(event, &"raid") and _raid_btn.visible:
 		_mark_input_handled()
 		_raid()
@@ -270,6 +290,52 @@ func _mark_input_handled() -> void:
 	var vp := get_viewport()
 	if vp != null:
 		vp.set_input_as_handled()
+
+
+func set_camera_zoom(value: float, smooth: bool = true) -> void:
+	_camera_zoom.set_target(value, smooth)
+
+
+func toggle_camera_zoom() -> void:
+	_camera_zoom.toggle()
+
+
+func camera_zoom_target() -> float:
+	return _camera_zoom.target()
+
+
+func _refresh_zoom_label() -> void:
+	if _zoom_btn != null:
+		var label := _camera_zoom.label()
+		if _zoom_btn.text != label:
+			_zoom_btn.text = label
+
+
+func _on_camera_zoom_changed(value: float) -> void:
+	if _state != null:
+		_state.camera_zoom = value
+	_refresh_zoom_label()
+
+
+func _apply_camera_zoom_axis(axis: float, delta: float) -> void:
+	_camera_zoom.apply_axis(axis, delta)
+
+
+func _advance_camera_zoom(delta: float) -> void:
+	_camera_zoom.advance(delta)
+
+
+func _reset_pinch() -> void:
+	_camera_zoom.reset_pinch()
+
+
+func _on_input_mode_changed(_old_mode: PlayerInputService.InputMode, _new_mode: PlayerInputService.InputMode) -> void:
+	_reset_pinch()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_reset_pinch()
 
 
 func toggle_player_weapons() -> bool:
@@ -700,6 +766,7 @@ func _build_overlay_ui() -> void:
 	_weapon_btn = _top_bar.add_action("", func() -> void: toggle_player_weapons())
 	_tablet_btn = _top_bar.add_action("", func() -> void: open_tablet(&"", _can_jump_now()))
 	_tablet_btn.add_theme_color_override("font_color", Color("#efbb69"))
+	_zoom_btn = _top_bar.add_action("", func() -> void: toggle_camera_zoom())
 	_raid_btn = _top_bar.add_action("", _raid)
 	_raid_btn.visible = false
 	_raid_btn.add_theme_color_override("font_color", Color.SALMON)
@@ -725,6 +792,7 @@ func _refresh_overlay_text() -> void:
 		_weapon_btn.add_theme_color_override("font_color", Color("#ff9772") if armed else Color("#92cbb0"))
 	if _tablet_btn != null:
 		_tablet_btn.text = "平板 %s" % InputPrompt.bracket(&"tablet")
+	_refresh_zoom_label()
 
 
 func _update_prompt_banner() -> void:
@@ -791,6 +859,7 @@ func _on_tablet_repaired() -> void:
 
 
 func _on_input_device_changed(_device: InputPrompt.Device, _style: InputPrompt.JoyStyle) -> void:
+	_reset_pinch()
 	_refresh_overlay_text()
 	_update_prompt_banner()
 

@@ -1,6 +1,7 @@
 class_name RpgSaveStore
 extends RefCounted
 
+const CameraZoom := preload("res://scripts/camera/camera_zoom.gd")
 const SLOT := "user://voyager_rpg_v1.sav"
 const CIVIC_BENCH_EPHEMERAL := &"debug_civic_bench_ephemeral"
 const MAGIC := 0x56524731
@@ -23,6 +24,10 @@ const REPUTATION_VERSION := 2
 const LEGACY_VERSION := 1
 const MAX_BYTES := 48 * 1024 * 1024
 const HEADER := 44
+const PAYLOAD_KEYS: Array[String] = [
+	"state", "universe", "catalog", "world", "fitting", "rng_seed", "rng_state",
+	"messages", "favorites", "recent", "slot_metadata", "camera_zoom",
+]
 
 static func _fail(text: String) -> Dictionary:
 	return {"ok":false,"reason":text}
@@ -55,15 +60,20 @@ static func snapshot(s: UniverseState, metadata: Dictionary = {}) -> Dictionary:
 	return {"ok":true,"data":{"state":value,"universe":s.universe_key,"catalog":RpgSaveWorld.catalog(s),
 		"world":world,"fitting":fitting,"rng_seed":s.economy.rng.seed,"rng_state":s.economy.rng.state,
 		"messages":_refs(s.tablet.messages),"favorites":bookmarks.favorites,"recent":bookmarks.recent,
-		"slot_metadata":metadata}}
+		"slot_metadata":metadata,"camera_zoom":s.camera_zoom}}
 
 static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	if version not in [VERSION,PUBLIC_RACK_VERSION,PRIVATE_FORGE_VERSION] and (version<LEGACY_VERSION or version>ORE_LIFT_VERSION): return _fail("未支持的存档版本")
 	var legacy := version==LEGACY_VERSION
-	if not data is Dictionary or data.size() not in [10,11] or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
+	if not data is Dictionary or data.size() not in [10,11,12] or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
 		return _fail("存档主结构无效")
 	if data.has("slot_metadata") and not data.slot_metadata is Dictionary:
 		return _fail("存档槽位信息无效")
+	for key in data:
+		if key not in PAYLOAD_KEYS:
+			return _fail("存档主结构无效")
+	if data.has("camera_zoom") and (not (data.camera_zoom is float or data.camera_zoom is int) or not is_finite(float(data.camera_zoom))):
+		return _fail("存档镜头缩放无效")
 	# Version adapters rewrite nested records; a failed load must leave the caller's
 	# snapshot available for retry, inspection or an independent conversion.
 	if version < VERSION:
@@ -246,6 +256,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	if version<CIVIC_VERSION: candidate.civic_affairs.setup(candidate)
 	if not _restore_refs(candidate.tablet.messages,data.messages):
 		return _fail("存档通知引用无效")
+	candidate.camera_zoom = float(data.get("camera_zoom", CameraZoom.MIN))
 	var offer := candidate.enterprise.offer
 	if not offer.is_empty():
 		var matched := false

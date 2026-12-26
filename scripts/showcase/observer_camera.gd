@@ -1,6 +1,7 @@
 extends Camera2D
 
 ## 调试观测者：观察 / 跟踪 / 操作。观察时不显示玩家 HUD；左键选舰或炮塔。
+const CameraZoom := preload("res://scripts/camera/camera_zoom.gd")
 
 enum Mode { OBSERVE, FOLLOW, CONTROL }
 
@@ -17,10 +18,10 @@ const _Notify := preload("res://scripts/ui/hud/notification_hud.gd")
 @export var move_speed: float = 520.0
 @export var sprint_multiplier: float = 2.6
 @export var double_tap_ms: int = 280
-@export var zoom_step: float = 1.14
+@export var zoom_step: float = CameraZoom.STEP
 @export var zoom_min: float = 0.18
-@export var zoom_max: float = 2.8
-@export var zoom_smooth: float = 10.0
+@export var zoom_max: float = CameraZoom.MAX
+@export var zoom_smooth: float = CameraZoom.SMOOTH
 @export var pick_radius: float = 72.0
 @export var player_hud_path: NodePath = NodePath("../PlayerHud")
 @export var census_hud_path: NodePath = NodePath("../CombatCensusHud")
@@ -163,7 +164,7 @@ func _is_zoom_out_key(key: InputEventKey) -> bool:
 func _process(delta: float) -> void:
 	if _subject_gone():
 		_observe()
-	var z := lerpf(zoom.x, _target_zoom, 1.0 - exp(-zoom_smooth * delta))
+	var z := CameraZoom.smooth(zoom.x, _target_zoom, delta, zoom_smooth)
 	zoom = Vector2(z, z)
 	if mode != Mode.OBSERVE and is_instance_valid(subject) and subject is Node2D:
 		global_position = (subject as Node2D).global_position

@@ -121,6 +121,7 @@ const ROOT_AUTHORED := {
 const ROOT_ENVELOPE := {
 	"universe_key": "顶层 universe 检查本地世界标识",
 	"wells": "本地作者井为基底，catalog 核对 ID；world 叠加玩家可编辑的站点与井数据",
+	"camera_zoom": "顶层载荷可选字段 camera_zoom；旧档缺省 1.0",
 }
 # 这些与目录相关的实例事实不能从默认配置或当前投影推回，必须恰好保存一次。
 const ROOT_FACTS := {

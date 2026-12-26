@@ -148,7 +148,8 @@ static func slot_label(index: int) -> String:
 static func action_label(action_id: StringName) -> String:
 	if last_device == Device.TOUCH:
 		return {&"move": "摇杆", &"thrust": "推进", &"brake": "刹车", &"interact": "交互",
-			&"space_interact": "交互", &"toggle_weapons": "武器", &"cancel": "返回"}.get(action_id, "点击")
+			&"space_interact": "交互", &"toggle_weapons": "武器", &"cancel": "返回",
+			&"camera_zoom": "捏合"}.get(action_id, "点击")
 	if action_id == &"open_notification" or action_id == &"dismiss_notification":
 		return _mapped_label(action_id)
 	if last_device == Device.KEYBOARD:
@@ -169,6 +170,8 @@ static func action_label(action_id: StringName) -> String:
 				return "Q"
 			&"tab_next":
 				return "E"
+			&"camera_zoom":
+				return "+/-"
 			&"move":
 				return "WASD"
 			&"thrust":
@@ -199,6 +202,8 @@ static func action_label(action_id: StringName) -> String:
 					return "L1"
 				&"tab_next":
 					return "R1"
+				&"camera_zoom":
+					return "L1"
 				&"move":
 					return "左摇杆"
 				&"thrust":
@@ -225,6 +230,8 @@ static func action_label(action_id: StringName) -> String:
 					return "L"
 				&"tab_next":
 					return "R"
+				&"camera_zoom":
+					return "L"
 				&"move":
 					return "左摇杆"
 				&"thrust":
@@ -251,6 +258,8 @@ static func action_label(action_id: StringName) -> String:
 					return "LB"
 				&"tab_next":
 					return "RB"
+				&"camera_zoom":
+					return "LB"
 				&"move":
 					return "左摇杆"
 				&"thrust":

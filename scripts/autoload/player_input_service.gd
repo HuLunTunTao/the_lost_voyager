@@ -338,6 +338,13 @@ func throttle_strength() -> float:
 	return _pedal_strength(&"throttle_mouse", &"throttle_joy")
 
 
+func camera_zoom_axis() -> float:
+	if _effective_mode != InputMode.SPACE_FLIGHT:
+		return 0.0
+	var action := _actions.get(&"camera_zoom_axis") as GUIDEAction
+	return action.value_axis_1d if action != null else 0.0
+
+
 func _pedal_strength(mouse: StringName, trigger: StringName) -> float:
 	if _effective_mode != InputMode.SPACE_FLIGHT:
 		return 0.0
@@ -474,9 +481,10 @@ func _build_space_context() -> void:
 	_add_action(_space_context, &"aim_mouse", GUIDEAction.GUIDEActionValueType.AXIS_2D, [_mouse_position_input()])
 	_add_action(_space_context, &"aim_stick", GUIDEAction.GUIDEActionValueType.AXIS_2D, [_left_stick_input()])
 	_add_action(_space_context, &"throttle_mouse", GUIDEAction.GUIDEActionValueType.BOOL, [_mouse_button_input(MOUSE_BUTTON_LEFT)])
-	_add_action(_space_context, &"throttle_joy", GUIDEAction.GUIDEActionValueType.AXIS_1D, [_trigger_input(JOY_AXIS_TRIGGER_RIGHT)])
+	_add_action(_space_context, &"throttle_joy", GUIDEAction.GUIDEActionValueType.AXIS_1D, [_joy_axis_input(JOY_AXIS_TRIGGER_RIGHT)])
 	_add_action(_space_context, &"brake_mouse", GUIDEAction.GUIDEActionValueType.BOOL, [_mouse_button_input(MOUSE_BUTTON_RIGHT)])
-	_add_action(_space_context, &"brake_joy", GUIDEAction.GUIDEActionValueType.AXIS_1D, [_trigger_input(JOY_AXIS_TRIGGER_LEFT)])
+	_add_action(_space_context, &"brake_joy", GUIDEAction.GUIDEActionValueType.AXIS_1D, [_joy_axis_input(JOY_AXIS_TRIGGER_LEFT)])
+	_add_action(_space_context, &"camera_zoom_axis", GUIDEAction.GUIDEActionValueType.AXIS_1D, [_joy_axis_input(JOY_AXIS_RIGHT_Y)])
 
 	var keyboard_keys: Array[Key] = [KEY_Q, KEY_W, KEY_E, KEY_R]
 	var joy_buttons: Array[JoyButton] = [JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_A, JOY_BUTTON_B]
@@ -647,7 +655,7 @@ func _left_stick_input() -> GUIDEInputJoyAxis2D:
 	return input
 
 
-func _trigger_input(axis: JoyAxis) -> GUIDEInputJoyAxis1D:
+func _joy_axis_input(axis: JoyAxis) -> GUIDEInputJoyAxis1D:
 	var input := GUIDEInputJoyAxis1D.new()
 	input.axis = axis
 	_joy_inputs.append(input)
