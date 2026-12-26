@@ -31,6 +31,23 @@
 
 空间站与炮塔素材商用前需复核许可。
 
+### 星门能量面着色器
+
+2026-12-27 为星门门洞加入能量面（`GatePortal`）。候选着色器来自 godotshaders.com，按决定保留 4 种样式（第 3 个候选 Portals 与旧版自绘 CLASSIC 已移除），许可与作者见 [THIRDPARTY.md](../THIRDPARTY.md)。
+
+| 文件 | 描述 | 用途 | 来源 |
+|---|---|---|---|
+| [gate_portal_swirling.gdshader](../resource/shader/fx/gate/gate_portal_swirling.gdshader) | 程序化螺旋臂 + 能量云 + 火花，原生 `appear` 开合闪光 | 在用 · 样式 `SWIRLING` | pixeldreamerstudio，MIT |
+| [gate_portal_swirl.gdshader](../resource/shader/fx/gate/gate_portal_swirl.gdshader) | 极坐标噪声旋涡 + 发光边，轻量 | 在用 · 样式 `SWIRL` | quangtran，CC0 |
+| [gate_portal_texture_vortex.gdshader](../resource/shader/fx/gate/gate_portal_texture_vortex.gdshader) | 星云贴图扭转 + 呼吸 + 滚动 | 在用 · 样式 `TEXTURE_VORTEX` | Stinkysunstep，MIT |
+| [gate_portal_wormhole.gdshader](../resource/shader/fx/gate/gate_portal_wormhole.gdshader) | 事件视界亮环 + 湍流 + 星点，原生 `activity` | 在用 · 默认样式 `WORMHOLE` | hoxsec，CC0 |
+| `sprite/jump_gate/portal_noise.png` | 512×512 灰度无缝周期 FBM 噪声 | `SWIRL` 的 `portal_noise_texture` | `tools/generate_portal_noise.py` 生成 |
+| `sprite/jump_gate/portal_cloud.png` | 512×512 无缝星云贴图（蓝紫 → 青白） | `TEXTURE_VORTEX` 的 `portal_texture` | `tools/generate_portal_noise.py` 生成 |
+
+各样式对应材质模板在 `resource/shader/fx/gate/gate_portal_*_material.tres`；预览/录屏场景为 `scene/test/gate_portal_preview.tscn`。4 个着色器均追加了项目自写的像素风格化辅助函数与 `pixel_grid` / `color_levels` uniform（按像素块中心采样并可选量化颜色）。
+
+统一配置由 [gate_portal_profile.gd](../scripts/entity/world/gate_portal_profile.gd)（`GatePortalProfile`）封装：样式、四色调色板、`flow_scale` / `energy_scale` / `twist_scale` / `activity_boost` 效果倍率与像素风格化（默认 64 块、不量化颜色）。各星门在 `resource/portal_profiles/<well_id>.tres` 配置不同颜色与效果，并在 `scene/world/wells/<well_id>.tscn` 的 `MainGate` 上绑定；`default.tres` 为未覆盖时的默认配置。
+
 ## 角色、舰船与特效
 
 | 文件 | 描述与用途 | 来源 |

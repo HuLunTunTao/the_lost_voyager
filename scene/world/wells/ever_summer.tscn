@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://scene/entity/building/space_station.tscn" id="space_station"]
 [ext_resource type="PackedScene" path="res://scene/entity/building/station_trident.tscn" id="station_trident"]
 [ext_resource type="PackedScene" path="res://scene/entity/world/gate_crescent.tscn" id="gate_crescent"]
+[ext_resource type="Resource" path="res://resource/portal_profiles/ever_summer.tres" id="GateProfile"]
 
 [sub_resource type="Resource" id="Nebula"]
 script = ExtResource("Nebula")
@@ -120,3 +121,4 @@ portal_print = false
 entity_id = &"main_gate"
 display_name = "日晷星门"
 position = Vector2(-1630, 485)
+portal_profile = ExtResource("GateProfile")

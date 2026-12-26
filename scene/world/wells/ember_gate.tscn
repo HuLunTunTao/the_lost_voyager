@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" path="res://scene/entity/building/station_trident.tscn" id="station_trident"]
 [ext_resource type="PackedScene" path="res://scene/entity/building/station_cross.tscn" id="station_cross"]
 [ext_resource type="PackedScene" path="res://scene/entity/world/gate_hexagon.tscn" id="gate_hexagon"]
+[ext_resource type="Resource" path="res://resource/portal_profiles/ember_gate.tres" id="GateProfile"]
 
 [sub_resource type="Resource" id="Nebula"]
 script = ExtResource("Nebula")
@@ -107,3 +108,4 @@ portal_print = false
 entity_id = &"main_gate"
 display_name = "余烬星门"
 position = Vector2(-510, 1450)
+portal_profile = ExtResource("GateProfile")

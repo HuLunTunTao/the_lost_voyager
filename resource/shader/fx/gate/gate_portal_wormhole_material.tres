@@ -1,0 +1,27 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://resource/shader/fx/gate/gate_portal_wormhole.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/radius = 0.42
+shader_parameter/black_core = 0.19
+shader_parameter/inner_ring = 0.27
+shader_parameter/edge_softness = 0.025
+shader_parameter/rotation_speed = 0.22
+shader_parameter/turbulence_speed = 0.32
+shader_parameter/swirl_strength = 4.2
+shader_parameter/turbulence_scale = 9.0
+shader_parameter/turbulence_amount = 0.62
+shader_parameter/center_color = Color(0.001, 0.005, 0.012, 1)
+shader_parameter/deep_blue = Color(0.005, 0.055, 0.12, 1)
+shader_parameter/blue = Color(0, 0.28, 0.58, 1)
+shader_parameter/bright_blue = Color(0.05, 0.72, 1, 1)
+shader_parameter/cyan = Color(0.25, 0.94, 1, 1)
+shader_parameter/glow_strength = 1.65
+shader_parameter/cloud_brightness = 1.15
+shader_parameter/star_density = 0.12
+shader_parameter/star_brightness = 1.6
+shader_parameter/pulse_strength = 0.055
+shader_parameter/pulse_speed = 1.15
+shader_parameter/activity = 0.0

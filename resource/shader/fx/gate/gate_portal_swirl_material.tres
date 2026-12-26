@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://resource/shader/fx/gate/gate_portal_swirl.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://resource/sprite/jump_gate/portal_noise.png" id="2_noise"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/portal_noise_texture = ExtResource("2_noise")
+shader_parameter/speed = 0.3
+shader_parameter/power_stregth = 0.3
+shader_parameter/portal_dark_color = Color(0.15, 0, 0.3, 1)
+shader_parameter/portal_bright_color = Color(0.3, 0.9, 1, 1)
+shader_parameter/twist_strength = 3.0
+shader_parameter/rim_color_stregth = 2.0
+shader_parameter/rim_color_source = Color(0.55, 0.85, 1, 1)

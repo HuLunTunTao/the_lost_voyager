@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://resource/shader/fx/gate/gate_portal_texture_vortex.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://resource/sprite/jump_gate/portal_cloud.png" id="2_cloud"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/portal_texture = ExtResource("2_cloud")
+shader_parameter/portal_tint = Color(1, 1, 1, 1)
+shader_parameter/vortex_effect_radius = 0.5
+shader_parameter/twist_strength = 8.0
+shader_parameter/pulsation_speed = 0.7
+shader_parameter/breath_magnitude = 0.05
+shader_parameter/overall_rotation_speed = 0.25
+shader_parameter/texture_scroll_speed_x = 0.08
+shader_parameter/texture_scroll_speed_y = 0.03
+shader_parameter/edge_softness = 0.06

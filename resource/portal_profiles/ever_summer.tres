@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="GatePortalProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/entity/world/gate_portal_profile.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+style = 1
+primary_color = Color(0.01, 0.09, 0.04, 1)
+secondary_color = Color(0.58, 0.95, 0.42, 1)
+accent_color = Color(1.0, 0.93, 0.48, 1)
+core_color = Color(0.001, 0.005, 0.012, 1)
+flow_scale = 0.9
+energy_scale = 1.05
+twist_scale = 0.95
+activity_boost = 1.0
+pixelated = true
+pixel_blocks = 64
+color_levels = 0

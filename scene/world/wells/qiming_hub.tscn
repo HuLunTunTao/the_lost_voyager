@@ -9,6 +9,7 @@
 [ext_resource type="Script" uid="uid://ci815csflbu5d" path="res://scripts/rpg/well_visual_config.gd" id="Visual"]
 [ext_resource type="Script" path="res://scripts/rpg/knowledge/knowledge_notes.gd" id="Notes"]
 [ext_resource type="Script" path="res://scripts/rpg/well_initial_config.gd" id="Well"]
+[ext_resource type="Resource" path="res://resource/portal_profiles/qiming_hub.tres" id="GateProfile"]
 
 [sub_resource type="Resource" id="Nebula"]
 script = ExtResource("Nebula")
@@ -113,3 +114,4 @@ portal_print = false
 entity_id = &"main_gate"
 display_name = "启明港星门"
 position = Vector2(1760, 0)
+portal_profile = ExtResource("GateProfile")

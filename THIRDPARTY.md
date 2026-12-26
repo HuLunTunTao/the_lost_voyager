@@ -35,6 +35,28 @@ release 2026.11.10 (12px monospaced, Simplified Chinese).
 The font is licensed under the SIL Open Font License 1.1.
 See `resource/font/fusion-pixel-OFL.txt`.
 
+## Gate portal shaders
+
+Four portal shaders under `resource/shader/fx/gate/` are adapted from
+godotshaders.com for the jump gate energy surface (the Portals shader was
+evaluated and removed). Their shader bodies are kept as published; adaptations
+add attribution headers, a shared `open_amount` uniform (and `activity` where
+the original had none) for open/close and boost, set the previously unset
+`rim_color_source` in the swirl material, and append project-written
+pixel-stylization helpers (`pixel_grid`, `color_levels`, `pixel_snap()`,
+`quantize_color()`).
+
+| This repo | Upstream | Author | License |
+| --- | --- | --- | --- |
+| `gate_portal_swirling.gdshader` | [Swirling Portal (2D, procedural, open / close)](https://godotshaders.com/shader/swirling-portal-2d-procedural-open-close/) | pixeldreamerstudio | MIT |
+| `gate_portal_swirl.gdshader` | [swirl portal](https://godotshaders.com/shader/swirl-portal/) | quangtran | CC0 1.0 |
+| `gate_portal_texture_vortex.gdshader` | [2D Swirling Vortex Portal](https://godotshaders.com/shader/2d-swirling-vortex-portal/) | Stinkysunstep | MIT |
+| `gate_portal_wormhole.gdshader` | [Wormhole / Blackhole](https://godotshaders.com/shader/wormhole-blackhole/) | hoxsec | CC0 1.0 |
+
+The seamless textures `resource/sprite/jump_gate/portal_noise.png` and
+`portal_cloud.png` are generated in-house by `tools/generate_portal_noise.py`.
+No upstream images, videos or demo assets are included.
+
 ## 2d Nebula Shader
 
 The cloud shading in `resource/shader/space/space_background.gdshader` is
