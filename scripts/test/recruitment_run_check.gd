@@ -59,6 +59,8 @@ func _run_check() -> void:
 	_Assert.keep(not (_ground.get_node_or_null("CelestialLayer/PlanetParallax/SpacePlanet") == null or _ground.get_node_or_null("CelestialLayer/StarParallax/SpaceStar") == null), "earth or sun background missing", _failures)
 	_Assert.keep(not (_ground.get_node_or_null("Camera2D") == null), "fixed arena camera missing", _failures)
 	_Assert.keep(not (hud == null or hud.subject != player), "player HUD not bound", _failures)
+	_Assert.keep(hud != null and hud._exit_button != null and hud._exit_button.visible and hud._exit_button.text == "退出挑战",
+		"challenge exit button missing", _failures)
 	_Assert.keep(not (int(_ground.get("_wave")) != 1 or int(_ground.get("_remaining")) != 2), "first wave not spawned", _failures)
 	for child in enemies.get_children():
 		var enemy := child as Ship

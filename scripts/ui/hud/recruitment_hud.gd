@@ -12,6 +12,7 @@ var _bonus_label: Label
 var _overlay: ColorRect
 var _modal_root: Control
 var _modal: PanelContainer
+var _exit_button: Button
 var _title: Label
 var _hint: Label
 var _offer_buttons: Array[Button] = []
@@ -36,6 +37,8 @@ func set_run_status(seconds_left: float, wave: int, total_waves: int, enemies_le
 
 func show_upgrades(offers: Array[Dictionary], seconds: float) -> void:
 	_offers = offers
+	if _exit_button != null:
+		_exit_button.visible = true
 	_overlay.visible = true
 	_modal.offset_top = -270.0
 	_modal.offset_bottom = 270.0
@@ -65,6 +68,8 @@ func hide_upgrades() -> void:
 
 func show_result(title: String, detail: String) -> void:
 	_offers.clear()
+	if _exit_button != null:
+		_exit_button.visible = false
 	_overlay.visible = true
 	_modal.offset_top = -165.0
 	_modal.offset_bottom = 165.0
@@ -120,6 +125,17 @@ func _build_run_ui() -> void:
 	_modal.offset_bottom = 270.0
 	_modal.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.07, 0.13, 0.98)))
 	_modal_root.add_child(_modal)
+	# 战斗中的退出入口放在遮罩之上，强化选择和结算时也能直接回到首页。
+	_exit_button = Button.new()
+	_exit_button.text = "退出挑战"
+	_exit_button.custom_minimum_size = Vector2(200, 72)
+	_exit_button.focus_mode = Control.FOCUS_NONE
+	_exit_button.add_theme_font_override("font", PIXEL_FONT)
+	_exit_button.add_theme_font_size_override("font_size", 28)
+	_exit_button.pressed.connect(_on_exit_pressed)
+	add_child(_exit_button)
+	SafeArea.safe_rect_changed.connect(_layout_exit_button)
+	_layout_exit_button()
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 18)
 	_modal.add_child(content)
@@ -152,6 +168,23 @@ func _build_run_ui() -> void:
 func _layout_modal_root(_rect: Rect2 = Rect2()) -> void:
 	if is_instance_valid(_modal_root):
 		SafeArea.apply_offsets(_modal_root, Vector4.ZERO)
+
+
+func _layout_exit_button(_rect: Rect2 = Rect2()) -> void:
+	if not is_instance_valid(_exit_button):
+		return
+	_exit_button.anchor_left = 1.0
+	_exit_button.anchor_right = 1.0
+	_exit_button.anchor_top = 0.0
+	_exit_button.anchor_bottom = 0.0
+	var safe := SafeArea.rect_for(get_viewport())
+	# 常规宽度下贴在右上状态栏左侧；窄安全区时下移，避免压住左上计时面板。
+	var top := 24.0 if safe.size.x >= 1100.0 else 140.0
+	SafeArea.apply_offsets(_exit_button, Vector4(-548, top, -348, top + 72.0))
+
+
+func _on_exit_pressed() -> void:
+	home_requested.emit()
 
 
 func _on_upgrade_pressed(index: int) -> void:
