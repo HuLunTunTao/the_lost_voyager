@@ -31,7 +31,7 @@ func replenishment(s: UniverseState) -> Dictionary:
 ## 银环出厂批次只接受实际到料、具名买方与在站值守船；报价不改库存、账本或产权。
 func factory_quote(s: UniverseState, company: StringName, ship_id: StringName) -> Dictionary:
 	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
-	var plan := s.civic_affairs.plans.get(company) as CivicDutyPlan
+	var plan := s.civic_affairs.plans.get(ship_id) as CivicDutyPlan
 	var market := s.market_for(DEST)
 	var co := s.enterprise.company(s,company)
 	var seller := s.get_station_operator(DEST)
@@ -39,7 +39,7 @@ func factory_quote(s: UniverseState, company: StringName, ship_id: StringName) -
 		return _reply(false,"只有当值经理可为本企业货船办理出厂交接")
 	if not ship or ship.phase!=ConvoyState.Phase.DOCKED or ship.station!=DEST or ship.well!=s.station_well(DEST):
 		return _reply(false,"货船须实际停靠银环能源站")
-	if not plan or not plan.enabled or plan.ship!=ship_id:
+	if not plan or not plan.enabled or plan.ship!=ship_id or plan.company!=company:
 		return _reply(false,"须先为该船登记合法值守班表")
 	if plan.held!=0:
 		return _reply(false,"本班受控库存尚有 %d 组电池，先完成实耗再下新批次" % plan.held)
@@ -82,7 +82,7 @@ func buy_factory_batch(s: UniverseState, actor: StringName, company: StringName,
 		return q
 	var quote := q.quote as RegionalSaleQuote
 	var market := s.market_for(DEST)
-	var plan := s.civic_affairs.plans.get(company) as CivicDutyPlan
+	var plan := s.civic_affairs.plans.get(ship_id) as CivicDutyPlan
 	var seller := StringName(q.seller)
 	var ref := "refinery/private/%d" % (s.ledger.sequence+1)
 	var rows := []

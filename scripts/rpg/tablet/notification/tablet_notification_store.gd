@@ -145,11 +145,7 @@ func _sync_meetings(s: UniverseState) -> void:
 		var weight := s.corporate_governance.player_vote_weight(s, proposal)
 		if weight <= 0.0:
 			continue
-		var subject := (
-			"任命 %s 为企业经理" % OrganizationAccess.title(s, proposal.candidate)
-			if proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER
-			else "罢免现任经理"
-		)
+		var subject := CompanyMergerService.describe(s, proposal)
 		var title := "第 %04d 号议案 · %s" % [proposal.id, subject]
 		var pending := proposal.is_open() and s.corporate_governance.player_pending_weight(s, proposal) > 0.0
 		var summary := "你的表决权 %.2f%% · " % (weight / 100.0)

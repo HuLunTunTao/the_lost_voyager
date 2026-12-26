@@ -74,7 +74,7 @@ func _clean_ready() -> Dictionary:
 	var cash := s.ledger.cash(id)
 	var reserve := s.enterprise.reserve(s, co)
 	check(ship.phase == ConvoyState.Phase.DOCKED and ship.station == SITE and ship.well == &"mirror_sea"
-		and cash - reserve >= 500 and s.civic_affairs.plans.has(id),
+		and cash - reserve >= 500 and s.civic_affairs.plans.has(ship.id),
 		"第一道门通过：货船实际靠泊银环，保留值守资格与可用预算")
 	return {"s":s,"firm":id,"ship":ship}
 
@@ -138,7 +138,7 @@ func _buy_via_ui(s: UniverseState, firm: StringName, ship: ConvoyState) -> Dicti
 		"首次点击只展示出厂价格、税、实收、下批投入覆盖和受控库存，不扣款或出货")
 	button.pressed.emit()
 	await process_frame
-	var plan := s.civic_affairs.plans.get(firm) as CivicDutyPlan
+	var plan := s.civic_affairs.plans.get(ship.id) as CivicDutyPlan
 	var trace := s.supply.trace.front() as Dictionary
 	check(plan.held == 3 and plan.home == SITE and plan.price_paid == ceili(float(int(quote.gross))/3.0)
 		and s.ledger.sequence > before.seq,
@@ -237,8 +237,8 @@ func _resume() -> void:
 		return
 	var s: UniverseState = loaded.state
 	var firm := &"isa_000001"
-	var plan := s.civic_affairs.plans.get(firm) as CivicDutyPlan
 	var ship := s.enterprise.assets(s, firm).front() as ConvoyState
+	var plan := s.civic_affairs.plans.get(ship.id) as CivicDutyPlan if ship else null
 	var file := FileAccess.open(EXPECTED, FileAccess.READ)
 	var expected: Variant = file.get_var(false) if file else null
 	if file:
@@ -282,15 +282,15 @@ func _resume() -> void:
 		"两笔结算各有编号和独立流水，第一笔不因第二笔重复或改写")
 	check(RpgSaveStore.write(s, SAVE_SECOND).ok, "第二笔出厂结算后写盘")
 	var reopened := RpgSaveStore.read(SAVE_SECOND)
-	check(reopened.ok and reopened.state.civic_affairs.plans[firm].held == 3
+	check(reopened.ok and reopened.state.civic_affairs.plans[ship.id].held == 3
 		and _rows(reopened.state, String(firm), ref1).size() == 2
 		and _rows(reopened.state, String(firm), String(info2.ref)).size() == 2,
 		"重开第二笔存档仍只有两笔付款与两批受控库存")
 	if not reopened.ok:
 		return
 	s = reopened.state
-	plan = s.civic_affairs.plans[firm] as CivicDutyPlan
 	ship = s.enterprise.assets(s, firm).front() as ConvoyState
+	plan = s.civic_affairs.plans[ship.id] as CivicDutyPlan
 	_consume_three(s, plan, ship, 6)
 
 

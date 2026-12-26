@@ -173,6 +173,8 @@ func refresh() -> void:
 			_search_entities()
 	var firm := g.companies.get(subject) as CompanyState
 	detail.text = g.title(subject)
+	if g.merged(subject):
+		detail.text += "   /   已并入 %s" % g.title(g.survivor(subject))
 	if firm != null:
 		detail.text += "   /   实控人 %s   ·   已实现结算 %+d Cr" % [
 			OrganizationAccess.controller_name(state,subject),firm.realized]

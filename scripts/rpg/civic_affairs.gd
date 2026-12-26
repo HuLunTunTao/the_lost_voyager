@@ -223,14 +223,15 @@ func schedule(s: UniverseState,actor: StringName,company: StringName,ship_id: St
 	var ship := s.economy.fleet.ships.get(ship_id) as ConvoyState
 	if actor!=&"player" or not firm or firm.manager!="player" or not ship or ship.company!=company or cap<1 or cap>500:
 		return _result(false,"只有当值经理可为本组织货船排班，单次电池价格上限 1～500 Cr")
-	var plan := plans.get(company) as CivicDutyPlan
+	# 班表以船号为键：每艘船各有一张班表，合并后原属两家公司的班表可并存于存续公司名下。
+	var plan := plans.get(ship_id) as CivicDutyPlan
 	if plan and (plan.enabled or s.civil_ops.excluded(plan.ship)):
-		return _result(false,"已有班表或该船仍在作业，先停止前一班或等它返港")
+		return _result(false,"该船已有班表或仍在作业，先停止前一班或等它返港")
 	if not plan:
 		if plans.size()>=PLAN_LIMIT: return _result(false,"班表上限已达")
 		plan = CivicDutyPlan.new()
-		plan.company = company
-		plans[company] = plan
+		plans[ship_id] = plan
+	plan.company = company
 	plan.ship = ship_id
 	plan.actor = actor
 	plan.enabled = true
@@ -241,16 +242,33 @@ func schedule(s: UniverseState,actor: StringName,company: StringName,ship_id: St
 	s.market_changed.emit()
 	return _result(true,plan.note)
 
-func stop(s: UniverseState,actor: StringName,company: StringName) -> Dictionary:
-	var plan := plans.get(company) as CivicDutyPlan
-	if actor!=&"player" or not plan or not _payer(s,plan) or not plan.enabled:
+
+## 停止指定船的班表；不指定船号时停止该公司全部在班班表。
+func stop(s: UniverseState,actor: StringName,company: StringName,ship_id: StringName = &"") -> Dictionary:
+	if actor!=&"player":
 		return _result(false,"没有可取消的本人班表")
-	var job := s.civil_ops.jobs.get(plan.ship) as CivilianJob
-	if job and job.id==plan.job: s.civil_ops.recall_field(s,plan.ship,"授权主管撤回本班")
-	plan.enabled = false
-	plan.note = "已停止后续采购与排班；已出发的船安全返航，已消耗补给不凭空退回"
+	var targets: Array[CivicDutyPlan] = []
+	if not ship_id.is_empty():
+		var chosen := plans.get(ship_id) as CivicDutyPlan
+		if chosen and chosen.company==company: targets.append(chosen)
+	else:
+		for plan: CivicDutyPlan in plans.values():
+			if plan.company==company: targets.append(plan)
+	var stopped := false
+	var note := ""
+	for plan in targets:
+		if not _payer(s,plan) or not plan.enabled:
+			continue
+		var job := s.civil_ops.jobs.get(plan.ship) as CivilianJob
+		if job and job.id==plan.job: s.civil_ops.recall_field(s,plan.ship,"授权主管撤回本班")
+		plan.enabled = false
+		plan.note = "已停止后续采购与排班；已出发的船安全返航，已消耗补给不凭空退回"
+		stopped = true
+		note = plan.note
+	if not stopped:
+		return _result(false,"没有可取消的本人班表")
 	s.market_changed.emit()
-	return _result(true,plan.note)
+	return _result(true,note)
 
 func _route_plan(s: UniverseState,plan: CivicDutyPlan) -> void:
 	var firm := _payer(s,plan)

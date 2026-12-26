@@ -1,7 +1,7 @@
 class_name CompanyProposal
 extends RefCounted
 
-enum Kind { APPOINT_MANAGER, DISMISS_MANAGER }
+enum Kind { APPOINT_MANAGER, DISMISS_MANAGER, MERGE_ABSORB, MERGE_INTO }
 enum Status { OPEN, PASSED, REJECTED, UNEXECUTED }
 enum Rule { ORDINARY, SUPERMAJORITY }
 enum Vote { YES, NO, ABSTAIN, UNREACHED, UNVOTED }
@@ -34,6 +34,15 @@ var reason := ""
 
 func is_open() -> bool:
 	return status == Status.OPEN
+
+
+func is_merger() -> bool:
+	return kind in [Kind.MERGE_ABSORB, Kind.MERGE_INTO]
+
+
+## 合并议案的对方公司：吸收案在本公司看是并入方，并入案在本公司看是吸收方。
+func counterparty() -> StringName:
+	return candidate if is_merger() else &""
 
 
 func status_label() -> String:
@@ -77,20 +86,21 @@ func tally() -> Dictionary:
 	return result
 
 
+## 折股后会出现小数表决权，按原始权重比较，不做整数取整，避免差一点三分之二被进位通过。
 func passes() -> bool:
 	var votes := tally()
-	var yes := roundi(float(votes.yes))
-	var eligible := roundi(float(votes.eligible))
+	var yes := float(votes.yes)
+	var eligible := float(votes.eligible)
 	if rule == Rule.SUPERMAJORITY:
-		return yes * 3 >= eligible * 2
-	return yes * 2 > eligible
+		return yes * 3.0 >= eligible * 2.0 - 0.0001
+	return yes * 2.0 > eligible + 0.0001
 
 
 func still_possible() -> bool:
 	var votes := tally()
-	var yes := roundi(float(votes.yes))
-	var pending := roundi(float(votes.pending))
-	var eligible := roundi(float(votes.eligible))
+	var yes := float(votes.yes)
+	var pending := float(votes.pending)
+	var eligible := float(votes.eligible)
 	if rule == Rule.SUPERMAJORITY:
-		return (yes + pending) * 3 >= eligible * 2
-	return (yes + pending) * 2 > eligible
+		return (yes + pending) * 3.0 >= eligible * 2.0 - 0.0001
+	return (yes + pending) * 2.0 > eligible + 0.0001

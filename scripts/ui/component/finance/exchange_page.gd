@@ -127,8 +127,15 @@ func refresh() -> void:
 	price.text = "%s    %d Cr / 股" % [StockExchange.SYMBOL[ticker],bar.close]
 	price.add_theme_color_override("font_color", MINT if move >= 0 else RED)
 	%QuoteTiming.text = "模拟交易所报价  ·  星历 %s" % GameCalendar.short_label(state.clock.cycle)
+	var listed := state.equity.owners.has(ticker)
+	for button: Button in [%Buy,%Sell,%Short,%Cover]:
+		button.disabled = not listed
+	if not listed:
+		%QuoteTiming.text = "已退市  ·  被吸收合并，不再交易"
 	var anchor := "开局参考价" if history.is_empty() else "相对上根 K 线开价"
 	%QuoteMove.text = "%s %d Cr / 股  ·  %+.2f%%" % [anchor,reference,move]
+	if not listed:
+		%QuoteMove.text = "最后参考价 %d Cr / 股  ·  历史行情只读" % bar.close
 	_signal_label(bar,history)
 	_sync_chart()
 	(%OperatingFacts as OperatingFacts).bind(state,ticker)

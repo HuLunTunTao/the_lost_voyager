@@ -98,6 +98,10 @@ func shareholders(id: StringName, public_view: bool = true) -> Dictionary:
 	return result
 
 func controller(id: StringName, public_view: bool = true) -> String:
+	# 已并入的空壳跟随存续公司，不把自己报成实控人。
+	var heir := survivor(id)
+	if not heir.is_empty() and heir != id:
+		return controller(heir, public_view)
 	var node := String(id)
 	var seen := {}
 	while owners.has(node):
@@ -161,6 +165,78 @@ func issue_startup(dest: String, fraction: float) -> void:
 		owners.startup[key] *= 1.0 - fraction
 	owners.startup[dest] = float(owners.startup.get(dest, 0.0)) + TOTAL * fraction
 	invalidate()
+
+
+## 吸收合并后被吸收方只保留登记、账户和流水，股权行整行移除。
+func merged(id: StringName) -> bool:
+	return companies.has(id) and not owners.has(id)
+
+
+## 空壳的承继公司；未合并的公司没有承继方。
+func survivor(id: StringName) -> StringName:
+	if not merged(id):
+		return &""
+	return StringName(control.get(String(id), ""))
+
+
+## 合并后的股权行纯计算：双方互持注销，其余股东按净资产比折股并归一化到总股本。
+## ratio 为被吸收方每一股换取的吸收方股数；为 INF 表示吸收方净资产为零，原股东不保留股份。
+## 不修改任何状态；没有可承接的股东时返回空表。
+func merged_row(acquirer: StringName, target: StringName, ratio: float) -> Dictionary:
+	var left: Dictionary = owners.get(String(acquirer), {})
+	var right: Dictionary = owners.get(String(target), {})
+	var weights := {}
+	var kept := 1.0 / (1.0 + ratio)
+	var issued := ratio / (1.0 + ratio)
+	if is_inf(ratio):
+		kept = 0.0
+		issued = 1.0
+	for holder in left:
+		if String(holder) == String(target) or float(left[holder]) <= 0.0:
+			continue
+		var share := float(left[holder]) * kept
+		if share > 0.0:
+			weights[holder] = float(weights.get(holder, 0.0)) + share
+	for holder in right:
+		if String(holder) == String(acquirer) or float(right[holder]) <= 0.0:
+			continue
+		var share := float(right[holder]) * issued
+		if share > 0.0:
+			weights[holder] = float(weights.get(holder, 0.0)) + share
+	var total := 0.0
+	for holder in weights:
+		total += float(weights[holder])
+	if total <= 0.0:
+		return {}
+	for holder in weights:
+		weights[holder] = float(weights[holder]) * TOTAL / total
+	return weights
+
+
+## 执行吸收合并的股权过户；被吸收方的控制键改记吸收方，供存档校验与界面辨认空壳。
+func merge_owners(acquirer: StringName, target: StringName, ratio: float) -> Dictionary:
+	var weights := merged_row(acquirer, target, ratio)
+	if weights.is_empty():
+		return {}
+	owners[String(acquirer)] = weights
+	owners.erase(String(target))
+	control[String(target)] = String(acquirer)
+	# 被吸收方在其他公司的持股同样由存续公司承继；双方自己的股权行已在上方重建。
+	for company in owners:
+		if String(company) == String(acquirer) or String(company) == String(target):
+			continue
+		var row: Dictionary = owners[company]
+		if not row.has(target):
+			continue
+		var units := float(row[target])
+		row.erase(target)
+		if String(acquirer) != String(company):
+			row[acquirer] = float(row.get(acquirer, 0.0)) + units
+	for key in control.keys():
+		if key != String(target) and String(control[key]) == String(target):
+			control[key] = String(acquirer)
+	invalidate()
+	return weights
 
 func settle(id: StringName, amount: int) -> Dictionary:
 	var affected: Dictionary = exposure(id, false).weights.duplicate()

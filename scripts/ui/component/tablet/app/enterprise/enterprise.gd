@@ -40,6 +40,8 @@ var _manager_rows: VBoxContainer
 var _manager_pager: HBoxContainer
 var _meeting_focus_id := 0
 var _dividend_ref := ""
+## 旧股息通知指向已并入公司时，凭条仍按原公司账户核对；页面主体是存续公司。
+var _dividend_company := ""
 var _berth_feedback := ""
 
 
@@ -86,7 +88,7 @@ func _update_ids() -> void:
 	var ids: Array[String] = []
 	var access := OrganizationAccess.new(state)
 	for id in state.equity.companies:
-		if service.accessible(state,id,access):
+		if service.meetable(state,id,access):
 			ids.append(String(id))
 	if ids != _managed_ids:
 		_managed_ids = ids
@@ -113,6 +115,7 @@ func _list_all() -> void:
 
 func _choose(key: String, tab: int = Section.OVERVIEW) -> void:
 	_dividend_ref = ""
+	_dividend_company = ""
 	_berth_feedback = ""
 	_clear_picker()
 	if key != selected:
@@ -133,7 +136,15 @@ func open_request(request: TabletOpenRequest) -> void:
 	if request.subject != selected:
 		_delivery_choice = &""
 		_payout_choice = -1
-	selected = request.subject
+	var subject := String(request.subject)
+	_dividend_company = ""
+	# 被吸收方的旧通知直接落到存续公司，不把玩家送进已并入的空壳。
+	if state.equity.merged(StringName(subject)):
+		if request.page == &"dividend":
+			# 股息凭条按原公司账户核对，仍展示被吸收方当年发出的那张凭条。
+			_dividend_company = subject
+		subject = String(state.equity.survivor(StringName(subject)))
+	selected = subject
 	asset = request.vessel
 	trip_target = request.trip
 	section = Section.VOYAGES if trip_target >= 0 else Section.ASSETS if not asset.is_empty() else Section.OVERVIEW
@@ -153,7 +164,6 @@ func open_request(request: TabletOpenRequest) -> void:
 	cancel_pending()
 	if request.page==&"dividend":
 		_focus_dividend.call_deferred(selected,_dividend_ref)
-
 
 func _focus_dividend(company: String, reference: String) -> void:
 	if not is_inside_tree(): return
@@ -221,10 +231,17 @@ func _render() -> void:
 		if _picker_kind == &"manager" and is_instance_valid(_manager_rows):
 			_render_manager_rows()
 	elif detail:
+		var firm := service.company(state,selected)
+		# 未委托经营的存续公司只开放股东会：没有经理、货船调度或经营方针可管。
+		var limited := firm == null
+		if limited:
+			firm = service.active(state,selected)
+			section = Section.MEETINGS
 		section = clampi(section,0,section_count()-1)
 		for i in section_count():
+			$Tabs.get_child(i).visible = not limited or i == Section.MEETINGS
 			$Tabs.get_child(i).theme_type_variation = &"Active" if section == i else &""
-		_detail(service.company(state,selected))
+		_detail(firm)
 	else:
 		_list()
 
@@ -338,15 +355,19 @@ func _list() -> void:
 		_alerts(main)
 	var ids: Array[String] = []
 	for id in state.equity.companies:
-		var co := service.company(state,id)
-		if not co or not service.accessible(state,id,access):
+		if not service.meetable(state,id,access):
+			continue
+		var firm := service.company(state,id)
+		if firm == null:
+			firm = service.active(state,id)
+		if firm == null:
 			continue
 		if not investor.is_empty() and not scope.has(id):
 			continue
-		if not query.is_empty() and not (co.title+str(id)).containsn(query):
+		if not query.is_empty() and not (firm.title+str(id)).containsn(query):
 			continue
-		if (filter == 1 and co.manager != "player") or (filter == 2 and co.manager == "player"): continue
-		if filter == 3 and state.equity.owners[id].get("player",0) <= 0:
+		if (filter == 1 and firm.manager != "player") or (filter == 2 and firm.manager == "player"): continue
+		if filter == 3 and state.equity.owners.get(id,{}).get("player",0) <= 0:
 			continue
 		if filter == 4 and not access.controls(id):
 			continue
@@ -366,31 +387,38 @@ func _list() -> void:
 	_status_cell(labels,"经营状态")
 	for id in ids.slice(offset*20,(offset+1)*20):
 		var co := service.company(state,id)
+		var firm := co if co else service.active(state,id)
+		if firm == null:
+			continue
 		var row := _row(main)
 		row.name = "Company_"+id.validate_node_name()
 		var manage := service.authorized(state,id,access)
 		var units := float(state.equity.owners[id].get("player",0))
-		var role := "经理" if co.manager == "player" else "投资者"
+		var role := "经理" if firm.manager == "player" else "投资者"
 		if access.controls(id):
 			role = "直接控股" if units > EquityGraph.TOTAL/2.0 else "表决控制"
 		elif units == EquityGraph.TOTAL/2.0:
 			role = "共同表决"
-		var note := "经理 %s   ·   出资 %s" % [state.equity.title(co.manager),TabletReceipt.credits(co.contributed.get("player",0))]
+		var note := "未委托经营   ·   登记股东 %d 名   ·   股东会仅处理合并议案" % state.equity.owners[id].size()
+		if co:
+			note = "经理 %s   ·   出资 %s" % [state.equity.title(co.manager),TabletReceipt.credits(co.contributed.get("player",0))]
 		if not investor.is_empty():
 			units = scope[id].direct
 			note = "%s  ·  %s  ·  经理 %s" % [state.equity.title(investor),
-					CompanyLine.RELATIONS[scope[id].kind],state.equity.title(co.manager)]
-		elif access.sources.has(id) and units <= EquityGraph.TOTAL/2.0:
+					CompanyLine.RELATIONS[scope[id].kind],state.equity.title(firm.manager)]
+		elif co and access.sources.has(id) and units <= EquityGraph.TOTAL/2.0:
 			var sources := PackedStringArray()
 			for holder in access.sources[id]:
 				sources.append(state.equity.title(holder))
 			note = "表决来源  " + " + ".join(sources) + "   ·   " + note
-		CompanyLine.add(row,co.title,note,role,"%.2f%%" % (units/100.0),
-				TabletReceipt.credits(co.payouts.get("player",0)).trim_suffix(" Cr"),_open_company.bind(id))
+		CompanyLine.add(row,firm.title,note,role,"%.2f%%" % (units/100.0),
+				TabletReceipt.credits(firm.payouts.get("player",0)).trim_suffix(" Cr"),_open_company.bind(id))
 		if manage:
-			_status_cell(row,co.status)
-		else:
+			_status_cell(row,firm.status)
+		elif co:
 			_button(row,"同比补资",_show_top_up.bind(co)).custom_minimum_size.x = 154
+		else:
+			_status_cell(row,"股东会")
 
 
 func _status_cell(parent: Control, value: String) -> void:
@@ -407,7 +435,7 @@ func _status_cell(parent: Control, value: String) -> void:
 
 
 func _open_company(id: StringName) -> void:
-	if service.accessible(state,id):
+	if service.meetable(state,id):
 		_jump("enterprise",id)
 	else:
 		_jump("organization",KnowledgeRef.key("company",id))
@@ -1061,7 +1089,10 @@ func _meeting(co: CompanyState) -> void:
 	var current_caption := _meeting_label(current,"现任经理",MEETING_PALE,16)
 	current_caption.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	current_caption.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_meeting_badge(current,OrganizationAccess.title(state,co.manager) if not co.manager.is_empty() else "空缺",MEETING_GOLD)
+	var seat_text := OrganizationAccess.title(state,co.manager) if not co.manager.is_empty() else "空缺"
+	if not co.managed:
+		seat_text = "未委托经营"
+	_meeting_badge(current,seat_text,MEETING_GOLD)
 
 	var active := state.corporate_governance.active_for(state,co.id)
 	var agenda_heading := _row(main)
@@ -1111,25 +1142,143 @@ func _meeting(co: CompanyState) -> void:
 	_meeting_history(co)
 
 
-func _meeting_actions(co: CompanyState, active: Array[CompanyProposal]) -> void:
+func _slot_busy(co: CompanyState, slot: StringName) -> bool:
+	return state.corporate_governance.slot_busy(state, co.id, slot)
+
+
+func _meeting_actions(co: CompanyState, _active: Array[CompanyProposal]) -> void:
 	var card := _card(main,"ShareholderActions")
 	var heading := _row(card)
 	_title(heading,"发起议案")
-	_meeting_badge(heading,"同一经理职位最多 1 项待决",MEETING_PALE)
+	_meeting_badge(heading,"经理任免与合并各占 1 个槽位",MEETING_PALE)
 	var can_propose := not _proposal_proposer(co).is_empty()
 	if not can_propose:
 		_meeting_label(card,"只有登记股东可以发起议案。",MEETING_GOLD,16)
-	else:
+	elif co.managed:
 		_meeting_label(card,"不同事项可同时存在，并在待决议程中切换。",MEETING_PALE,16)
+	else:
+		_meeting_label(card,"未委托经营的公司没有在任经理，股东会只处理合并议案。",MEETING_PALE,16)
 	var actions := _row(card)
-	var open := _button(actions,"发起经理任命议案",_show_manager_picker)
-	open.name = "OpenManagerPicker"
-	open.disabled = not can_propose or not active.is_empty()
-	open.theme_type_variation = &"Active" if not open.disabled else &""
-	if not co.manager.is_empty():
-		var dismiss := _button(actions,"发起罢免经理议案",_ask_dismissal.bind(co))
-		dismiss.name = "OpenDismissal"
-		dismiss.disabled = not can_propose or not active.is_empty()
+	if co.managed:
+		var open := _button(actions,"发起经理任命议案",_show_manager_picker)
+		open.name = "OpenManagerPicker"
+		open.disabled = not can_propose or _slot_busy(co,&"manager")
+		open.theme_type_variation = &"Active" if not open.disabled else &""
+		if not co.manager.is_empty():
+			var dismiss := _button(actions,"发起罢免经理议案",_ask_dismissal.bind(co))
+			dismiss.name = "OpenDismissal"
+			dismiss.disabled = not can_propose or _slot_busy(co,&"manager")
+	var merge := _button(actions,"发起合并议案",_show_merger_picker.bind(co))
+	merge.name = "OpenMergerPicker"
+	merge.disabled = not can_propose or _slot_busy(co,&"merger")
+	merge.theme_type_variation = &"Active" if not merge.disabled else &""
+
+
+## 合并候选：双方净资产、折股比例与承继清单在提交前预览；最终折股比例以执行时净资产重算。
+func _show_merger_picker(co: CompanyState) -> void:
+	_picker_begin(&"merger","企业合并 · 选择对方公司")
+	var panel := VBoxContainer.new()
+	panel.name = "MergerPicker"
+	panel.size_flags_vertical = SIZE_EXPAND_FILL
+	panel.add_theme_constant_override("separation",6)
+	_picker_host.add_child(panel)
+	_meeting_label(panel,"按双方净资产（账面现金 + 在营货船标准价）自动折股；双方股东会各需至少三分之二赞成，通过后于下一周期边界生效。",MEETING_PALE,16)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	panel.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.name = "MergerRows"
+	rows.size_flags_horizontal = SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation",8)
+	scroll.add_child(rows)
+	var ids: Array[String] = []
+	for id in state.equity.companies:
+		if String(id) != String(co.id) and service.active(state,id) != null:
+			ids.append(String(id))
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var left := state.equity.title(StringName(a))
+		var right := state.equity.title(StringName(b))
+		return left < right if left != right else a < b)
+	var first: Button
+	for id in ids:
+		var other := service.active(state,id)
+		if other == null or other == co:
+			continue
+		for absorb: bool in [true, false]:
+			var acquirer := StringName(co.id) if absorb else StringName(id)
+			var target := StringName(id) if absorb else StringName(co.id)
+			var verdict := state.merger.check(state,acquirer,target)
+			var row := _row(rows)
+			row.name = ("Absorb_" if absorb else "Into_") + id.validate_node_name()
+			var label := ("吸收 %s" if absorb else "并入 %s") % other.title
+			var cell := _meeting_label(row,label+"   ·   净资产 "+TabletReceipt.credits(state.merger.net_assets(state,StringName(id))),
+				MEETING_INK if verdict.ok else MEETING_MUTED,18)
+			cell.size_flags_horizontal = SIZE_EXPAND_FILL
+			if not verdict.ok:
+				var why := _meeting_label(row,verdict.reason,MEETING_MUTED,16)
+				why.size_flags_horizontal = SIZE_EXPAND_FILL
+			var action := _button(row,"预览",_preview_merger.bind(acquirer,target))
+			action.name = "PreviewMerger"
+			action.disabled = not verdict.ok
+			if verdict.ok and first == null:
+				first = action
+	if first != null:
+		first.grab_focus()
+	else:
+		var back := _picker_host.find_child("〈 返回",true,false) as Button
+		if back: back.grab_focus()
+
+
+func _preview_merger(acquirer: StringName, target: StringName) -> void:
+	var plan := state.merger.preview(state, acquirer, target)
+	if not plan.ok:
+		feedback.text = plan.reason
+		_refresh()
+		return
+	var left := service.active(state,String(acquirer))
+	var right := service.active(state,String(target))
+	var rows: Array = [
+		{"label": "%s 净资产" % left.title, "value": TabletReceipt.credits(plan.acquirer_assets)},
+		{"label": "%s 净资产" % right.title, "value": TabletReceipt.credits(plan.target_assets)},
+	]
+	if is_inf(float(plan.ratio)):
+		rows.append({"rule": true, "label": "折股", "detail": CompanyMergerService.ratio_text(float(plan.ratio)),
+			"value": "—", "hero": true})
+	else:
+		rows.append({"rule": true, "label": "折股比例", "detail": "每 1 股 %s 换 %.4f 股 %s" % [right.title, float(plan.ratio), left.title],
+			"value": "%.4f : 1" % float(plan.ratio), "hero": true})
+	for item: Dictionary in plan.holders:
+		if float(item.after) <= 0.0:
+			continue
+		var before := PackedStringArray()
+		if float(item.acquirer) > 0.0:
+			before.append("%s %.2f%%" % [left.title, float(item.acquirer) / 100.0])
+		if float(item.target) > 0.0:
+			before.append("%s %.2f%%" % [right.title, float(item.target) / 100.0])
+		rows.append({
+			"label": OrganizationAccess.title(state,item.holder),
+			"detail": " + ".join(before) if not before.is_empty() else "仅对方股东",
+			"value": "%.2f%%" % (float(item.after) / 100.0),
+		})
+	_confirm("提交 %s 与 %s 的合并议案？" % [left.title, right.title], _propose_merger.bind(acquirer, target), {
+		"kicker": "提交股东会",
+		"lead": "双方各自表决，均需至少三分之二赞成；任一方否决则协议作废。承继与承接：%s" % "；".join(PackedStringArray(plan.inherited)),
+		"rows": rows,
+	})
+
+
+func _propose_merger(acquirer: StringName, target: StringName) -> Dictionary:
+	var result := state.merger.propose(state, acquirer, target)
+	if not result.ok:
+		return result
+	_clear_picker()
+	state.tablet.messages.sync(state)
+	# 当前看的是被并入方时切到吸收方，双方议案都能在议程里看到。
+	if selected == String(target):
+		_choose(String(acquirer), Section.MEETINGS)
+	return result
 
 
 func _meeting_table_header(parent: Control) -> void:
@@ -1444,7 +1593,7 @@ func _finance(co: CompanyState) -> void:
 	var readable := service.can_read_dividends(state,co.id)
 	var held := service.reserve(state,co) if readable else 0
 	if readable:
-		_dividend_bill(co,held)
+		_dividend_bill(co,held,_dividend_company)
 	if co.manager != "player": return
 	var payout := _card(main,"Payout")
 	_title(payout,"按股派息")
@@ -1458,20 +1607,21 @@ func _finance(co: CompanyState) -> void:
 	action.disabled = cap <= 0
 
 
-func _dividend_bill(co: CompanyState, current_reserve: int) -> void:
+func _dividend_bill(co: CompanyState, current_reserve: int, company_id := "") -> void:
 	var card := _card(main,"DividendBill")
 	card.name = "ReceiptBody"
 	var head := _title(card,"股息入账凭条")
 	head.name = "DividendHeading"
 	head.focus_mode = Control.FOCUS_ALL
-	var posted := service.dividend_receipt(state,co.id,_dividend_ref)
+	var receipt_id := StringName(company_id) if not company_id.is_empty() else co.id
+	var posted := service.dividend_receipt(state,receipt_id,_dividend_ref)
 	if posted.is_empty():
 		var message := "尚无已入账股息；买船、持仓估值和在途报价都不是已实现收益。"
 		if co.paid>0 or not _dividend_ref.is_empty():
 			message = "这笔股息的原凭条不可用；不能根据当前持股或余额重算。"
 		_note(card,message,18)
 		return
-	var line := _note(card,GameCalendar.short_label(posted.cycle) + "  ·  " + co.title,18)
+	var line := _note(card,GameCalendar.short_label(posted.cycle) + "  ·  " + state.equity.title(receipt_id),18)
 	line.name = "DividendStamp"
 	line.tooltip_text = posted.ref
 	var rows: Array[Dictionary] = []

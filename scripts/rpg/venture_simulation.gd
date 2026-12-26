@@ -27,6 +27,8 @@ func invest(s: UniverseState) -> String:
 	return "已追加 500 Cr"
 
 func settle(s: UniverseState, amount: int) -> void:
+	if not active:
+		return
 	trials += 1
 	valuation = clampi(valuation + amount, 1200, 1000000)
 	if trials == 3:

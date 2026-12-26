@@ -10,6 +10,7 @@ func _ready() -> void:
 	%Expand.toggled.connect(func(value: bool) -> void: %Detail.visible = value)
 	%Vessel.item_selected.connect(func(_index: int) -> void:
 		_factory_armed = false
+		_sync_plan()
 		_preview())
 	%Schedule.pressed.connect(_schedule)
 	%Stop.pressed.connect(_stop)
@@ -19,16 +20,33 @@ func bind(state: UniverseState,company: StringName) -> void:
 	_state = state
 	_company = company
 	_factory_armed = false
-	var plan := state.civic_affairs.plans.get(company) as CivicDutyPlan
+	# 同一公司可有多张按船登记的班表：优先选中正在值守的那艘船，否则选第一艘有班表记录的船。
+	var selected := -1
+	var recorded := -1
 	for ship in state.enterprise.assets(state,company):
 		%Vessel.add_item(ship.title)
 		%Vessel.set_item_metadata(%Vessel.item_count-1,ship.id)
-		if plan and plan.ship==ship.id: %Vessel.select(%Vessel.item_count-1)
+		var ship_plan := state.civic_affairs.plans.get(ship.id) as CivicDutyPlan
+		if ship_plan and recorded < 0: recorded = %Vessel.item_count-1
+		if ship_plan and ship_plan.enabled and selected < 0: selected = %Vessel.item_count-1
+	if selected < 0: selected = recorded
+	if selected >= 0: %Vessel.select(selected)
+	_sync_plan()
+	_preview()
+
+func _plan() -> CivicDutyPlan:
+	if not _state: return null
+	return _state.civic_affairs.plans.get(_ship()) as CivicDutyPlan
+
+func _sync_plan() -> void:
+	var plan := _plan()
 	if plan:
 		%Expand.button_pressed = plan.enabled
 		%Cap.value = plan.cap
 		%Repeat.button_pressed = plan.repeat
-	_preview()
+	else:
+		%Expand.button_pressed = false
+		%Repeat.button_pressed = false
 
 func _ship() -> StringName:
 	var picker := %Vessel as OptionButton
@@ -39,7 +57,7 @@ func _preview() -> void:
 	var affairs := _state.civic_affairs
 	var preview := affairs.hint(_state,_company,_ship())
 	var home := _state.get_station(preview.site)
-	var plan := affairs.plans.get(_company) as CivicDutyPlan
+	var plan := _plan()
 	var active := plan!=null and plan.enabled
 	%From.text = home.display_name if home else "暂无可用起航站"
 	%Elapsed.text = "%d 周期" % preview.cycles if preview.reachable else "断开"
@@ -78,7 +96,7 @@ func _schedule() -> void:
 
 func _stop() -> void:
 	_factory_armed = false
-	%Feedback.text = _state.civic_affairs.stop(_state,&"player",_company).reason
+	%Feedback.text = _state.civic_affairs.stop(_state,&"player",_company,_ship()).reason
 	_preview()
 
 func _factory() -> void:

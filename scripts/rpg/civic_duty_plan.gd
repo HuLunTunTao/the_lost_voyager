@@ -16,5 +16,6 @@ var paid_job := 0
 var rounds := 0
 var note := ""
 
+## 班表按船登记：同一公司可为本组织多艘船各保留一张班表（合并后两家的班表都继续有效）。
 func ref() -> String:
-	return "civil-duty/%s/%d" % [company,rounds+1]
+	return "civil-duty/%s/%s/%d" % [company, ship, rounds + 1]

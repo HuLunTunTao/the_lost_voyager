@@ -17,17 +17,57 @@ func propose_dismissal(s: UniverseState, company: StringName, proposer: StringNa
 	return _propose(s, company, proposer, CompanyProposal.Kind.DISMISS_MANAGER, &"")
 
 
+## 吸收合并在双方股东会各立一条互相指向的议案；任一侧建不起来就整体撤回。
+func propose_absorption(s: UniverseState, acquirer: StringName, target: StringName) -> Dictionary:
+	var ready := s.merger.check(s, acquirer, target)
+	if not ready.ok:
+		return _fail(ready.reason)
+	var first := _propose(
+		s, acquirer, player_proposer(s, acquirer), CompanyProposal.Kind.MERGE_ABSORB, target,
+		CompanyProposal.Rule.SUPERMAJORITY)
+	if not first.ok:
+		return first
+	var second := _propose(
+		s, target, player_proposer(s, target), CompanyProposal.Kind.MERGE_INTO, acquirer,
+		CompanyProposal.Rule.SUPERMAJORITY)
+	if not second.ok:
+		proposals.erase(first.proposal)
+		s.market_changed.emit()
+		return second
+	return {
+		"ok":true, "code":"ok", "id":first.id, "proposal":first.proposal,
+		"counterpart":second.proposal, "reason":"合并议案已提交双方股东会",
+	}
+
+
+## 玩家可代表的登记股东中表决权最大者；没有可代表的股份时返回空。
+func player_proposer(s: UniverseState, company: StringName) -> StringName:
+	var best := &""
+	var best_weight := 0.0
+	var eligible := _eligible(s, company)
+	var holders := eligible.keys()
+	holders.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	for holder: StringName in holders:
+		var weight := float(eligible[holder])
+		if weight > best_weight and player_can_instruct(s, holder):
+			best = holder
+			best_weight = weight
+	return best
+
+
 func _propose(
 	s: UniverseState, company: StringName, proposer: StringName,
-	kind: int, candidate: StringName
+	kind: int, candidate: StringName, rule: int = CompanyProposal.Rule.ORDINARY
 ) -> Dictionary:
-	var co := s.enterprise.company(s, String(company))
+	var co: CompanyState = s.enterprise.company(s, String(company))
+	if co == null and kind in [CompanyProposal.Kind.MERGE_ABSORB, CompanyProposal.Kind.MERGE_INTO]:
+		# 合并案也允许未委托经营的存续公司参与；经理任免案仍只限在营企业。
+		co = s.enterprise.active(s, String(company))
 	if co == null:
 		return _fail("企业不存在或不在营")
 	var slot := _slot_for_kind(kind)
-	for active in active_for(s, company):
-		if active.slot == slot:
-			return _fail("该企业已有同一事项的待决议案")
+	if slot_busy(s, company, slot):
+		return _fail("该企业已有同一事项的待决议案" if slot != &"merger" else "该企业已有待决或待结算的合并议案")
 	var eligible := _eligible(s, company)
 	if float(eligible.get(proposer, 0.0)) <= 0.0:
 		return _fail("只有登记股东可以提案")
@@ -38,6 +78,14 @@ func _propose(
 	elif kind == CompanyProposal.Kind.DISMISS_MANAGER:
 		if co.manager.is_empty():
 			return _fail("当前没有可罢免的经理")
+	elif kind == CompanyProposal.Kind.MERGE_ABSORB:
+		var verdict := s.merger.check(s, company, candidate)
+		if not verdict.ok:
+			return _fail(verdict.reason)
+	elif kind == CompanyProposal.Kind.MERGE_INTO:
+		var verdict := s.merger.check(s, candidate, company)
+		if not verdict.ok:
+			return _fail(verdict.reason)
 	else:
 		return _fail("不支持的议案")
 	var proposal := CompanyProposal.new()
@@ -46,6 +94,7 @@ func _propose(
 	proposal.company = company
 	proposal.kind = kind
 	proposal.slot = slot
+	proposal.rule = rule
 	proposal.candidate = candidate
 	proposal.proposer = proposer
 	proposal.created_cycle = s.clock.cycle
@@ -67,10 +116,30 @@ func active_for(s: UniverseState, company: StringName) -> Array[CompanyProposal]
 	return result
 
 
+## 同一事项槽位互斥：待决议案占位；合并案在本方通过后等待对方或尚未结算期间也继续占位，
+## 直到双方都通过并执行（或被判未执行）为止，避免同一对公司在同一周期重复立约。
+func slot_busy(s: UniverseState, company: StringName, slot: StringName) -> bool:
+	for proposal in proposals:
+		if proposal.company != company or proposal.slot != slot:
+			continue
+		if proposal.is_open():
+			return true
+		if slot != &"merger" or proposal.status != CompanyProposal.Status.PASSED:
+			continue
+		var acquirer := proposal.company if proposal.kind == CompanyProposal.Kind.MERGE_ABSORB else proposal.candidate
+		var target := proposal.candidate if proposal.kind == CompanyProposal.Kind.MERGE_ABSORB else proposal.company
+		var executed := s.equity.merged(target) and s.equity.survivor(target) == acquirer
+		if not executed:
+			return true
+	return false
+
+
 func _slot_for_kind(kind: int) -> StringName:
 	match kind:
 		CompanyProposal.Kind.APPOINT_MANAGER, CompanyProposal.Kind.DISMISS_MANAGER:
 			return &"manager"
+		CompanyProposal.Kind.MERGE_ABSORB, CompanyProposal.Kind.MERGE_INTO:
+			return &"merger"
 	return StringName(str(kind))
 
 
@@ -130,6 +199,26 @@ func cast_vote(
 	}
 
 
+## 合并协议中的一方未通过、失效或主体已不在时，另一方的待决合并议案随之作废。
+func abort(s: UniverseState, proposal: CompanyProposal, reason: String) -> void:
+	if proposal == null or not proposal.is_open():
+		return
+	_close(s, proposal, false, false)
+	if proposal.status == CompanyProposal.Status.REJECTED:
+		proposal.reason = reason
+	s.market_changed.emit()
+
+
+## 已通过但无法执行（对方未通过、协议失效或资产条件变化）时改记为通过但未执行。
+## 已被否决的对方议案保持原判，不因协议失败改写其结果。
+func mark_unexecuted(s: UniverseState, proposal: CompanyProposal, reason: String) -> void:
+	if proposal == null or proposal.status != CompanyProposal.Status.PASSED:
+		return
+	proposal.status = CompanyProposal.Status.UNEXECUTED
+	proposal.reason = "通过但未执行：" + reason
+	s.market_changed.emit()
+
+
 ## 每周期推进一次。已到期先结算；未到期的让尚未表态的 NPC 代表按固定顺序投票。
 func advance(s: UniverseState) -> void:
 	var changed := false
@@ -162,6 +251,8 @@ func advance(s: UniverseState) -> void:
 			changed = true
 	if changed:
 		s.market_changed.emit()
+	# 合并协议在所有议案完成本周期表决后再统一处理：作废单方协议或执行双方通过。
+	s.merger.advance(s)
 
 
 func _evaluate(s: UniverseState, proposal: CompanyProposal, early: bool) -> void:
@@ -189,6 +280,10 @@ func _close(s: UniverseState, proposal: CompanyProposal, passed: bool, early: bo
 		proposal.reason = "提前否决" if early else "截止未通过"
 		return
 	proposal.reason = "提前通过" if early else "截止通过"
+	if proposal.is_merger():
+		# 合并案通过后不在此刻执行；须等对方股东会也通过，再由合并服务在周期边界过户。
+		proposal.reason = "本方通过，等待对方股东会"
+		return
 	if not _apply(s, proposal):
 		proposal.status = CompanyProposal.Status.UNEXECUTED
 
@@ -217,11 +312,7 @@ func _eligible(s: UniverseState, company: StringName) -> Dictionary:
 
 
 func _can_have_representative(s: UniverseState, holder: StringName) -> bool:
-	if holder == &"player" or s.people.has(holder):
-		return true
-	if s.governance.governments.has(holder):
-		return true
-	return s.enterprise.company(s, String(holder)) != null
+	return not _representative_actor(s, holder).is_empty()
 
 
 func player_can_instruct(s: UniverseState, holder: StringName) -> bool:
@@ -272,6 +363,12 @@ func representative_actor(s: UniverseState, holder: StringName) -> StringName:
 
 
 func _representative_actor(s: UniverseState, holder: StringName) -> StringName:
+	if s.equity.merged(holder):
+		# 登记日快照中的被吸收股东，由存续公司的代表承继表决。
+		var heir := s.equity.survivor(holder)
+		if heir.is_empty() or heir == holder:
+			return &""
+		return _representative_actor(s, heir)
 	if holder == &"player":
 		return &"player"
 	if s.people.has(holder):
@@ -283,6 +380,9 @@ func _representative_actor(s: UniverseState, holder: StringName) -> StringName:
 		return &""
 	var co := s.enterprise.company(s, String(holder))
 	if co == null:
+		# 未委托经营的持股公司没有经理；玩家控股时由玩家行使表决权。
+		if s.enterprise.active(s, String(holder)) != null and OrganizationAccess.new(s).controls(holder):
+			return &"player"
 		return &""
 	var manager := StringName(co.manager)
 	if manager == &"player" or s.people.has(manager):
@@ -292,9 +392,14 @@ func _representative_actor(s: UniverseState, holder: StringName) -> StringName:
 
 func _npc_ballot(s: UniverseState, proposal: CompanyProposal, actor: StringName) -> Dictionary:
 	var co := s.enterprise.company(s, String(proposal.company))
+	if co == null and proposal.is_merger():
+		# 未委托经营的存续公司没有经理，但登记股东仍可表决合并案。
+		co = s.enterprise.active(s, String(proposal.company))
 	var voter: PersonState = s.people.get(actor)
 	if co == null or voter == null:
 		return {"choice":CompanyProposal.Vote.ABSTAIN, "reason":"无投票人"}
+	if proposal.is_merger():
+		return _merger_ballot(s, proposal, co, voter)
 	if actor == proposal.candidate:
 		return {"choice":CompanyProposal.Vote.YES, "reason":"提名自己"}
 	if actor == StringName(co.manager) and proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER:
@@ -336,6 +441,30 @@ func _npc_ballot(s: UniverseState, proposal: CompanyProposal, actor: StringName)
 
 func npc_ballot(s: UniverseState, proposal: CompanyProposal, actor: StringName) -> Dictionary:
 	return _npc_ballot(s, proposal, actor)
+
+
+## 合并案的 NPC 立场：按净资产折股时各方持股价值不变，倾向只取决于职务和与提案人的关系。
+func _merger_ballot(s: UniverseState, proposal: CompanyProposal, co: CompanyState, voter: PersonState) -> Dictionary:
+	var target := String(proposal.company) if proposal.kind == CompanyProposal.Kind.MERGE_INTO else String(proposal.candidate)
+	var score := 0
+	var reasons := PackedStringArray()
+	if proposal.proposer == &"player" and voter.health_of_relation != 0:
+		score += clampi(voter.health_of_relation, -50, 50)
+		reasons.append("与提案人关系 %+d" % voter.health_of_relation)
+	if voter.id == co.manager and String(proposal.company) == target:
+		score -= 40
+		reasons.append("并入后不再担任经理")
+	elif voter.id == co.manager:
+		score += 10
+		reasons.append("合并扩大经营规模")
+	else:
+		reasons.append("按净资产折股，持股价值不变")
+	var choice := CompanyProposal.Vote.ABSTAIN
+	if score >= NPC_SUPPORT_THRESHOLD:
+		choice = CompanyProposal.Vote.YES
+	elif score <= NPC_OPPOSE_THRESHOLD:
+		choice = CompanyProposal.Vote.NO
+	return {"choice":choice, "reason":"、".join(reasons)}
 
 
 func _closed_reason(proposal: CompanyProposal) -> String:

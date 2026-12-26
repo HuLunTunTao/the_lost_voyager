@@ -153,7 +153,8 @@ func _run() -> void:
 	panel._list_all()
 	await _capture("companies")
 	panel._select_investor(panel._investors.find(&"qiming_civil"))
-	check(panel.main.get_child_count() == 3,"政府投资筛选包含间接控制企业")
+	# 组合里除两家委托经营企业外还有未委托经营的启明盾卫：它现在也开放股东会，故列表多一行。
+	check(panel.main.get_child_count() == 4 and panel._managed_ids.has("qiming_shield"),"政府投资筛选包含间接控制企业与未委托经营参股公司")
 	panel._select_investor(panel._investors.find(ids[0]))
 	check(panel.main.get_child_count() == 2,"企业投资筛选仅含自身投资")
 	panel.main.get_child(1).get_child(0).pressed.emit()

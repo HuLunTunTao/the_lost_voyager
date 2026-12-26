@@ -50,6 +50,19 @@ func record_delivery(event: EconomyEvent, freight: Dictionary) -> void:
 	batch.net += event.amount
 	_deliveries[company] = batch
 
+## 被吸收方本周期尚未发布的交付汇总并入存续公司，合并生效后仍按新主体出简报。
+func inherit_company(from: String, to: String) -> void:
+	if not _deliveries.has(from):
+		return
+	var earned: Dictionary = _deliveries[from]
+	_deliveries.erase(from)
+	if from == to:
+		return
+	var kept: Dictionary = _deliveries.get(to, {"trips":0, "quantity":0, "sale":0, "net":0})
+	for key in kept:
+		kept[key] = int(kept[key]) + int(earned.get(key, 0))
+	_deliveries[to] = kept
+
 func publish_deliveries(s: UniverseState, cycle: int) -> void:
 	# 交换临时桶，再发消息，确保观察者不会读到部分简报或重复发布。
 	var pending := _deliveries

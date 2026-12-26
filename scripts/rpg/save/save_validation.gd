@@ -38,7 +38,7 @@ static func check(s: UniverseState) -> String:
 	var fares := 0
 	for id in s.economy.fleet.ships:
 		var ship := s.economy.fleet.ships[id] as ConvoyState
-		if not ship or ship.id!=id or not s.equity.companies.has(ship.company) or not s.get_well(ship.well) 				or ship.phase<0 or ship.phase>ConvoyState.Phase.REBUILD or ship.quantity<0 or ship.trip<0 or ship.capacity<1 				or ship.quantity>ship.capacity or ship.fee<0 or ship.remaining<0 or ship.history.size()>20:
+		if not ship or ship.id!=id or not s.equity.companies.has(ship.company) or s.equity.merged(ship.company) or not s.get_well(ship.well) 				or ship.phase<0 or ship.phase>ConvoyState.Phase.REBUILD or ship.quantity<0 or ship.trip<0 or ship.capacity<1 				or ship.quantity>ship.capacity or ship.fee<0 or ship.remaining<0 or ship.history.size()>20:
 			return "船队"
 		if ship.forecast.get("civil_lift",&"")==CivilianOreLift.ID:
 			var stage: Variant = ship.forecast.get("service_stage")
@@ -62,9 +62,18 @@ static func check(s: UniverseState) -> String:
 		var co := s.equity.companies[id] as CompanyState
 		if not co or co.id!=id or not s.ledger.balances.has(id) or co.policy<0 or co.policy>2 or co.paid<0 				or (not co.manager.is_empty() and not s.people.has(co.manager)):
 			return "公司登记"
+		# 已并入的空壳只保留登记、账户与历史流水；承继公司必须是仍在营的存续企业。
+		if s.equity.merged(id):
+			var heir := s.equity.survivor(id)
+			if not co.manager.is_empty() or heir.is_empty() or heir==id or s.enterprise.active(s,String(heir))==null 					or not s.ledger.balances.has(heir):
+				return "合并承继主体"
+	for key in s.equity.operates:
+		var operator: Variant = s.equity.operates[key]
+		if not s.equity.companies.has(operator) or s.equity.merged(StringName(operator)):
+			return "经营资产归属"
 	for id in s.governance.regions:
 		var r := s.governance.regions[id] as RegionalState
-		if not r or r.well!=id or not s.get_well(id) or r.treasury!="treasury:"+String(id) or not s.ledger.balances.has(r.treasury) 				or not (s.governance.governments.has(r.holder) or s.equity.companies.has(r.holder)) 				or r.tax_bps<0 or r.tax_bps>GovernanceService.TAX_LIMIT or r.term<1 or r.service<0 or r.service>2:
+		if not r or r.well!=id or not s.get_well(id) or r.treasury!="treasury:"+String(id) or not s.ledger.balances.has(r.treasury) 				or not (s.governance.governments.has(r.holder) or s.equity.companies.has(r.holder)) or s.equity.merged(r.holder) 				or r.tax_bps<0 or r.tax_bps>GovernanceService.TAX_LIMIT or r.term<1 or r.service<0 or r.service>2:
 			return "地方财政或治权"
 	var rim := s.governance.region(JurisdictionDisputes.WELL)
 	if not rim or not s.ledger.balances.has(JurisdictionDisputes.ACCOUNT) or rim.handover_service_remaining<0 			or rim.handover_service_remaining>JurisdictionDisputes.MAX_SERVICE or rim.handover_service_periods<0 			or s.ledger.cash(JurisdictionDisputes.ACCOUNT)!=rim.handover_service_remaining*JurisdictionDisputes.CIVIC_FARE:
@@ -116,7 +125,8 @@ static func check(s: UniverseState) -> String:
 	for site in property.titles:
 		var deed := property.titles[site] as FacilityTitle
 		if not FacilityRegistry.ASSETS.has(site) or not deed or deed.station!=site or deed.serial<1 \
-				or deed.date<0 or deed.date>s.clock.cycle or deed.source.is_empty() or not _organization(s,deed.owner):
+				or deed.date<0 or deed.date>s.clock.cycle or deed.source.is_empty() or not _organization(s,deed.owner) \
+				or s.equity.merged(deed.owner):
 			return "产权身份"
 	for site in FacilityRegistry.ASSETS:
 		if s.get_station(site) and not property.titles.has(site):
@@ -185,15 +195,16 @@ static func check(s: UniverseState) -> String:
 		if not CivicAffairs.PARTIES.has(key) or not row is Dictionary or not _whole(row,"cycle",0,s.clock.cycle) \
 				or not row.get("reason") is String or row.reason.is_empty(): return "公开援助限制"
 	for key in civic.plans:
+		# 班表以船号为键：每艘船至多一张；所属公司必须是未并入的存续企业，且正是该船船东。
 		var plan := civic.plans[key] as CivicDutyPlan
-		var ship := s.economy.fleet.ships.get(plan.ship) as ConvoyState if plan else null
-		if not plan or plan.company!=key or plan.actor!=&"player" or not s.equity.companies.has(key) \
-				or not ship or ship.company!=key or plan.cap<1 or plan.cap>500 or plan.held<0 or plan.held>3 \
+		var ship := s.economy.fleet.ships.get(key) as ConvoyState if plan else null
+		if not plan or plan.ship!=key or plan.actor!=&"player" or not s.equity.companies.has(plan.company) or s.equity.merged(plan.company) \
+				or not ship or ship.company!=plan.company or plan.cap<1 or plan.cap>500 or plan.held<0 or plan.held>3 \
 				or plan.price_paid<0 or plan.price_paid>500 or plan.job<0 or plan.job>=s.civil_ops.next_id \
 				or plan.rounds<0 or plan.due<0 or plan.paid_job<0 or plan.paid_job>=s.civil_ops.next_id:
 			return "工作班表"
 		if plan.job>0:
-			var tracked := s.civil_ops.jobs.get(plan.ship) as CivilianJob
+			var tracked := s.civil_ops.jobs.get(key) as CivilianJob
 			if not tracked or tracked.id!=plan.job or tracked.incident!=CivilianOperations.FIELD_TASK: return "班表工作凭证"
 	var security := s.public_security
 	var enclave := s.get_well(PublicSecurityOrder.ENCLAVE)
@@ -265,7 +276,8 @@ static func check(s: UniverseState) -> String:
 	for item: FacilityReliefCase in relief.cases:
 		if item.id<1 or item.id>=rank or item.version<1 or item.phase<0 or item.phase>FacilityReliefCase.Phase.INVALID \
 				or not (s.equity.companies.has(item.owner) or s.governance.governments.has(item.owner)) \
-				or not s.equity.companies.has(item.operator) or not s.governance.governments.has(item.authority) \
+				or not s.equity.companies.has(item.operator) or s.equity.merged(item.owner) or s.equity.merged(item.operator) \
+				or not s.governance.governments.has(item.authority) \
 				or item.period<1 or item.title_serial<1 or item.event<1 or item.event>watch.episode or item.offered<1 \
 				or item.offered>500 or item.floor<1 or item.review<0 or item.deadline<0 or item.note.is_empty(): return "有偿维护权利记录"
 		if item.pending(): active_count += 1
@@ -307,7 +319,7 @@ static func check(s: UniverseState) -> String:
 static func _market_reserves(s: UniverseState) -> String:
 	for id in s.markets:
 		var m := s.markets[id] as StationMarketState
-		if not m or not s.get_station(id) or m.station_id!=id or not s.equity.companies.has(m.company_id):
+		if not m or not s.get_station(id) or m.station_id!=id or not s.equity.companies.has(m.company_id) or s.equity.merged(m.company_id):
 			return "市场身份"
 		for cid in m.entries:
 			if not s.commodities.has(cid) or not m.entries[cid] is Dictionary: return "市场商品"
@@ -397,7 +409,7 @@ static func _ledger(ledger: AccountLedger) -> String:
 static func _supply_trace(s: UniverseState,supply: CivilianSupply) -> String:
 	if supply.trace_seq<0 or supply.trace.size()>CivilianSupply.TRACE_LIMIT:
 		return "民用工程流水数量"
-	if not supply.commissioned_for.is_empty() and (not supply.commissioned or not s.equity.companies.has(supply.commissioned_for)):
+	if not supply.commissioned_for.is_empty() and (not supply.commissioned or not s.equity.companies.has(supply.commissioned_for) or s.equity.merged(supply.commissioned_for)):
 		return "货船工程委托企业"
 	if not supply.extraction.is_empty():
 		var extraction := supply.extraction

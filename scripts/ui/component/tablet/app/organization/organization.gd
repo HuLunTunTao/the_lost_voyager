@@ -173,6 +173,8 @@ func _role(id: StringName) -> String:
 			return unit.office
 		return "上级控制" if _access.commands(unit) else "独立组织" if unit.superior.is_empty() else "直属组织"
 	var co: CompanyState = state.equity.companies[id]
+	if state.equity.merged(id):
+		return "已并入 " + state.equity.title(state.equity.survivor(id))
 	var units := float(state.equity.owners.get(id,{}).get("player",0))
 	var roles := PackedStringArray()
 	if _access.controls(id):
@@ -432,6 +434,12 @@ func _overview() -> void:
 
 func _company() -> void:
 	var co: CompanyState = state.equity.companies[_id]
+	if state.equity.merged(_id):
+		var heir := state.equity.survivor(_id)
+		_heading("合并登记")
+		_link(heir,"存续公司  ·  承继股份、资产与治权")
+		_card(co.title,"已并入 " + state.equity.title(heir) + "。原始登记、账户与历史流水保留，不再持有货船、治权或站务。")
+		return
 	OperatingFacts.mount(%Rows,state,_id)
 	ReputationSheet.append_to(%Rows,state,_id)
 	var fleet := _activity.fleet

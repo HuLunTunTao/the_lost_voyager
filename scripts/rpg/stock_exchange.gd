@@ -68,6 +68,8 @@ static func fee(value: int) -> int:
 func preview_order(s: UniverseState, id: StringName, action: StringName, qty: int) -> Dictionary:
 	if not prices.has(id) or qty < 1 or qty > 10000 or action not in [&"buy", &"sell", &"short", &"cover"]:
 		return {"error": "订单无效"}
+	if not s.equity.owners.has(id):
+		return {"error": "该证券已退市"}
 	var short_side := action in [&"short", &"cover"]
 	var opening := action in [&"buy", &"short"]
 	var pos: Dictionary = positions.get(id, {"qty": 0, "cost": 0, "margin": 0, "short": short_side})

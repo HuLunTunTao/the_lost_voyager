@@ -30,15 +30,11 @@ static func vote_parts(votes: Dictionary) -> Array[Dictionary]:
 
 
 static func proposal_subject(proposal: CompanyProposal, state: UniverseState) -> String:
-	if proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER:
-		return "任命 %s 为企业经理" % OrganizationAccess.title(state,proposal.candidate)
-	return "罢免现任经理"
+	return CompanyMergerService.describe(state, proposal)
 
 
 static func proposal_short(proposal: CompanyProposal, state: UniverseState) -> String:
-	if proposal.kind == CompanyProposal.Kind.APPOINT_MANAGER:
-		return "任命 " + OrganizationAccess.title(state,proposal.candidate)
-	return "罢免经理"
+	return CompanyMergerService.describe(state, proposal, true)
 
 
 static func status_color(proposal: CompanyProposal) -> Color:

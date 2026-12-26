@@ -172,7 +172,13 @@ func manager_roster(s: UniverseState) -> Array[String]:
 
 func company(s: UniverseState, id: String) -> CompanyState:
 	var co: CompanyState = s.equity.companies.get(id)
-	return co if co and co.managed else null
+	return co if co and co.managed and s.equity.owners.has(id) else null
+
+
+## 存续企业：仍在股权图上有股权行的公司，含未委托经营的预定义公司；已并入的空壳不算。
+func active(s: UniverseState, id: String) -> CompanyState:
+	var co: CompanyState = s.equity.companies.get(id)
+	return co if co and s.equity.owners.has(id) else null
 
 func authorized(s: UniverseState, id: String, access: OrganizationAccess = null) -> bool:
 	var co := company(s, id)
@@ -202,6 +208,19 @@ func can_manage(s: UniverseState) -> bool:
 		if authorized(s, id, access):
 			return true
 	return false
+
+
+## 股东会入口：委托经营的公司沿用原判定；未委托经营的存续公司只要玩家有表决权也可进入。
+func meetable(s: UniverseState, id: String, access: OrganizationAccess = null) -> bool:
+	if accessible(s, id, access):
+		return true
+	if active(s, id) == null:
+		return false
+	var key := StringName(id)
+	return (
+		s.corporate_governance.player_has_interest(s, key)
+		or s.corporate_governance.player_has_snapshot_ballot(s, key)
+	)
 
 func buy_ship(s: UniverseState, actor: String, id: String, well: String, q: Dictionary) -> Dictionary:
 	var co := company(s, id)
@@ -467,10 +486,17 @@ func _pay_dividend(s: UniverseState, co: CompanyState, amount: int, automatic :=
 ## Read-only: earned receipts survive changes in management and the share register.
 ## A record-date vote alone is not current permission to browse financial receipts.
 func can_read_dividends(s: UniverseState, id: StringName) -> bool:
-	return company(s,id)!=null and (authorized(s,id) or s.corporate_governance.player_has_interest(s,id))
+	if company(s,id)!=null:
+		return authorized(s,id) or s.corporate_governance.player_has_interest(s,id)
+	if not s.equity.merged(id):
+		return false
+	# 被吸收方的原凭条按原账户保留；对存续公司有表决权者可继续查阅。
+	var heir := s.equity.survivor(id)
+	return active(s,String(heir))!=null and (authorized(s,heir) or s.corporate_governance.player_has_interest(s,heir))
 
 func dividend_receipt(s: UniverseState, id: StringName, reference := "") -> Dictionary:
-	var co := company(s,id)
+	# 被吸收方保留原账户与原股权行记录，股息凭条仍按原前缀核对。
+	var co: CompanyState = s.equity.companies.get(id)
 	if co==null or co.paid<=0 or not can_read_dividends(s,id):
 		return {}
 	var prefix := "dividend/%s/" % id
@@ -518,7 +544,8 @@ func working_capital(s: UniverseState, mode: int) -> int:
 func _prospect(s: UniverseState) -> Dictionary:
 	var hu: PersonState = s.people.xiaohu
 	var ship: ConvoyState = s.economy.fleet.ships.express1
-	if not founded.is_empty() or hu.vessel != ship.id or hu.employer != "stlg" or ship.captain != hu.id or hu.job != "船长" or hu.ambition < 60 or ship.history.size() < 3:
+	# 雇主公司被合并后小胡随船转入存续公司；只要雇主仍在营，创业判断不变。
+	if not founded.is_empty() or hu.vessel != ship.id or active(s,hu.employer) == null or ship.captain != hu.id or hu.job != "船长" or hu.ambition < 60 or ship.history.size() < 3:
 		return {}
 	var sample := ship.history.slice(0,5)
 	var total := 0

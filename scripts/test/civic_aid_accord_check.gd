@@ -87,7 +87,7 @@ func _write() -> void:
 	var initial := s.ledger.cash(company)
 	(duty.get_node("%Schedule") as Button).pressed.emit()
 	advance(s,1)
-	var plan := aid.plans.get(company) as CivicDutyPlan
+	var plan := aid.plans.get(asset.id) as CivicDutyPlan
 	check(plan and plan.job==0 and s.ledger.cash(company)==initial,
 		"超过本人单班预算时不采购、不派舰、不占用货运")
 	duty = await _office(s,company)
@@ -152,11 +152,11 @@ func _resume() -> void:
 	var id := StringName(items[0])
 	var aid := s.civic_affairs
 	var job := s.civil_ops.jobs.get(StringName(items[1])) as CivilianJob
-	var plan := aid.plans.get(id) as CivicDutyPlan
+	var plan := aid.plans.get(StringName(items[1])) as CivicDutyPlan
 	check(job and plan and plan.job==int(items[2]) and aid.current.phase==CivicAccord.Phase.ACTIVE
 		and job.phase==CivilianJob.Phase.WORKING and s.ledger.cash(id)==int(items[3]),"恢复同一现场和已经支付的电池，不重复采购")
 	if not job or not plan: return
-	var purchase_ref := "civil-duty/%s/%d" % [id,plan.rounds]
+	var purchase_ref := "civil-duty/%s/%s/%d" % [id,plan.ship,plan.rounds]
 	var purchase := _transaction(s,String(id),purchase_ref)
 	var receipt := _transaction(s,items[6],purchase_ref)
 	check(purchase.size()==1 and receipt.size()==1 and purchase[0].seq==int(items[5]) and receipt[0].seq==int(items[5])
@@ -232,10 +232,10 @@ func _recall() -> void:
 	var other_cash := s.ledger.cash(rival)
 	check(s.civic_affairs.schedule(s,&"player",rival,other_ship.id,true,500).ok,"第二组织可登记待命")
 	advance(s,1)
-	check(s.civic_affairs.plans[rival].job==0 and s.ledger.cash(rival)==other_cash,
+	check(s.civic_affairs.plans[other_ship.id].job==0 and s.ledger.cash(rival)==other_cash,
 		"两个授权组织争同一值班窗口，只派一船，不重复买补给")
 	s.enterprise.company(s,rival).manager = "bailu"
-	var plan := s.civic_affairs.plans.get(id) as CivicDutyPlan
+	var plan := s.civic_affairs.plans.get(ship.id) as CivicDutyPlan
 	var job := s.civil_ops.jobs.get(ship.id) as CivilianJob
 	check(plan and job and job.phase==CivilianJob.Phase.OUTBOUND,"第二家公司可独立安排自费非战斗值守")
 	if not job: return
@@ -246,7 +246,7 @@ func _recall() -> void:
 		and not s.civil_ops.incidents.has(CivilianOperations.FIELD_TASK) and s.ledger.cash(id)==fuel_payment,
 		"正式撤回停止排班和名册并安排安全返航；没有当场凭空退款")
 	advance(s,8)
-	check(not s.civic_affairs.plans[rival].enabled and s.ledger.cash(rival)==other_cash,"当值经理更换暂停后续开班授权")
+	check(not s.civic_affairs.plans[other_ship.id].enabled and s.ledger.cash(rival)==other_cash,"当值经理更换暂停后续开班授权")
 	var expenses := s.ledger.journal.history(String(id)).filter(func(row: Dictionary) -> bool: return String(row.ref).begins_with("civil-duty/"))
 	check(job.phase==CivilianJob.Phase.COMPLETE and not s.civil_ops.excluded(ship.id)
 		and expenses.size()==1 and expenses[0].amount==plan.price_paid and plan.paid_job==0 and s.ledger.cash(CivicAffairs.ESCROW)==0,
@@ -298,7 +298,7 @@ func _settle_legacy_duty(s: UniverseState) -> bool:
 	check(original and original.phase==CivilianJob.Phase.WORKING and aid.schedule(s,&"player",company,new_ship.id,false,500).ok,
 		"遗留派驻有效，第二企业只能登记候补")
 	if not original: return false
-	var plan := aid.plans[company] as CivicDutyPlan
+	var plan := aid.plans[new_ship.id] as CivicDutyPlan
 	var reference := plan.ref()
 	advance(s,1)
 	check(s.civil_ops.field_presence(s).ship==existing.ship and s.civil_ops.excluded(original.ship)
@@ -333,7 +333,7 @@ func _price_guards() -> void:
 	if not desk: return
 	(desk.get_node("%Cap") as SpinBox).value = displayed
 	(desk.get_node("%Schedule") as Button).pressed.emit()
-	var plan := aid.plans.get(company) as CivicDutyPlan
+	var plan := aid.plans.get(ship.id) as CivicDutyPlan
 	if not plan:
 		check(false,"启动有明确价格上限的值班")
 		return

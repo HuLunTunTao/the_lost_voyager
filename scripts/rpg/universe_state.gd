@@ -15,6 +15,8 @@ var ledger := AccountLedger.new()
 var people := {}
 var enterprise := EnterpriseService.new()
 var corporate_governance := CorporateGovernanceService.new()
+## 无自身状态：合并协议完全由两条互相指向的合并议案表达，读档不需要单独字段。
+var merger := CompanyMergerService.new()
 var governance := GovernanceService.new()
 var disputes := JurisdictionDisputes.new()
 var peer_claims := GovernmentPeerService.new()
