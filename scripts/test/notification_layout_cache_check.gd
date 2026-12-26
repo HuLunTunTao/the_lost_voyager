@@ -187,10 +187,10 @@ func _run() -> void:
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.position = _hud._panel.get_global_rect().get_center()
 	click.pressed = true
-	root.push_input(click)
+	root.push_input(click, true)
 	click = click.duplicate()
 	click.pressed = false
-	root.push_input(click)
+	root.push_input(click, true)
 	_check(_routes == 3 and not _hud.is_showing(), "真实 HUD 鼠标事件只打开一次")
 
 	_hud.queue_free()

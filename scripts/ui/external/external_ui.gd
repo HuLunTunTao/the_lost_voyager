@@ -45,6 +45,8 @@ static func open(host: Node, mode := "home") -> void:
 	host.get_tree().root.add_child(panel)
 
 func _ready() -> void:
+	SafeArea.safe_rect_changed.connect(_layout_frame)
+	_layout_frame()
 	_previous_pause = get_tree().paused
 	var current := get_tree().current_scene
 	# 用场景能力识别 RPG 现场，避免站内/飞行场景与平板、系统菜单形成资源循环。
@@ -73,6 +75,11 @@ func _ready() -> void:
 		_show_settings()
 	else:
 		_show_home()
+
+
+func _layout_frame(_rect: Rect2 = Rect2()) -> void:
+	SafeArea.apply_offsets($Root/Frame, Vector4.ZERO)
+
 
 func _exit_tree() -> void:
 	PlayerInputService.pop_modal(MODAL_ID)

@@ -84,6 +84,8 @@ func _ready() -> void:
 	screen.item_rect_changed.connect(_sync_overlay_clip)
 	resized.connect(_layout_shell)
 	screen.resized.connect(_layout_shell)
+	SafeArea.safe_rect_changed.connect(_layout_safe_area)
+	_layout_safe_area()
 	_layout_shell.call_deferred()
 	visibility_changed.connect(_sync_overlay_layer)
 	_sync_overlay_clip.call_deferred()
@@ -144,11 +146,18 @@ func _ready() -> void:
 	_enable_input.call_deferred()
 
 
+func _layout_safe_area(_rect: Rect2 = Rect2()) -> void:
+	SafeArea.apply_offsets($TabletBezel, Vector4(0, -16, 0, 0))
+	_layout_shell.call_deferred()
+	_sync_overlay_clip.call_deferred()
+
+
 func _layout_shell() -> void:
 	# 2200x1200 是完整布局；较窄窗口保留导航、保存和收起，隐藏次要状态并缩放 Dock。
-	var compact := size.x < 1500.0
+	var safe_width := SafeArea.rect_for(get_viewport()).size.x
+	var compact := safe_width < 1500.0
 	(status.get_node("Calendar") as Control).visible = not compact
-	(status.get_node("Location") as Control).visible = size.x >= 1400.0
+	(status.get_node("Location") as Control).visible = safe_width >= 1400.0
 	var status_panel := get_node("TabletBezel/Screen/ScreenLayout/Status") as Control
 	var dock_panel := get_node("TabletBezel/Screen/Dock") as Control
 	var area_top: float = status_panel.size.y + 12.0

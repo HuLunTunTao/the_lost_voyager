@@ -23,6 +23,12 @@ var _bg_mat: ShaderMaterial
 
 
 func _ready() -> void:
+	SafeArea.safe_rect_changed.connect(_layout_tools)
+	var bar := $Tools/Bar as Control
+	bar.minimum_size_changed.connect(_queue_layout_tools)
+	bar.get_node("ControlUnit").visibility_changed.connect(_queue_layout_tools)
+	bar.get_node("Back").visibility_changed.connect(_queue_layout_tools)
+	_layout_tools()
 	player_path = NodePath()
 	super._ready()
 	$CombatCensusHud/FpsLabel.visibility_changed.connect(_sync_stats_button)
@@ -63,6 +69,21 @@ func _ready() -> void:
 		if not _log.summary_only:
 			_log.log_census("SPAWN")
 		_log.refresh_status()
+
+
+func _layout_tools(_rect: Rect2 = Rect2()) -> void:
+	var bar := $Tools/Bar as Control
+	var available := maxf(1.0, SafeArea.rect_for(get_viewport()).size.x - 376.0)
+	var minimum := maxf(1.0, bar.get_combined_minimum_size().x)
+	var factor := minf(1.0, available / minimum)
+	# 右缘锚定在安全区右侧并随缩放一起收缩；pivot 放到右上角，避免 scale < 1 时向左越界。
+	SafeArea.apply_offsets(bar, Vector4(0, 28, -360.0 * factor, 0))
+	bar.pivot_offset = Vector2(bar.size.x, 0.0)
+	bar.scale = Vector2.ONE * factor
+
+
+func _queue_layout_tools() -> void:
+	_layout_tools.call_deferred()
 
 
 func _sync_stats_button() -> void:

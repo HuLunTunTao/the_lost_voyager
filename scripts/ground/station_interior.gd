@@ -387,6 +387,7 @@ func _build_hud() -> void:
 	_prompt_panel.offset_right = 280.0
 	_prompt_panel.offset_top = -124.0
 	_prompt_panel.offset_bottom = -64.0
+	_prompt_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 
 	_prompt_label = Label.new()
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -395,8 +396,22 @@ func _build_hud() -> void:
 	_prompt_label.add_theme_font_size_override("font_size", 24)
 	_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72, 1.0))
 	_prompt_panel.add_child(_prompt_label)
+	SafeArea.safe_rect_changed.connect(_layout_prompt)
+	_prompt_panel.minimum_size_changed.connect(_queue_layout_prompt)
+	_layout_prompt()
 
 	_ground_ui.attach(_ui_layer, "StationModalRoot")
+
+
+func _layout_prompt(_rect: Rect2 = Rect2()) -> void:
+	var half_width := minf(280.0, maxf(0.0, SafeArea.rect_for(get_viewport()).size.x * 0.5 - 16.0))
+	SafeArea.apply_offsets(_prompt_panel, Vector4(-half_width, -124, half_width, -64))
+	_prompt_panel.pivot_offset = _prompt_panel.size * 0.5
+	_prompt_panel.scale = Vector2.ONE * minf(1.0, (half_width * 2.0) / maxf(1.0, _prompt_panel.get_combined_minimum_size().x))
+
+
+func _queue_layout_prompt() -> void:
+	_layout_prompt.call_deferred()
 
 
 func _open_external_ui() -> void:
@@ -427,6 +442,8 @@ func _on_nearest_interactable_changed(target: StationInteractable) -> void:
 		return
 	_prompt_label.text = "按 %s %s · %s" % [InputPrompt.bracket(&"interact"), target.display_name, target.action_prompt]
 	_prompt_panel.visible = true
+	_layout_prompt()
+	_queue_layout_prompt()
 
 
 func _on_input_device_changed(_device: InputPrompt.Device, _style: InputPrompt.JoyStyle) -> void:

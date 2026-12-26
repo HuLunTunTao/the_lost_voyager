@@ -18,6 +18,7 @@ ASSETS = (
     "resource/ui/tablet/aviation_icons/governance.svg",
     "scripts/ui/hud/input_prompt.gd",
     "scripts/ui/hud/notification_hud.gd",
+    "scripts/ui/safe_area.gd",
     "scripts/rpg/tablet/tablet_open_request.gd",
     "scripts/ui/component/tablet/notification/notification_look.gd",
     "scripts/test/notification_layout_cache_check.gd",
@@ -33,10 +34,12 @@ PROJECT = """config_version=5
 [application]
 config/name="Voyager isolated HUD"
 [autoload]
+SafeArea="*res://scripts/ui/safe_area.gd"
 PlayerInputService="*res://fixture_input.gd"
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/stretch/mode="viewport"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 """

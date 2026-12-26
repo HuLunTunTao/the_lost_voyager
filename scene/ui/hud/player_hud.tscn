@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://scene/ui/hud/heat_row_hud.tscn" id="3_heat"]
 [ext_resource type="PackedScene" path="res://scene/ui/hud/vitality_hud.tscn" id="5_vital"]
 [ext_resource type="Script" uid="uid://bcp847qc4nnh4" path="res://scripts/ui/hud/enemy_indicator.gd" id="4_indicator"]
+[ext_resource type="Script" path="res://scripts/ui/safe_area_content.gd" id="6_safe"]
 
 [node name="PlayerHud" type="CanvasLayer" unique_id=501918031]
 layer = 10
@@ -18,6 +19,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+script = ExtResource("6_safe")
 
 [node name="VBox" type="VBoxContainer" parent="Root" unique_id=819214674]
 layout_mode = 1

@@ -68,7 +68,7 @@ func _route(target: TabletOpenRequest, message_row: Dictionary) -> bool:
 
 
 func _placement() -> Dictionary:
-	var size := get_viewport().get_visible_rect().size
+	var safe := SafeArea.rect_for(get_viewport())
 	var scene := _context()
 	if is_instance_valid(scene) and scene.has_method("notification_tablet"):
 		var tablet := scene.call("notification_tablet") as Control
@@ -84,8 +84,13 @@ func _placement() -> Dictionary:
 		return {}
 	# 顶栏下方、靠左。右上角是飞船状态与武器槽，卡片不再贴在那一列下面。
 	var y := 116.0 if PlayerInputService.base_mode() == PlayerInputService.InputMode.STATION_WALK else 148.0
+	var top := safe.position.y + y
+	var bottom := safe.end.y - 20.0
+	var pad := PlayerInputService.touch_pad
+	if pad.is_visible_in_tree() and pad.has_stick():
+		bottom = minf(bottom, pad.notification_bottom())
 	return {
-		"region": Rect2(Vector2(20, y), Vector2(maxf(0, size.x - 40), maxf(0, size.y - y - 20))),
+		"region": Rect2(Vector2(safe.position.x + 20.0, top), Vector2(maxf(0, safe.size.x - 40.0), maxf(0, bottom - top))),
 		"compact": false,
 		"align": "left",
 		"max_width": 640.0,

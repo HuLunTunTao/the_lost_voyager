@@ -5,7 +5,13 @@ extends Control
 
 
 func _ready():
+	SafeArea.safe_rect_changed.connect(_layout_safe_area)
+	_layout_safe_area()
 	setup(Global.is_last_game_win)
+
+func _layout_safe_area(_rect: Rect2 = Rect2()) -> void:
+	SafeArea.apply_offsets($CanvasLayer/Button, Vector4(-85.09885, -29.75, 85.09885, 29.75))
+	SafeArea.apply_offsets(win_or_lose_label, Vector4(30, 27, 314, 115))
 
 func setup(is_win:bool):
 	

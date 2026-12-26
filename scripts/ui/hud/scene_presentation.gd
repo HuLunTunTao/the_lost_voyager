@@ -26,11 +26,18 @@ var _motion: Tween
 
 
 func _ready() -> void:
+	SafeArea.safe_rect_changed.connect(_layout_card)
+	_layout_card()
 	_curtain.visible = false
 	_curtain.modulate.a = 0.0
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.visible = false
 	_card.modulate.a = 0.0
+
+
+func _layout_card(_rect: Rect2 = Rect2()) -> void:
+	var safe := SafeArea.rect_for(get_viewport())
+	SafeArea.apply_offsets(_card, Vector4(72, -340, maxf(72.0, minf(1280.0, safe.size.x - 32.0)), -72))
 
 
 func cover() -> void:

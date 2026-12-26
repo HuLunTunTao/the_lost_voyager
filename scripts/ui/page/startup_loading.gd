@@ -2,7 +2,7 @@ extends Control
 
 const StartPage := preload("res://scripts/ui/page/start_page.gd")
 
-@onready var _prompt: Label = $Artwork/Prompt
+@onready var _prompt: Label = $Poster/SafeContent/Prompt
 var _pulse: Tween
 
 
@@ -32,6 +32,8 @@ func _input(event: InputEvent) -> void:
 	var clicked: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
 	if not (clicked or event is InputEventScreenTouch or event.is_action_pressed(&"ui_accept")):
 		return
+	if (clicked or event is InputEventScreenTouch) and not SafeArea.rect_for(get_viewport()).has_point(event.position):
+		return
 	get_viewport().set_input_as_handled()
 	set_process_input(false)
 	if _pulse and _pulse.is_valid():
@@ -40,9 +42,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _enter_menu() -> void:
-	await create_tween().tween_property($Artwork, "modulate:a", 0.0, 0.35).finished
+	await create_tween().tween_property($Poster, "modulate:a", 0.0, 0.35).finished
 	if SceneManager.change_scene("start_page") != OK:
-		$Artwork.modulate.a = 1.0
+		$Poster.modulate.a = 1.0
 		_prompt.modulate.a = 1.0
 		_prompt.text = "加载失败，点击重试"
 		set_process_input(true)

@@ -106,6 +106,13 @@ func _ready() -> void:
 	_reveal.add_child(_stack)
 	_last_usec = Time.get_ticks_usec()
 	get_window().focus_exited.connect(_reset_inputs)
+	SafeArea.safe_rect_changed.connect(_on_safe_rect_changed)
+
+
+func _on_safe_rect_changed(_rect: Rect2) -> void:
+	if not _visible.is_empty():
+		# 平板的通知槽由容器排版，等新尺寸生效再读取。
+		_layout_cards.call_deferred()
 
 
 func _reset_inputs() -> void:
@@ -260,14 +267,15 @@ func _keep_latest() -> void:
 
 
 func _layout_cards() -> bool:
-	var viewport_size := get_viewport().get_visible_rect().size
-	var region := Rect2(Vector2(16, 108), Vector2(viewport_size.x - 32, viewport_size.y - 124))
+	var safe := SafeArea.rect_for(get_viewport())
+	var region := safe.grow_individual(-16.0, -108.0, -16.0, -16.0)
 	var compact := false
 	var placement: Dictionary = {}
 	if _layout_provider.is_valid():
 		placement = _layout_provider.call()
 		region = placement.get("region", Rect2())
 		compact = bool(placement.get("compact", false))
+	region = region.intersection(safe) if region.has_area() else Rect2()
 	_reveal.clip_contents = compact
 	if compact:
 		_keep_latest()
@@ -581,7 +589,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_mouse_claimed = false
-			if _reveal.clip_contents and not _reveal.get_global_rect().has_point(event.position):
+			if not SafeArea.rect_for(get_viewport()).has_point(event.position):
+				return
+			if not _reveal.get_global_rect().has_point(event.position):
 				return
 			if _close_hit(event.position):
 				_mouse_claimed = true

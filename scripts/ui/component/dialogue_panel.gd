@@ -48,10 +48,18 @@ func setup(
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	SafeArea.safe_rect_changed.connect(_layout_frame)
+	_layout_frame()
 	_apply_identity()
 	_apply_accent()
 	_build_choices()
 	_focus_first_choice.call_deferred()
+
+
+func _layout_frame(_rect: Rect2 = Rect2()) -> void:
+	var safe := SafeArea.rect_for(get_viewport())
+	var half_width := clampf(safe.size.x * 0.5 - 32.0, 0.0, 880.0)
+	SafeArea.apply_offsets(_frame, Vector4(-half_width, -minf(580.0, safe.size.y - 24.0), half_width, -40))
 
 
 func _apply_identity() -> void:

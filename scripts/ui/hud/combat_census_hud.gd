@@ -39,12 +39,24 @@ var overlay_visible: bool = true:
 
 
 func _ready() -> void:
+	SafeArea.safe_rect_changed.connect(_layout_safe_area)
+	_layout_safe_area()
 	_started_usec = Time.get_ticks_usec()
 	layer = maxi(layer, 20)
 	_apply_overlay_visible()
 	_apply_extra()
 	refresh(true)
 	call_deferred("_defer_toggle_input_owner")
+
+
+func _layout_safe_area(_rect: Rect2 = Rect2()) -> void:
+	var width_scale := minf(1.0, maxf(0.0, (SafeArea.rect_for(get_viewport()).size.x - 32.0) / 804.0))
+	SafeArea.apply_offsets(fps_label, Vector4(16, 8, 640, 120))
+	SafeArea.apply_offsets(elapsed_label, Vector4(16, 88, 320, 135))
+	SafeArea.apply_offsets(census_label, Vector4(16, 156, 820, 256))
+	SafeArea.apply_offsets(extra_label, Vector4(16, 264, 820, 460))
+	for label: Control in [fps_label, elapsed_label, census_label, extra_label]:
+		label.scale = Vector2.ONE * width_scale
 
 
 func _defer_toggle_input_owner() -> void:

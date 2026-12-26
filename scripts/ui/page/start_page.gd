@@ -14,6 +14,7 @@ func _ready() -> void:
 	AppSettings.apply_on_startup()
 	PlayerInputService.set_base_mode(PlayerInputService.InputMode.UI_PAGE)
 	get_viewport().size_changed.connect(_fit_content)
+	SafeArea.safe_rect_changed.connect(_on_safe_rect_changed)
 	_fit_content.call_deferred()
 	if is_showcase_run():
 		_run_showcase.call_deferred()
@@ -51,18 +52,25 @@ func _set_button_variant(button: Button, variation: StringName) -> void:
 		button.add_theme_stylebox_override(style, $Content.theme.get_stylebox(style, variation))
 
 
+func _on_safe_rect_changed(_rect: Rect2) -> void:
+	_fit_content.call_deferred()
+
+
 func _fit_content() -> void:
 	var content := $Content as Control
-	var minimum := content.get_combined_minimum_size()
+	var minimum := content.get_combined_minimum_size().max(content.size)
 	# 继续按钮开了裁切，容器的最小宽度不再计入文字；不补回来的话窄窗口会硬裁而不是整体缩小。
 	var resume := $Content/ContinueButton as Button
 	if resume.visible:
 		var font := resume.get_theme_font(&"font")
 		var text_width := font.get_string_size(resume.text, HORIZONTAL_ALIGNMENT_LEFT, -1, resume.get_theme_font_size(&"font_size")).x
 		minimum.x = maxf(minimum.x, text_width + 96.0)
-	var available := get_viewport_rect().size - Vector2(48.0, 32.0)
-	var factor := maxf(0.5, minf(1.0, minf(available.x / minimum.x, available.y / minimum.y)))
-	# Content 的实际矩形由场景里的固定偏移决定，绕它自己的中心缩放才不会跑偏。
+	var safe := SafeArea.rect_for(get_viewport())
+	var available := (safe.size - Vector2(48.0, 32.0)).max(Vector2.ONE)
+	var factor := minf(1.0, minf(available.x / minimum.x, available.y / minimum.y))
+	# 中心锚点保留固定设计尺寸，安全区变化只调整中心位置和整体缩放。
+	SafeArea.apply_offsets(content, Vector4(-content.size.x * 0.5, -content.size.y * 0.5,
+		content.size.x * 0.5, content.size.y * 0.5))
 	content.pivot_offset = content.size * 0.5
 	content.scale = Vector2.ONE * factor
 

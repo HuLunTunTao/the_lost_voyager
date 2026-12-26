@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/page/startup_loading.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://resource/ui/hangar_sunset.png" id="2_art"]
 [ext_resource type="FontFile" path="res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf" id="3_font"]
+[ext_resource type="Script" path="res://scripts/ui/safe_area_content.gd" id="4_safe"]
 
 [node name="StartupLoading" type="ColorRect"]
 anchors_preset = 15
@@ -13,7 +14,14 @@ grow_vertical = 2
 color = Color(0, 0, 0, 1)
 script = ExtResource("1_script")
 
-[node name="Artwork" type="TextureRect" parent="."]
+[node name="Poster" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Artwork" type="TextureRect" parent="Poster"]
 texture_filter = 2
 layout_mode = 1
 anchors_preset = 15
@@ -23,17 +31,26 @@ grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("2_art")
 expand_mode = 1
-stretch_mode = 5
+stretch_mode = 6
+mouse_filter = 2
 
-[node name="Prompt" type="Label" parent="Artwork"]
+[node name="SafeContent" type="Control" parent="Poster"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("4_safe")
+
+[node name="Prompt" type="Label" parent="Poster/SafeContent"]
 texture_filter = 1
 layout_mode = 1
 anchors_preset = 3
-anchor_left = 1.0
+anchor_left = 0.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -580.0
+offset_left = 32.0
 offset_top = -78.0
 offset_right = -80.0
 offset_bottom = -30.0
@@ -47,3 +64,4 @@ theme_override_font_sizes/font_size = 36
 text = "正在加载..."
 horizontal_alignment = 2
 vertical_alignment = 1
+text_overrun_behavior = 3

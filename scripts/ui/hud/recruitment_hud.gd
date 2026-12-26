@@ -10,6 +10,7 @@ signal home_requested
 var _status_label: Label
 var _bonus_label: Label
 var _overlay: ColorRect
+var _modal_root: Control
 var _modal: PanelContainer
 var _title: Label
 var _hint: Label
@@ -98,11 +99,19 @@ func _build_run_ui() -> void:
 	status_box.add_child(_bonus_label)
 
 	_overlay = ColorRect.new()
-	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.color = Color(0.006, 0.015, 0.04, 0.8)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_overlay.visible = false
-	root.add_child(_overlay)
+	# 遮罩保持全屏，只有弹窗内容居中于安全区；Root 本身被 safe_area_content 限制在安全区内。
+	add_child(_overlay)
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_root = Control.new()
+	_modal_root.name = "ModalSafeRoot"
+	_modal_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(_modal_root)
+	_modal_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	SafeArea.apply_offsets(_modal_root, Vector4.ZERO)
+	SafeArea.safe_rect_changed.connect(_layout_modal_root)
 	_modal = PanelContainer.new()
 	_modal.set_anchors_preset(Control.PRESET_CENTER)
 	_modal.offset_left = -470.0
@@ -110,7 +119,7 @@ func _build_run_ui() -> void:
 	_modal.offset_right = 470.0
 	_modal.offset_bottom = 270.0
 	_modal.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.07, 0.13, 0.98)))
-	_overlay.add_child(_modal)
+	_modal_root.add_child(_modal)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 18)
 	_modal.add_child(content)
@@ -138,6 +147,11 @@ func _build_run_ui() -> void:
 	var home := _action_button("返回首页")
 	home.pressed.connect(func() -> void: home_requested.emit())
 	_result_buttons.add_child(home)
+
+
+func _layout_modal_root(_rect: Rect2 = Rect2()) -> void:
+	if is_instance_valid(_modal_root):
+		SafeArea.apply_offsets(_modal_root, Vector4.ZERO)
 
 
 func _on_upgrade_pressed(index: int) -> void:

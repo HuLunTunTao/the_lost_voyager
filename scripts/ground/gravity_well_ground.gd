@@ -913,6 +913,8 @@ func _on_player_died() -> void:
 	var center := CenterContainer.new()
 	_ground_ui.root.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	SafeArea.apply_offsets(center, Vector4.ZERO)
+	SafeArea.safe_rect_changed.connect(_inset_center.bind(center))
 
 	_rescue_panel = PanelContainer.new()
 	_rescue_panel.custom_minimum_size = Vector2(560.0, 240.0)
@@ -954,6 +956,11 @@ func _on_player_died() -> void:
 	vbox.add_child(btn)
 
 
+func _inset_center(_rect: Rect2, center: Control) -> void:
+	if is_instance_valid(center):
+		SafeArea.apply_offsets(center, Vector4.ZERO)
+
+
 class _SpaceGuideControl:
 	extends Control
 
@@ -966,11 +973,14 @@ class _SpaceGuideControl:
 		if _owner_ground == null or not is_instance_valid(_owner_ground._player):
 			return
 		var view_size := get_viewport_rect().size
+		var safe := get_global_transform_with_canvas().affine_inverse() * SafeArea.rect_for(get_viewport())
+		if not safe.has_area():
+			return
 		var cam_pos := _owner_ground._camera.global_position if _owner_ground._camera != null else _owner_ground._player.global_position
 		var zoom := _owner_ground._camera.zoom if _owner_ground._camera != null else Vector2.ONE
 		for id in _owner_ground._station_nodes:
-			_draw_target_indicator(_owner_ground._station_nodes[id], _owner_ground._state.get_station(id).display_name, Color(0.32, 0.9, 1.0, 0.92), cam_pos, zoom, view_size)
-		_draw_target_indicator(_owner_ground._jump_gate, _owner_ground._jump_gate.display_name if _owner_ground._jump_gate and not _owner_ground._jump_gate.display_name.is_empty() else "跃迁门", Color(1.0, 0.78, 0.26, 0.92), cam_pos, zoom, view_size)
+			_draw_target_indicator(_owner_ground._station_nodes[id], _owner_ground._state.get_station(id).display_name, Color(0.32, 0.9, 1.0, 0.92), cam_pos, zoom, view_size, safe)
+		_draw_target_indicator(_owner_ground._jump_gate, _owner_ground._jump_gate.display_name if _owner_ground._jump_gate and not _owner_ground._jump_gate.display_name.is_empty() else "跃迁门", Color(1.0, 0.78, 0.26, 0.92), cam_pos, zoom, view_size, safe)
 
 	func _draw_target_indicator(
 			target: Node2D,
@@ -978,24 +988,42 @@ class _SpaceGuideControl:
 			color: Color,
 			cam_pos: Vector2,
 			zoom: Vector2,
-			view_size: Vector2
+			view_size: Vector2,
+			safe: Rect2
 		) -> void:
 		if target == null or not is_instance_valid(target):
 			return
 		var screen_pos := (target.global_position - cam_pos) * zoom + view_size * 0.5
-		var margin := 68.0
-		if screen_pos.x >= margin and screen_pos.x <= view_size.x - margin and screen_pos.y >= margin and screen_pos.y <= view_size.y - margin:
+		var margin := minf(68.0, minf(safe.size.x, safe.size.y) * 0.2)
+		var inner := safe.grow(-margin)
+		if not inner.has_area() or inner.has_point(screen_pos):
 			return
 		var dir := (target.global_position - cam_pos).normalized()
 		if dir.length_squared() < 0.0001:
 			return
-		var half := view_size * 0.5 - Vector2(margin, margin)
-		var sx := half.x / maxf(absf(dir.x), 0.0001)
-		var sy := half.y / maxf(absf(dir.y), 0.0001)
-		var edge := view_size * 0.5 + dir * minf(sx, sy)
+		# 指示器从安全区内的中心向边缘投射，箭头和文字都留在系统安全区内。
+		var origin := (view_size * 0.5).clamp(inner.position, inner.end)
+		var sx := INF
+		if dir.x > 0.0001:
+			sx = (inner.end.x - origin.x) / dir.x
+		elif dir.x < -0.0001:
+			sx = (inner.position.x - origin.x) / dir.x
+		var sy := INF
+		if dir.y > 0.0001:
+			sy = (inner.end.y - origin.y) / dir.y
+		elif dir.y < -0.0001:
+			sy = (inner.position.y - origin.y) / dir.y
+		var edge_distance := minf(sx, sy)
+		if not is_finite(edge_distance) or edge_distance < 0.0:
+			return
+		var edge := origin + dir * edge_distance
 		var tip := edge + dir * 16.0
 		var perp := Vector2(-dir.y, dir.x)
 		var pts := PackedVector2Array([tip, edge - dir * 8.0 + perp * 10.0, edge - dir * 8.0 - perp * 10.0])
 		draw_colored_polygon(pts, color)
 		var dist_m := int(round(_owner_ground._player.global_position.distance_to(target.global_position) * 0.1))
-		draw_string(UI_FONT, edge + Vector2(-52.0, 28.0), "%s %dm" % [label_text, dist_m], HORIZONTAL_ALIGNMENT_CENTER, 120.0, 16, color)
+		var label_full := "%s %dm" % [label_text, dist_m]
+		var text_w := UI_FONT.get_string_size(label_full, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		var label_max := Vector2(maxf(safe.position.x, safe.end.x - text_w), maxf(safe.position.y, safe.end.y - 20.0))
+		var label_pos := Vector2(edge.x + 8.0 - text_w * 0.5, edge.y + 28.0).clamp(safe.position, label_max)
+		draw_string(UI_FONT, label_pos, label_full, HORIZONTAL_ALIGNMENT_LEFT, text_w, 16, color)

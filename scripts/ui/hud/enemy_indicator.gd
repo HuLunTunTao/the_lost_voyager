@@ -36,6 +36,9 @@ var _base_proximity_intensity: float = 0.7
 var _proximity_intensity: float = 0.0
 var _flashing: bool = false
 var _last_view_size: Vector2 = Vector2.ZERO
+var _last_safe_rect: Rect2 = Rect2()
+var _ring_intensity: float = 0.0
+var _draw_ring_radius: float = 0.0
 var ring_radius: float = 275.75
 var arrow_radius: float = 296.0
 
@@ -44,6 +47,8 @@ func _ready() -> void:
 	var viewport := get_viewport()
 	if viewport and not viewport.size_changed.is_connected(_on_viewport_size_changed):
 		viewport.size_changed.connect(_on_viewport_size_changed)
+	if not SafeArea.safe_rect_changed.is_connected(_on_safe_rect_changed):
+		SafeArea.safe_rect_changed.connect(_on_safe_rect_changed)
 	_sync_ring_to_viewport()
 	_build_ring()
 	_build_arrows()
@@ -81,27 +86,36 @@ func _process(_delta: float) -> void:
 		return
 	_sync_ring_to_viewport()
 	_sync_screen_position()
+	_update_ring_geometry()
 	_update_from_enemies()
 
 
 func _on_viewport_size_changed() -> void:
 	_sync_ring_to_viewport()
-	_layout_ring()
+	_update_ring_geometry()
 	for arrow in _arrows:
 		_layout_arrow(arrow)
+
+
+func _on_safe_rect_changed(_rect: Rect2) -> void:
+	_sync_ring_to_viewport()
+	_update_ring_geometry()
 
 
 func _sync_ring_to_viewport() -> void:
 	var viewport := get_viewport()
 	var view_size := Vector2(2200, 1200)
+	var safe_rect := Rect2(0, 0, view_size.x, view_size.y)
 	if viewport:
 		view_size = viewport.get_visible_rect().size
-	if view_size.is_equal_approx(_last_view_size):
+		safe_rect = SafeArea.rect_for(viewport)
+	if view_size.is_equal_approx(_last_view_size) and safe_rect.is_equal_approx(_last_safe_rect):
 		return
 	_last_view_size = view_size
-	ring_radius = radius_from_view(view_size, viewport_span_ratio)
+	_last_safe_rect = safe_rect
+	ring_radius = radius_from_view(safe_rect.size if safe_rect.has_area() else view_size, viewport_span_ratio)
 	arrow_radius = arrow_radius_outside(ring_radius, arrow_height_px, arrow_gap_px)
-	_layout_ring()
+	_update_ring_geometry()
 	for arrow in _arrows:
 		_layout_arrow(arrow)
 
@@ -120,14 +134,21 @@ func _build_ring() -> void:
 	if raw_intensity != null:
 		_base_proximity_intensity = float(raw_intensity)
 	add_child(_ring)
-	_layout_ring()
+	_update_ring_geometry()
 
 
 func _layout_ring() -> void:
+	_update_ring_geometry()
+
+
+func _update_ring_geometry() -> void:
 	if _ring == null:
 		return
-	var tex_size := _ring.texture.get_size()
-	_ring.scale = Vector2.ONE * ((ring_radius * 2.0) / tex_size.x)
+	_draw_ring_radius = _effective_ring_radius()
+	_ring.visible = _draw_ring_radius > 0.5 and _ring_intensity > 0.001
+	if _ring.visible:
+		var tex_size := _ring.texture.get_size()
+		_ring.scale = Vector2.ONE * ((_draw_ring_radius * 2.0) / tex_size.x)
 
 
 func _build_arrows() -> void:
@@ -155,6 +176,7 @@ func _make_white_square() -> ImageTexture:
 
 
 func _update_from_enemies() -> void:
+	_update_ring_geometry()
 	var origin := _owner_unit.global_position
 	var enemies := _collect_nearby_enemies(origin, nearby_range)
 	if enemies.is_empty():
@@ -173,10 +195,9 @@ func _update_from_enemies() -> void:
 	for enemy in enemies:
 		if arrow_i >= _arrows.size():
 			break
-		if not enemy_needs_arrow(float(enemy.screen_distance), ring_radius):
+		if not enemy_needs_arrow(float(enemy.screen_distance), _draw_ring_radius):
 			continue
 		var arrow := _arrows[arrow_i]
-		arrow.visible = true
 		_place_arrow(arrow, enemy.screen_offset)
 		arrow_i += 1
 	for i in range(arrow_i, _arrows.size()):
@@ -234,8 +255,14 @@ func _collect_nearby_enemies(origin: Vector2, scan_range: float) -> Array[Dictio
 
 func _place_arrow(arrow: Sprite2D, offset: Vector2) -> void:
 	var angle := offset.angle()
-	arrow.position = Vector2.from_angle(angle) * arrow_radius
 	arrow.rotation = angle + PI * 0.5
+	var to_view := get_global_transform_with_canvas()
+	var desired := to_view * (Vector2.from_angle(angle) * arrow_radius)
+	var arrow_size := ARROW_TEXTURE.get_size() * arrow.scale * to_view.get_scale().abs()
+	var safe := SafeArea.rect_for(get_viewport()).grow(-arrow_size.length() * 0.5)
+	arrow.visible = safe.has_area()
+	if arrow.visible:
+		arrow.position = to_view.affine_inverse() * desired.clamp(safe.position, safe.end)
 
 
 func _on_owner_took_hit() -> void:
@@ -243,7 +270,7 @@ func _on_owner_took_hit() -> void:
 		_flash_tween.kill()
 	_flashing = true
 	visible = true
-	_ring.visible = true
+	_set_ring_intensity(hit_intensity)
 	_flash_tween = create_tween()
 	_flash_tween.tween_method(_set_ring_intensity, hit_intensity, _proximity_intensity, flash_duration)
 	_flash_tween.finished.connect(_on_flash_finished, CONNECT_ONE_SHOT)
@@ -258,11 +285,28 @@ func _on_flash_finished() -> void:
 
 
 func _set_ring_intensity(value: float) -> void:
-	if _ring_material == null:
-		return
-	visible = true
-	_ring.visible = value > 0.001
-	_ring_material.set_shader_parameter("intensity", value)
+	_ring_intensity = value
+	if value > 0.001:
+		visible = true
+	_update_ring_geometry()
+	if _ring_material != null:
+		_ring_material.set_shader_parameter("intensity", value)
+
+
+func _effective_ring_radius() -> float:
+	var to_view := get_global_transform_with_canvas()
+	var canvas_scale := to_view.get_scale().abs()
+	return ring_radius_for_center(to_view * Vector2.ZERO, SafeArea.rect_for(get_viewport()),
+		ring_radius, maxf(canvas_scale.x, canvas_scale.y))
+
+
+## 环在安全区内随玩家屏幕位置动态收缩，而不是整圈超出就整圈消失；玩家离开安全区才隐藏。
+static func ring_radius_for_center(center: Vector2, safe: Rect2, base_radius: float, radius_scale: float = 1.0) -> float:
+	if radius_scale <= 0.0001 or not safe.has_area() or not safe.has_point(center):
+		return 0.0
+	var margin := minf(minf(center.x - safe.position.x, safe.end.x - center.x),
+		minf(center.y - safe.position.y, safe.end.y - center.y))
+	return clampf(margin / radius_scale, 0.0, base_radius)
 
 
 func _apply_idle_look() -> void:

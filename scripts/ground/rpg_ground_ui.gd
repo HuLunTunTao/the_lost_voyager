@@ -4,6 +4,7 @@ extends RefCounted
 var active: Control
 var root: Control
 var _modal_id: StringName = &""
+var _center_panel_connection: Callable = Callable()
 
 
 func attach(layer: CanvasLayer, root_name: String) -> void:
@@ -33,6 +34,10 @@ func handle_input(event: InputEvent, base_mode: int, close_panel: Callable, open
 
 
 func _release_panel() -> void:
+	if _center_panel_connection.is_valid():
+		if SafeArea.safe_rect_changed.is_connected(_center_panel_connection):
+			SafeArea.safe_rect_changed.disconnect(_center_panel_connection)
+		_center_panel_connection = Callable()
 	if is_instance_valid(active):
 		if active is TabletShell:
 			active.restore_time()
@@ -51,6 +56,16 @@ func open(panel: Control, modal_id: StringName) -> void:
 		PlayerInputService.pop_modal(previous)
 	root.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if panel is CenterContainer:
+		# 居中弹窗以安全区为父矩形，避免刘海一侧把弹窗整体推偏。
+		SafeArea.apply_offsets(panel, Vector4.ZERO)
+		_center_panel_connection = _inset_center_panel.bind(panel)
+		SafeArea.safe_rect_changed.connect(_center_panel_connection)
+
+
+func _inset_center_panel(_rect: Rect2, panel: Control) -> void:
+	if is_instance_valid(panel):
+		SafeArea.apply_offsets(panel, Vector4.ZERO)
 
 
 func close() -> void:

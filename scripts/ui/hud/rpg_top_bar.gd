@@ -84,11 +84,23 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	clip_contents = true
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	offset_left = 16
-	offset_top = 16
-	offset_right = -16
+	SafeArea.safe_rect_changed.connect(_apply_safe_area)
+	minimum_size_changed.connect(_layout_width)
+	_apply_safe_area()
 	set_process(true)
+
+
+func _apply_safe_area(_rect: Rect2 = Rect2()) -> void:
+	SafeArea.apply_offsets(self, Vector4(16, 16, -16, 0))
+	_layout_width.call_deferred()
+
+
+func _layout_width() -> void:
+	var width := maxf(1.0, SafeArea.rect_for(get_viewport()).size.x - 32.0)
+	var minimum := get_combined_minimum_size().x
+	scale = Vector2.ONE * minf(1.0, width / maxf(1.0, minimum))
 
 
 func refresh(state: UniverseState, location: String) -> void:

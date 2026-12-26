@@ -25,6 +25,7 @@ config/icon="res://icon.svg"
 
 Global="*res://scripts/autoload/global.gd"
 GUIDE="*res://addons/guide/guide.gd"
+SafeArea="*res://scripts/ui/safe_area.gd"
 PlayerInputService="*res://scripts/autoload/player_input_service.gd"
 ScenePresentation="*res://scene/ui/hud/scene_presentation.tscn"
 SceneManager="*res://scripts/autoload/scene_manager.gd"
