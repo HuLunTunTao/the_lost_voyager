@@ -293,6 +293,21 @@ def patch_dummy_cpp(path):
     return True
 
 
+def build_with_weak_symbol_retry(cmd, cwd, log_path, ios_dir, scheme, label):
+    """Xcode 16.4 链接 Godot 4.8 iOS 模板时可能缺少弱符号；仅在失败日志命中时注入 dummy.cpp 并重试。"""
+    rc = run(cmd, cwd=cwd, log_path=log_path)
+    if rc == 0:
+        return 0
+    text = log_path.read_text(encoding='utf-8', errors='replace')
+    if 'Undefined symbols' in text and any(sym in text for sym in WEAK_SYMBOLS):
+        if patch_dummy_cpp(ios_dir / scheme / 'dummy.cpp'):
+            failed_log = log_path.with_name(log_path.stem + '-link-failed.log')
+            shutil.copyfile(log_path, failed_log)
+            print(f'检测到 Xcode 16.4 与 Godot 4.8 模板的弱符号链接问题，已注入 dummy.cpp 兼容补丁，重试 {label}…', flush=True)
+            rc = run(cmd, cwd=cwd, log_path=log_path)
+    return rc
+
+
 def main():
     parser = argparse.ArgumentParser(description='构建并安装 iOS 真机包（iPhone / iPad）', formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog=__doc__.split('\n\n', 1)[1])
@@ -407,7 +422,8 @@ def main():
             print('提示：设备开发者模式未开启，真机运行需要开启。', flush=True)
         if not profile_has_device(bundle_id, device['udid']):
             print('描述文件尚未包含该设备，先触发 Xcode 注册设备…', flush=True)
-            rc = run(['xcodebuild', *common, 'build'], cwd=ios_dir, log_path=logs_dir / 'register-build.log')
+            rc = build_with_weak_symbol_retry(['xcodebuild', *common, 'build'], ios_dir,
+                                              logs_dir / 'register-build.log', ios_dir, scheme, '设备注册构建')
             if rc != 0:
                 print(tail(logs_dir / 'register-build.log'), flush=True)
                 fail(f'设备注册/构建失败，日志：{logs_dir / "register-build.log"}（检查 Xcode 是否已登录开发者账号）')
@@ -415,17 +431,10 @@ def main():
     print('归档 archive…', flush=True)
     archive_cmd = ['xcodebuild', *common, '-archivePath', str(archive_path), 'archive']
     archive_log = logs_dir / 'archive.log'
-    rc = run(archive_cmd, cwd=ios_dir, log_path=archive_log)
+    rc = build_with_weak_symbol_retry(archive_cmd, ios_dir, archive_log, ios_dir, scheme, 'archive')
     if rc != 0:
-        text = archive_log.read_text(encoding='utf-8', errors='replace')
-        if 'Undefined symbols' in text and any(sym in text for sym in WEAK_SYMBOLS):
-            if patch_dummy_cpp(ios_dir / scheme / 'dummy.cpp'):
-                shutil.copyfile(archive_log, logs_dir / 'archive-link-failed.log')
-                print('检测到 Xcode 16.4 与 Godot 4.8 模板的弱符号链接问题，已注入 dummy.cpp 兼容补丁，重试 archive…', flush=True)
-                rc = run(archive_cmd, cwd=ios_dir, log_path=archive_log)
-        if rc != 0:
-            print(tail(archive_log), flush=True)
-            fail(f'xcodebuild archive 失败，完整日志：{archive_log}')
+        print(tail(archive_log), flush=True)
+        fail(f'xcodebuild archive 失败，完整日志：{archive_log}')
 
     apps_dir = archive_path / 'Products' / 'Applications'
     app_path = apps_dir / f'{scheme}.app'
