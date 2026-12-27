@@ -182,7 +182,11 @@ func _run_check() -> void:
 				"final wave did not show the clear prompt", _failures)
 			_Assert.keep(hud._banner_root.visible and hud._banner_title.text == "五波全清！",
 				"final wave clear prompt missing", _failures)
-			await create_timer(RecruitmentGround.WAVE_CLEAR_SECONDS + 0.1).timeout
+			# 结算瞬间仍按住推进：先登记引擎声源，再在同一帧触发 _finish 冻结飞船。
+			player._set_thrust_audio(true)
+			_ground._finish(true, "五波全清！")
+			await process_frame
+			await process_frame
 	_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.FINISHED), "final wave did not finish the run", _failures)
 	_Assert.keep(not (int(_ground.get("_kills")) != 31), "unexpected total kill count", _failures)
 	_Assert.keep(hud._title.text == "挑战胜利" and hud._hint.text.begins_with("五波全清！"),
@@ -192,6 +196,17 @@ func _run_check() -> void:
 	_Assert.keep(not hud._exit_button.visible and not hud._zoom_button.visible and not hud._top_bar._nav.visible,
 		"result overlay should hide top bar actions", _failures)
 	_Assert.keep(AudioManager.music.state == &"victory", "victory cue", _failures)
+	# 冻结后的飞船不能残留在推进声源登记里，也不能被音频服务反复重新分配并重播引擎起音。
+	var world := AudioManager.world
+	var player_id := player.get_instance_id()
+	_Assert.keep(not JetAudio._owner_thrusting.has(player_id),
+		"finished ship kept thrust audio registration", _failures)
+	var start_before: int = world.times.get("startself", -2)
+	await create_timer(1.1).timeout
+	_Assert.keep(not JetAudio._owner_thrusting.has(player_id) and not world.slots.has(player_id),
+		"finished ship re-entered engine audio slots", _failures)
+	_Assert.keep(int(world.times.get("startself", -2)) == start_before,
+		"finished ship kept replaying engine start sound", _failures)
 	# 通关自动入榜，结算面板显示得分、名次与留言输入框。
 	var records := ArcadeLeaderboard.list_records()
 	_Assert.keep(records.size() == 1, "finished run was not recorded", _failures)

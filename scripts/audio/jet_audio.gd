@@ -18,6 +18,17 @@ static func release_owner(owner: Node) -> void:
 	_owner_thrusting.erase(owner.get_instance_id())
 
 
+## 清理已离树或不再处理（如 process_mode 被禁用）的登记，避免冻结的飞船被反复重新分配声源。
+static func prune_inactive() -> void:
+	var stale: Array[int] = []
+	for id in _owner_thrusting:
+		var ship := _owner_thrusting[id] as Node
+		if not is_instance_valid(ship) or not ship.is_inside_tree() or not ship.can_process():
+			stale.append(id)
+	for id in stale:
+		_owner_thrusting.erase(id)
+
+
 static func event(key: StringName, at: Vector2, local := false, source: Node2D = null) -> void:
 	if is_instance_valid(service):
 		service.play_world(key, at, local, source)

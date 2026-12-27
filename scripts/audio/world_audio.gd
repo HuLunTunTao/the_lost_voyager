@@ -137,8 +137,8 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(scene_root):
 		return
 	_locate()
-	# 自机不等待下一轮 NPC 筛选，短按推进也能起音。
-	if is_instance_valid(listener):
+	# 自机不等待下一轮 NPC 筛选，短按推进也能起音。已冻结的飞船不能重新进入声源槽位。
+	if is_instance_valid(listener) and listener.can_process():
 		var id := listener.get_instance_id()
 		if JetAudio._owner_thrusting.has(id) and not slots.has(id):
 			_assign(listener, true)
@@ -163,10 +163,11 @@ func _process(delta: float) -> void:
 
 
 func _rank() -> void:
+	JetAudio.prune_inactive()
 	var candidates: Array = []
 	for id in JetAudio._owner_thrusting:
 		var ship := JetAudio._owner_thrusting[id] as Node2D
-		if not is_instance_valid(ship) or not ship.is_inside_tree() or not scene_root.is_ancestor_of(ship):
+		if not is_instance_valid(ship) or not ship.is_inside_tree() or not ship.can_process() or not scene_root.is_ancestor_of(ship):
 			continue
 		var d := center.distance_squared_to(ship.global_position)
 		if ship != listener and d < RADIUS * RADIUS:

@@ -461,6 +461,7 @@ func _finish(won: bool, title: String) -> void:
 	for enemy in _enemies.get_children():
 		enemy.process_mode = Node.PROCESS_MODE_DISABLED
 	if is_instance_valid(_player):
+		_player.release_combat_audio()
 		_player.process_mode = Node.PROCESS_MODE_DISABLED
 
 

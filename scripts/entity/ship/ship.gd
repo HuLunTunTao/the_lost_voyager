@@ -480,6 +480,19 @@ func _set_thrust_audio(active: bool) -> void:
 	_JetAudio.sync_thrust(self, active)
 
 
+## 结算冻结飞船前调用：禁用 process_mode 后不会再执行 _move 或 _exit_tree 的清理，
+## 这里先关掉光束、取消导弹锁定并释放推进声源登记。
+func release_combat_audio() -> void:
+	_stop_laser_weapons()
+	for slot in weapon_slots:
+		if is_instance_valid(slot) and is_instance_valid(slot.weapon) and slot.weapon is MissileWeapon:
+			(slot.weapon as MissileWeapon).cancel_lock()
+	_set_thrust_audio(false)
+	audio_power = 0.0
+	if _exhaust != null:
+		_exhaust.target = Vector2.ZERO
+
+
 func _set_thrust_frame(frame: int) -> void:
 	if sprite == null or _sprite_thrust_frame == frame:
 		return
