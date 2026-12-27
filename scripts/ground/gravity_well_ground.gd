@@ -9,6 +9,7 @@ const ENEMY_SHIP_SCENE: PackedScene = preload("res://scene/entity/ship/ship.tscn
 const GUARD_PROFILE: NpcProfile = preload("res://resource/ship/npc/guard.tres")
 const AGGRESSIVE_PROFILE: NpcProfile = preload("res://resource/ship/npc/aggressive.tres")
 const RpgTopBar := preload("res://scripts/ui/hud/rpg_top_bar.gd")
+const RpgTopBarScene: PackedScene = preload("res://scene/ui/hud/rpg_top_bar.tscn")
 const PROMPT_BANNER_SCENE: PackedScene = preload("res://scene/ui/hud/well_prompt_banner.tscn")
 const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf")
 const DeveloperTools := preload("res://scripts/debug/rpg_developer_tools.gd")
@@ -760,7 +761,7 @@ func _build_overlay_ui() -> void:
 	_overlay_layer.add_child(_guide_layer)
 	_guide_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	_top_bar = RpgTopBar.new()
+	_top_bar = RpgTopBarScene.instantiate() as RpgTopBar
 	_top_bar.name = "TopBar"
 	_overlay_layer.add_child(_top_bar)
 	_weapon_btn = _top_bar.add_action("", func() -> void: toggle_player_weapons())

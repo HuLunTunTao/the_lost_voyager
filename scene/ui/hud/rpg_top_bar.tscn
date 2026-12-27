@@ -1,0 +1,187 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/hud/rpg_top_bar.gd" id="1_script"]
+[ext_resource type="Theme" path="res://resource/ui/theme/hud_theme.tres" id="2_theme"]
+
+[node name="RpgTopBar" type="VBoxContainer"]
+clip_contents = true
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = -16.0
+grow_horizontal = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+theme_override_constants/separation = 14
+script = ExtResource("1_script")
+
+[node name="Strip" type="PanelContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HudTopBar"
+
+[node name="Row" type="HBoxContainer" parent="Strip"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Info" type="VBoxContainer" parent="Strip/Row"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LocationRow" type="HBoxContainer" parent="Strip/Row/Info"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="LocationLabel" type="Label" parent="Strip/Row/Info/LocationRow"]
+layout_mode = 2
+theme_type_variation = &"HudBarValue"
+vertical_alignment = 1
+
+[node name="ShipPair" type="HBoxContainer" parent="Strip/Row/Info/LocationRow"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ShipTitle" type="Label" parent="Strip/Row/Info/LocationRow/ShipPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarTitle"
+text = "座驾"
+vertical_alignment = 1
+
+[node name="ShipValue" type="Label" parent="Strip/Row/Info/LocationRow/ShipPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarValue"
+vertical_alignment = 1
+
+[node name="StatsRow" type="HBoxContainer" parent="Strip/Row/Info"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="CalendarPair" type="HBoxContainer" parent="Strip/Row/Info/StatsRow"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CalendarTitle" type="Label" parent="Strip/Row/Info/StatsRow/CalendarPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarTitle"
+text = "星历"
+vertical_alignment = 1
+
+[node name="CalendarValue" type="Label" parent="Strip/Row/Info/StatsRow/CalendarPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarValue"
+vertical_alignment = 1
+
+[node name="CreditsPair" type="HBoxContainer" parent="Strip/Row/Info/StatsRow"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CreditsTitle" type="Label" parent="Strip/Row/Info/StatsRow/CreditsPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarTitle"
+text = "信用点"
+vertical_alignment = 1
+
+[node name="CreditsValue" type="Label" parent="Strip/Row/Info/StatsRow/CreditsPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarValue"
+vertical_alignment = 1
+
+[node name="CargoPair" type="HBoxContainer" parent="Strip/Row/Info/StatsRow"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CargoTitle" type="Label" parent="Strip/Row/Info/StatsRow/CargoPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarTitle"
+text = "货舱"
+vertical_alignment = 1
+
+[node name="CargoValue" type="Label" parent="Strip/Row/Info/StatsRow/CargoPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarValue"
+vertical_alignment = 1
+
+[node name="FleetPair" type="HBoxContainer" parent="Strip/Row/Info/StatsRow"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="FleetTitle" type="Label" parent="Strip/Row/Info/StatsRow/FleetPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarTitle"
+text = "编队"
+vertical_alignment = 1
+
+[node name="FleetValue" type="Label" parent="Strip/Row/Info/StatsRow/FleetPair"]
+layout_mode = 2
+theme_type_variation = &"HudBarValue"
+vertical_alignment = 1
+
+[node name="Divider1" type="ColorRect" parent="Strip/Row"]
+custom_minimum_size = Vector2(1, 44)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Quest" type="VBoxContainer" parent="Strip/Row"]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="QuestTitle" type="Label" parent="Strip/Row/Quest"]
+layout_mode = 2
+theme_type_variation = &"HudQuestTitle"
+text = "当前任务"
+vertical_alignment = 1
+
+[node name="QuestText" type="Label" parent="Strip/Row/Quest"]
+layout_mode = 2
+theme_type_variation = &"HudQuestText"
+vertical_alignment = 1
+text_overrun_behavior = 3
+
+[node name="Divider2" type="ColorRect" parent="Strip/Row"]
+custom_minimum_size = Vector2(1, 44)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Nav" type="HBoxContainer" parent="Strip/Row"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ActionTemplate" type="Button" parent="Strip/Row/Nav"]
+visible = false
+custom_minimum_size = Vector2(72, 54)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_type_variation = &"HudTopAction"
+
+[node name="HeadingTemplate" type="Label" parent="Strip/Row/Nav"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"HudBarTitle"
+text = "瞬移"
+vertical_alignment = 1
+
+[node name="DividerTemplate" type="ColorRect" parent="Strip/Row/Nav"]
+visible = false
+custom_minimum_size = Vector2(1, 44)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Toast" type="Label" parent="."]
+visible = false
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_type_variation = &"HudToast"
+horizontal_alignment = 1
+vertical_alignment = 1

@@ -29,7 +29,7 @@ func _run() -> void:
 	s.push_news("星网快讯","测试新闻","正文")
 	news = s.news_feed[0]
 	check(int(news.get("cycle",-1)) == 359, "新闻自动记录发生周期")
-	var topbar = load("res://scripts/ui/hud/rpg_top_bar.gd").new()
+	var topbar = load("res://scene/ui/hud/rpg_top_bar.tscn").instantiate()
 	root.add_child(topbar)
 	await process_frame
 	topbar.refresh(s,"启明港")

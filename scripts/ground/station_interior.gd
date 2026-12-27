@@ -7,6 +7,7 @@ const DeveloperTools := preload("res://scripts/debug/rpg_developer_tools.gd")
 const AVATAR_SCENE: PackedScene = preload("res://scene/entity/rpg/station_avatar.tscn")
 const DIALOGUE_SCENE: PackedScene = preload("res://scene/ui/component/dialogue_panel.tscn")
 const RpgTopBar := preload("res://scripts/ui/hud/rpg_top_bar.gd")
+const RpgTopBarScene: PackedScene = preload("res://scene/ui/hud/rpg_top_bar.tscn")
 const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf")
 const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
 
@@ -357,7 +358,7 @@ func _build_hud() -> void:
 	_ui_layer.layer = 20
 	_ui_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 
-	_top_bar = RpgTopBar.new()
+	_top_bar = RpgTopBarScene.instantiate() as RpgTopBar
 	_top_bar.name = "StationTopBar"
 	_ui_layer.add_child(_top_bar)
 	_top_bar.add_travel_heading()

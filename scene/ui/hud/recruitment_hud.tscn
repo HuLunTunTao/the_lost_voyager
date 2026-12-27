@@ -1,11 +1,288 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" path="res://scene/ui/hud/player_hud.tscn" id="1_base"]
 [ext_resource type="Script" path="res://scripts/ui/hud/recruitment_hud.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://scene/ui/hud/rpg_top_bar.tscn" id="3_topbar"]
+[ext_resource type="Theme" path="res://resource/ui/theme/hud_theme.tres" id="4_theme"]
 
 [node name="PlayerHud" instance=ExtResource("1_base")]
 script = ExtResource("2_script")
 
+[node name="VBox" parent="Root"]
+offset_top = 112.0
+offset_bottom = 456.0
+
 [node name="EnemyIndicator" parent="."]
 z_index = -1
 viewport_span_ratio = 0.45
+
+[node name="ModalBackdrop" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.006, 0.015, 0.04, 0.8)
+
+[node name="ArcadeTopBar" parent="." instance=ExtResource("3_topbar")]
+
+[node name="LocationLabel" parent="ArcadeTopBar/Strip/Row/Info/LocationRow"]
+text = "三分钟挑战"
+
+[node name="ShipTitle" parent="ArcadeTopBar/Strip/Row/Info/LocationRow/ShipPair"]
+text = "波次"
+
+[node name="CalendarTitle" parent="ArcadeTopBar/Strip/Row/Info/StatsRow/CalendarPair"]
+text = "剩余"
+
+[node name="CreditsTitle" parent="ArcadeTopBar/Strip/Row/Info/StatsRow/CreditsPair"]
+text = "击毁"
+
+[node name="CargoTitle" parent="ArcadeTopBar/Strip/Row/Info/StatsRow/CargoPair"]
+text = "敌舰"
+
+[node name="FleetTitle" parent="ArcadeTopBar/Strip/Row/Info/StatsRow/FleetPair"]
+text = "攻击"
+
+[node name="QuestTitle" parent="ArcadeTopBar/Strip/Row/Quest"]
+text = "当前波次"
+
+[node name="ZoomButton" type="Button" parent="ArcadeTopBar/Strip/Row/Nav"]
+custom_minimum_size = Vector2(72, 54)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_type_variation = &"HudTopActionTeal"
+
+[node name="ExitButton" type="Button" parent="ArcadeTopBar/Strip/Row/Nav"]
+custom_minimum_size = Vector2(72, 54)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_type_variation = &"HudTopActionDanger"
+text = "退出挑战"
+
+[node name="WaveClearBannerRoot" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="WaveClearBanner" type="PanelContainer" parent="WaveClearBannerRoot"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -450.0
+offset_top = 288.0
+offset_right = 450.0
+offset_bottom = 444.0
+grow_horizontal = 2
+mouse_filter = 2
+theme = ExtResource("4_theme")
+theme_type_variation = &"HudBanner"
+
+[node name="Box" type="VBoxContainer" parent="WaveClearBannerRoot/WaveClearBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Title" type="Label" parent="WaveClearBannerRoot/WaveClearBanner/Box"]
+layout_mode = 2
+theme_type_variation = &"HudBannerTitle"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="WaveClearBannerRoot/WaveClearBanner/Box"]
+layout_mode = 2
+theme_type_variation = &"HudBannerHint"
+horizontal_alignment = 1
+
+[node name="ModalSafeRoot" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Modal" type="PanelContainer" parent="ModalSafeRoot"]
+layout_mode = 1
+anchors_preset = 4
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -480.0
+offset_top = -310.0
+offset_right = 480.0
+offset_bottom = 310.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("4_theme")
+theme_type_variation = &"HudModal"
+
+[node name="Content" type="VBoxContainer" parent="ModalSafeRoot/Modal"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="Kicker" type="Label" parent="ModalSafeRoot/Modal/Content"]
+layout_mode = 2
+theme_type_variation = &"HudKicker"
+horizontal_alignment = 1
+
+[node name="Title" type="Label" parent="ModalSafeRoot/Modal/Content"]
+layout_mode = 2
+theme_type_variation = &"HudTitle"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="ModalSafeRoot/Modal/Content"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+horizontal_alignment = 1
+
+[node name="Rule" type="ColorRect" parent="ModalSafeRoot/Modal/Content"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="StatsPanel" type="PanelContainer" parent="ModalSafeRoot/Modal/Content"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"HudStatsPanel"
+
+[node name="StatsRow" type="HBoxContainer" parent="ModalSafeRoot/Modal/Content/StatsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Waves" type="VBoxContainer" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Caption" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Waves"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "守住波次"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Waves"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+horizontal_alignment = 1
+
+[node name="Divider1" type="ColorRect" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+custom_minimum_size = Vector2(1, 58)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Kills" type="VBoxContainer" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Caption" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Kills"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "击毁敌舰"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Kills"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+horizontal_alignment = 1
+
+[node name="Divider2" type="ColorRect" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+custom_minimum_size = Vector2(1, 58)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Time" type="VBoxContainer" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Caption" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Time"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "用时"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Time"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+horizontal_alignment = 1
+
+[node name="Divider3" type="ColorRect" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+custom_minimum_size = Vector2(1, 58)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Attack" type="VBoxContainer" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Caption" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Attack"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "攻击加成"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Attack"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+horizontal_alignment = 1
+
+[node name="Offer0" type="Button" parent="ModalSafeRoot/Modal/Content"]
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+theme_type_variation = &"HudOfferButton"
+
+[node name="Offer1" type="Button" parent="ModalSafeRoot/Modal/Content"]
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+theme_type_variation = &"HudOfferButton"
+
+[node name="Offer2" type="Button" parent="ModalSafeRoot/Modal/Content"]
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+theme_type_variation = &"HudOfferButton"
+
+[node name="ResultButtons" type="HBoxContainer" parent="ModalSafeRoot/Modal/Content"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Replay" type="Button" parent="ModalSafeRoot/Modal/Content/ResultButtons"]
+custom_minimum_size = Vector2(380, 86)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HudPrimaryButton"
+text = "再玩一次"
+
+[node name="Home" type="Button" parent="ModalSafeRoot/Modal/Content/ResultButtons"]
+custom_minimum_size = Vector2(380, 86)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HudSecondaryButton"
+text = "返回首页"
+
+[editable path="ArcadeTopBar"]
