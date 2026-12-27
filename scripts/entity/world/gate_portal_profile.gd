@@ -102,8 +102,42 @@ func opens_by_scale() -> bool:
 	return style != Style.SWIRLING
 
 
-## 统一下发：开合、激活增强、调色板、效果倍率与像素风格化。
-func apply_to(material: ShaderMaterial, open_amount: float, activity: float) -> void:
+## 各通道相位推进速度：x = 流动/整体旋转，y = 脉动，z = 横向滚动，w = 纵向滚动。
+## 着色器消费累加相位而不是 TIME × 速度，因此 activity 改变速度时只改变相位增速，不会跳变。
+func phase_rates(activity: float) -> Vector4:
+	var boost := clampf(activity * activity_boost, 0.0, 1.0)
+	match style:
+		Style.SWIRLING:
+			return Vector4(SWIRLING_FLOW * flow_scale * (1.0 + 1.35 * boost), 0.0, 0.0, 0.0)
+		Style.SWIRL:
+			return Vector4(SWIRL_FLOW * flow_scale * (1.0 + 2.0 * boost), 0.0, 0.0, 0.0)
+		Style.TEXTURE_VORTEX:
+			return Vector4(
+				VORTEX_ROTATION * flow_scale * (1.0 + 3.2 * boost),
+				VORTEX_PULSATION * flow_scale * (1.0 + 1.5714 * boost),
+				VORTEX_SCROLL_X * flow_scale * (1.0 + 2.0 * boost),
+				VORTEX_SCROLL_Y * flow_scale)
+	return Vector4.ZERO
+
+
+## 按当前 activity 对应的速度推进各通道相位；按各自周期回卷，避免长时间运行后浮点精度下降。
+func advance_phases(phases: Vector4, activity: float, delta: float) -> Vector4:
+	var next := phases + phase_rates(activity) * maxf(delta, 0.0)
+	match style:
+		Style.SWIRLING:
+			next.x = fposmod(next.x, 2.0)
+		Style.SWIRL:
+			next.x = fposmod(next.x, 1.0)
+		Style.TEXTURE_VORTEX:
+			next.x = fposmod(next.x, TAU)
+			next.y = fposmod(next.y, TAU)
+			next.z = fposmod(next.z, 1.0)
+			next.w = fposmod(next.w, 1.0)
+	return next
+
+
+## 统一下发：开合、激活增强、调色板、效果倍率与像素风格化；phases 为 GatePortal 累加的动画相位。
+func apply_to(material: ShaderMaterial, open_amount: float, activity: float, phases: Vector4 = Vector4.ZERO) -> void:
 	if material == null:
 		return
 	var boost := activity * activity_boost
@@ -119,23 +153,22 @@ func apply_to(material: ShaderMaterial, open_amount: float, activity: float) -> 
 			material.set_shader_parameter("core_color", core_color)
 			material.set_shader_parameter("twist", SWIRLING_TWIST * twist_scale)
 			material.set_shader_parameter("energy", SWIRLING_ENERGY * energy_scale * (1.0 + 0.3077 * boost))
-			material.set_shader_parameter("flow_speed", SWIRLING_FLOW * flow_scale * (1.0 + 1.35 * boost))
+			material.set_shader_parameter("flow_phase", phases.x)
 		Style.SWIRL:
 			material.set_shader_parameter("portal_dark_color", primary_color)
 			material.set_shader_parameter("portal_bright_color", secondary_color)
 			material.set_shader_parameter("rim_color_source", accent_color)
 			material.set_shader_parameter("twist_strength", SWIRL_TWIST * twist_scale)
-			material.set_shader_parameter("speed", SWIRL_FLOW * flow_scale * (1.0 + 2.0 * boost))
+			material.set_shader_parameter("flow_phase", phases.x)
 			material.set_shader_parameter("rim_color_stregth", SWIRL_RIM * energy_scale * (1.0 + 0.4 * boost))
 			material.set_shader_parameter("power_stregth", SWIRL_POWER + 0.2 * boost)
 			material.set_shader_parameter("activity", activity_amount)
 		Style.TEXTURE_VORTEX:
 			material.set_shader_parameter("portal_tint", primary_color)
 			material.set_shader_parameter("twist_strength", VORTEX_TWIST * twist_scale * (1.0 + 0.375 * boost))
-			material.set_shader_parameter("pulsation_speed", VORTEX_PULSATION * flow_scale * (1.0 + 1.5714 * boost))
-			material.set_shader_parameter("overall_rotation_speed", VORTEX_ROTATION * flow_scale * (1.0 + 3.2 * boost))
-			material.set_shader_parameter("texture_scroll_speed_x", VORTEX_SCROLL_X * flow_scale * (1.0 + 2.0 * boost))
-			material.set_shader_parameter("texture_scroll_speed_y", VORTEX_SCROLL_Y * flow_scale)
+			material.set_shader_parameter("pulsation_phase", phases.y)
+			material.set_shader_parameter("rotation_phase", phases.x)
+			material.set_shader_parameter("scroll_phase", Vector2(phases.z, phases.w))
 			material.set_shader_parameter("breath_magnitude", VORTEX_BREATH * twist_scale)
 			material.set_shader_parameter("activity", activity_amount)
 		Style.WORMHOLE:

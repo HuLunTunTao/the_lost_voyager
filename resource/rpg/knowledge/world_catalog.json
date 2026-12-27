@@ -98,61 +98,61 @@
 	"wells": [
 		{
 			"definition_path": "res://resource/rpg/wells/amber_forge.tres",
-			"dependency_digest": "387cb42836c427baa509c8c29b90907222a8db9f9cb1dbf571df3c097b0291a7",
+			"dependency_digest": "12dcc20d7ea183827264e0674e4ead770360c11e557c0253cd3e849167270a36",
 			"scene_path": "res://scene/world/wells/amber_forge.tscn",
 			"well_id": "amber_forge"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/ember_gate.tres",
-			"dependency_digest": "9b5e46ad4e19d3de39fcbbfea68636ceaf33ba261f2e52fc90b3e27e1b505951",
+			"dependency_digest": "853ec22c44eecbd4ec3d8b68341c303ff8bfe74d9983f714d0c10f8532a9acad",
 			"scene_path": "res://scene/world/wells/ember_gate.tscn",
 			"well_id": "ember_gate"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/ever_summer.tres",
-			"dependency_digest": "bce2132eb71481e7579ac0261dced4b4dee10d3ffa23100cc2e8e6d95dc44b57",
+			"dependency_digest": "0501688797f90d85798c54cc094c3c697699af2778a4acc82cafeb6e4dcd7e60",
 			"scene_path": "res://scene/world/wells/ever_summer.tscn",
 			"well_id": "ever_summer"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/glass_shoal.tres",
-			"dependency_digest": "b8c51a36cb6d97f5a9dd526551e43afa402021c2fc43f247119cce440cb4af2d",
+			"dependency_digest": "d76f1168dfe8352d268a65d594b55c120b55d6e46df8945ed5705dd3c863da1e",
 			"scene_path": "res://scene/world/wells/glass_shoal.tscn",
 			"well_id": "glass_shoal"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/mirror_sea.tres",
-			"dependency_digest": "c1c6efab8e90f0b80f11189e9d72292595b44494fd853f3e98b49f4c23874d57",
+			"dependency_digest": "77292b3afeabbca040cb249148e48cb09ebd97261ebb990f472159d0ae41b3e4",
 			"scene_path": "res://scene/world/wells/mirror_sea.tscn",
 			"well_id": "mirror_sea"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/qiming_hub.tres",
-			"dependency_digest": "79ec01abf221b6ff0e65958f38308a0a48527ded602ea5202515c172df0b68f2",
+			"dependency_digest": "5a56a546d83ce3acba7761a51fbcb62331f60ded9a4bafd122c1ec2edb24da5f",
 			"scene_path": "res://scene/world/wells/qiming_hub.tscn",
 			"well_id": "qiming_hub"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/red_iron_belt.tres",
-			"dependency_digest": "d66bc8f552797489158e66d3cee6b12c31677303006b2fb0be84c1a9e6623749",
+			"dependency_digest": "6316a321e24045fcc2b474de765871c7afd14aefe754aa7db2612a94dd0eb24c",
 			"scene_path": "res://scene/world/wells/red_iron_belt.tscn",
 			"well_id": "red_iron_belt"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/shattered_rim.tres",
-			"dependency_digest": "5e6cbe0f017494d79abfba357d08afcc08d9ef626fc9e970252247373a09acf8",
+			"dependency_digest": "a2e7f34faa0d91524cc7326999c7a146579180a86e2200120389b8e97dde1348",
 			"scene_path": "res://scene/world/wells/shattered_rim.tscn",
 			"well_id": "shattered_rim"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/silt_haven.tres",
-			"dependency_digest": "607b95be19bd2b67a028ee45030d05db1a77af876258249939076c6f9b0d5ea6",
+			"dependency_digest": "e6e936e37b7d368bce584a224d5c722641b531f72c760aed38aae23a554b3eb9",
 			"scene_path": "res://scene/world/wells/silt_haven.tscn",
 			"well_id": "silt_haven"
 		},
 		{
 			"definition_path": "res://resource/rpg/wells/twin_tide.tres",
-			"dependency_digest": "5a6092f6583dc4299268767d55ceec95e93214e351bc0f89b220d58eb991be45",
+			"dependency_digest": "4c4deecc96d7e2cc3223b25a01a5f037402cc43629d5b2933855a7869d326fac",
 			"scene_path": "res://scene/world/wells/twin_tide.tscn",
 			"well_id": "twin_tide"
 		}

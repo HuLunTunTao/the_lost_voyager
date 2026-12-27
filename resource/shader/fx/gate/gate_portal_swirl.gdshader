@@ -11,7 +11,8 @@ uniform float activity : hint_range(0.0, 1.0) = 0.0;
 uniform float pixel_grid : hint_range(0.0, 256.0) = 0.0;
 uniform float color_levels : hint_range(0.0, 32.0) = 0.0;
 uniform sampler2D portal_noise_texture: repeat_enable;
-uniform float speed = 0.3;
+// 流动相位由 GatePortal 按动态速度累加（模 1），不再使用 TIME × speed，避免速度变化时相位跳变。
+uniform float flow_phase = 0.0;
 uniform float power_stregth : hint_range(0.0, 5.0, 0.1) = 0.3;
 uniform vec3 portal_dark_color : source_color = vec3(0.15, 0.0, 0.3);
 uniform vec3 portal_bright_color : source_color = vec3(0.3, 0.9, 1.0);
@@ -40,7 +41,7 @@ void fragment() {
 	float angle_around_center = atan(centered_uv.y, centered_uv.x);
 	float angle_remap = angle_around_center / PI * 0.5 + 0.5;
 	vec2 polar_uv = vec2(angle_remap + distance_from_centered_uv * twist_strength, distance_from_centered_uv);
-	float noise_value = texture(portal_noise_texture, vec2(polar_uv.x + TIME * speed, polar_uv.y + TIME * speed)).r;
+	float noise_value = texture(portal_noise_texture, vec2(polar_uv.x + flow_phase, polar_uv.y + flow_phase)).r;
 	float combine_effect = smoothstep(0.4, 0.6, pow(noise_value, power_stregth));
 	vec3 portal_color = mix(portal_dark_color, portal_bright_color, combine_effect);
 	float mask_circle = smoothstep(0.5, 0.65, 1.0 - distance_from_centered_uv);

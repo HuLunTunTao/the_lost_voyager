@@ -6,10 +6,12 @@
 // `appear` 0 -> 1 opens the portal (with a flash), 1 -> 0 closes it.
 // Works in the Compatibility renderer (web exports too).
 // 项目追加：像素风格化（pixel_grid 横向像素块数，<1 关闭；color_levels RGB 量化级数，<2 关闭）。
+// 项目追加：flow_phase 由 GatePortal 按动态速度累加（模 NQ），替代 TIME × flow_speed，避免速度变化时相位跳变。
 shader_type canvas_item;
 
 uniform float pixel_grid : hint_range(0.0, 256.0) = 0.0;
 uniform float color_levels : hint_range(0.0, 32.0) = 0.0;
+uniform float flow_phase : hint_range(0.0, 2.0) = 0.0;
 uniform vec4 color_outer : source_color = vec4(0.62, 0.28, 1.0, 1.0);
 uniform vec4 color_inner : source_color = vec4(0.25, 0.9, 1.0, 1.0);
 uniform vec4 core_color : source_color = vec4(0.01, 0.0, 0.035, 1.0);
@@ -18,7 +20,6 @@ uniform float squash : hint_range(0.5, 2.0) = 1.0; // > 1 = tall oval door
 uniform float core_size : hint_range(0.0, 0.9) = 0.26;
 uniform float twist : hint_range(-2.0, 2.0) = 0.5; // spiral turns
 uniform int arms : hint_range(1, 8) = 3;
-uniform float flow_speed : hint_range(-3.0, 3.0) = 0.6667; // + = pulled in
 uniform float energy : hint_range(0.0, 3.0) = 1.3;
 uniform float rim_width : hint_range(0.0, 0.3) = 0.07;
 uniform float glow_size : hint_range(0.0, 1.0) = 0.22;
@@ -82,7 +83,7 @@ void fragment() {
 	float r = length(p) / R; // 1.0 = rim
 	float ang = atan(p.y, p.x) / TAU; // -0.5 .. 0.5
 	// log-polar flow: moving `sv` makes everything spiral into the centre
-	float t = mod(TIME * flow_speed, NQ);
+	float t = mod(flow_phase, NQ);
 	float sv = log(max(r, 1e-3)) + t;
 	float q = ang + twist * sv + (1.0 - open) * 0.6;
 

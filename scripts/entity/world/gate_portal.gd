@@ -21,6 +21,7 @@ var _target_open: float = 1.0
 var _target_activity: float = 0.0
 var _material: ShaderMaterial
 var _canvas_size: Vector2 = Vector2(360.0, 360.0)
+var _phases: Vector4 = Vector4.ZERO
 
 
 func _ready() -> void:
@@ -34,6 +35,7 @@ func configure(next_profile: GatePortalProfile, hole_radius: float) -> void:
 		profile = GatePortalProfile.new()
 	_material = profile.make_material()
 	material = _material
+	_phases = Vector4.ZERO
 	var side: float = profile.canvas_side(hole_radius)
 	_canvas_size = Vector2(side, side)
 	size = _canvas_size
@@ -64,6 +66,7 @@ func _process(delta: float) -> void:
 	var activity_rate := ACTIVITY_ATTACK if _target_activity > activity else ACTIVITY_RELEASE
 	open_amount = move_toward(open_amount, _target_open, delta * open_rate)
 	activity = move_toward(activity, _target_activity, delta * activity_rate)
+	_phases = profile.advance_phases(_phases, activity, delta)
 	_apply_visuals()
 
 
@@ -72,7 +75,7 @@ func _apply_visuals() -> void:
 		return
 	var eased := smoothstep(0.0, 1.0, open_amount)
 	scale = Vector2.ONE * lerpf(0.22, 1.0, eased) if profile.opens_by_scale() else Vector2.ONE
-	profile.apply_to(_material, open_amount, activity)
+	profile.apply_to(_material, open_amount, activity, _phases)
 
 
 ## 沿多条射线扫描门框贴图的透明门洞，取中位半径（纹理像素），兼容不同门框贴图与缩放。

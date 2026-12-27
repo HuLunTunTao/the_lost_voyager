@@ -26,20 +26,20 @@ uniform float vortex_effect_radius : hint_range(0.01, 1.0, 0.01) = 0.5;
 uniform float twist_strength : hint_range(0.0, 30.0, 0.1) = 8.0;
 
 // Pulsation (Timing and Magnitude)
-// Speed of the pulsation cycle. Affects how fast the portal twists and breathes.
-uniform float pulsation_speed : hint_range(0.0, 5.0, 0.01) = 0.7;
+// 以下三项相位由 GatePortal 按动态速度累加（不再使用 TIME × 速度），
+// 保证 activity 改变速度时相位连续；周期回卷避免长时间运行后浮点精度下降。
+// 脉动相位（弧度）；pulsation_speed 对应的角速度由 GatePortal 累加。
+uniform float pulsation_phase = 0.0;
 // Magnitude of the shrink/expand "breathing" effect.
 uniform float breath_magnitude : hint_range(-0.3, 0.3, 0.005) = 0.05;
 
 // Overall Rotation
-// Constant rotation speed for the entire portal.
-uniform float overall_rotation_speed : hint_range(-2.0, 2.0, 0.01) = 0.25;
+// 整体旋转相位（弧度），取代 TIME × overall_rotation_speed。
+uniform float rotation_phase = 0.0;
 
 // Texture Scrolling
-// Speed at which the portal_texture scrolls in the X direction.
-uniform float texture_scroll_speed_x : hint_range(-1.0, 1.0, 0.01) = 0.08;
-// Speed at which the portal_texture scrolls in the Y direction.
-uniform float texture_scroll_speed_y : hint_range(-1.0, 1.0, 0.01) = 0.03;
+// 贴图滚动相位（x、y 周期），取代 TIME × texture_scroll_speed。
+uniform vec2 scroll_phase = vec2(0.0, 0.0);
 
 // Appearance
 // How soft the edge of the portal fades to transparency.
@@ -83,11 +83,11 @@ void fragment() {
     }
 
     // --- 2. Time-based Progress for Pulsation ---
-    float time_progress = sin(TIME * pulsation_speed);
+    float time_progress = sin(pulsation_phase);
 
     // --- 3. Overall Rotation ---
-    if (overall_rotation_speed != 0.0) {
-        uv = rotate(TIME * overall_rotation_speed) * uv;
+    if (rotation_phase != 0.0) {
+        uv = rotate(rotation_phase) * uv;
     }
 
     // --- 4. Calculate Distance and Angle (Polar Coordinates) ---
@@ -110,9 +110,8 @@ void fragment() {
     }
 
     // --- 7. Texture Scrolling ---
-    // Combine the X and Y scroll speed uniforms into a vec2
-    vec2 texture_scroll_speed = vec2(texture_scroll_speed_x, texture_scroll_speed_y);
-    vec2 scroll_offset = TIME * texture_scroll_speed;
+    // 滚动相位由 GatePortal 累加，x/y 分别按 1.0 周期回卷。
+    vec2 scroll_offset = scroll_phase;
     vec2 final_scrolling_uv = uv + scroll_offset;
 
     // --- 8. Revert Aspect Correction and De-center for Texture Sampling ---

@@ -26,6 +26,7 @@ func _run() -> void:
 	_check_hole_scan()
 	_check_profiles_and_wells()
 	await _check_style_matrix()
+	_check_phase_continuity()
 	await _check_auto_behavior()
 	done("gate_portal")
 
@@ -143,22 +144,28 @@ func _check_material(profile: GatePortalProfile, material: ShaderMaterial, ratio
 			check(is_equal_approx(float(material.get_shader_parameter("appear")), 1.0), "Swirling 使用原生 appear")
 			check(is_equal_approx(float(material.get_shader_parameter("twist")), GatePortalProfile.SWIRLING_TWIST * profile.twist_scale), "Swirling twist 倍率")
 			check(is_equal_approx(float(material.get_shader_parameter("energy")), GatePortalProfile.SWIRLING_ENERGY * profile.energy_scale * 1.3077), "Swirling energy 倍率")
-			check(is_equal_approx(float(material.get_shader_parameter("flow_speed")), GatePortalProfile.SWIRLING_FLOW * profile.flow_scale * 2.35), "Swirling flow 倍率")
+			check(is_equal_approx(profile.phase_rates(1.0).x, GatePortalProfile.SWIRLING_FLOW * profile.flow_scale * 2.35), "Swirling flow 倍率")
+			check(is_equal_approx(float(material.get_shader_parameter("flow_phase")), 0.0), "Swirling 使用累加相位")
 		GatePortalProfile.Style.SWIRL:
 			check(_color_eq(material.get_shader_parameter("portal_dark_color"), profile.primary_color)
 				and _color_eq(material.get_shader_parameter("portal_bright_color"), profile.secondary_color)
 				and _color_eq(material.get_shader_parameter("rim_color_source"), profile.accent_color),
 				"Swirl 调色板映射 %s" % frame_id)
-			check(is_equal_approx(float(material.get_shader_parameter("speed")), GatePortalProfile.SWIRL_FLOW * profile.flow_scale * 3.0), "Swirl speed 倍率")
+			check(is_equal_approx(profile.phase_rates(1.0).x, GatePortalProfile.SWIRL_FLOW * profile.flow_scale * 3.0), "Swirl speed 倍率")
 			check(is_equal_approx(float(material.get_shader_parameter("twist_strength")), GatePortalProfile.SWIRL_TWIST * profile.twist_scale), "Swirl twist 倍率")
 			check(is_equal_approx(float(material.get_shader_parameter("rim_color_stregth")), GatePortalProfile.SWIRL_RIM * profile.energy_scale * 1.4), "Swirl rim 倍率")
+			check(is_equal_approx(float(material.get_shader_parameter("flow_phase")), 0.0), "Swirl 使用累加相位")
 			check(is_equal_approx(float(material.get_shader_parameter("activity")), 1.0), "Swirl activity 参数")
 		GatePortalProfile.Style.TEXTURE_VORTEX:
 			check(_color_eq(material.get_shader_parameter("portal_tint"), profile.primary_color), "Texture Vortex 主色染色 %s" % frame_id)
 			check(is_equal_approx(float(material.get_shader_parameter("twist_strength")), GatePortalProfile.VORTEX_TWIST * profile.twist_scale * 1.375), "Texture Vortex twist 倍率")
-			check(is_equal_approx(float(material.get_shader_parameter("pulsation_speed")), GatePortalProfile.VORTEX_PULSATION * profile.flow_scale * 2.5714), "Texture Vortex 呼吸倍率")
-			check(is_equal_approx(float(material.get_shader_parameter("overall_rotation_speed")), GatePortalProfile.VORTEX_ROTATION * profile.flow_scale * 4.2), "Texture Vortex 旋转倍率")
-			check(is_equal_approx(float(material.get_shader_parameter("texture_scroll_speed_x")), GatePortalProfile.VORTEX_SCROLL_X * profile.flow_scale * 3.0), "Texture Vortex 滚动倍率")
+			var vortex_rates := profile.phase_rates(1.0)
+			check(is_equal_approx(vortex_rates.y, GatePortalProfile.VORTEX_PULSATION * profile.flow_scale * 2.5714), "Texture Vortex 呼吸倍率")
+			check(is_equal_approx(vortex_rates.x, GatePortalProfile.VORTEX_ROTATION * profile.flow_scale * 4.2), "Texture Vortex 旋转倍率")
+			check(is_equal_approx(vortex_rates.z, GatePortalProfile.VORTEX_SCROLL_X * profile.flow_scale * 3.0), "Texture Vortex 滚动倍率")
+			check(is_equal_approx(float(material.get_shader_parameter("pulsation_phase")), 0.0)
+				and is_equal_approx(float(material.get_shader_parameter("rotation_phase")), 0.0)
+				and (material.get_shader_parameter("scroll_phase") as Vector2).is_zero_approx(), "Texture Vortex 使用累加相位")
 			check(is_equal_approx(float(material.get_shader_parameter("breath_magnitude")), GatePortalProfile.VORTEX_BREATH * profile.twist_scale), "Texture Vortex 呼吸幅度")
 			check(is_equal_approx(float(material.get_shader_parameter("activity")), 1.0), "Texture Vortex activity 参数")
 		GatePortalProfile.Style.WORMHOLE:
@@ -174,6 +181,26 @@ func _check_material(profile: GatePortalProfile, material: ShaderMaterial, ratio
 			check(is_equal_approx(float(material.get_shader_parameter("glow_strength")), GatePortalProfile.WORMHOLE_GLOW * profile.energy_scale), "Wormhole 辉光倍率")
 			check(is_equal_approx(float(material.get_shader_parameter("cloud_brightness")), GatePortalProfile.WORMHOLE_CLOUD * profile.energy_scale), "Wormhole 云亮度倍率")
 			check(is_equal_approx(float(material.get_shader_parameter("activity")), 1.0), "Wormhole 使用原生 activity")
+
+
+func _check_phase_continuity() -> void:
+	var profile := load(PROFILE_DIR + "mirror_sea.tres") as GatePortalProfile
+	var delta := 0.25
+	var idle := profile.advance_phases(Vector4.ZERO, 0.0, delta)
+	check(idle.is_equal_approx(profile.phase_rates(0.0) * delta), "待机相位按基速推进")
+	# 激活切换的那一帧只按当前速度推进一个 delta，不叠加已运行时间（旧 TIME × 速度 会按 TIME 跳相位）。
+	var active := profile.advance_phases(idle, 1.0, delta)
+	check(active.is_equal_approx(idle + profile.phase_rates(1.0) * delta), "激活切换时相位连续推进")
+	var fine := Vector4.ZERO
+	for i in 240:
+		fine = profile.advance_phases(fine, 1.0, 1.0 / 240.0)
+	var coarse := Vector4.ZERO
+	for i in 4:
+		coarse = profile.advance_phases(coarse, 1.0, 0.25)
+	check(fine.distance_to(coarse) < 0.0001, "相位累加与步长无关: %s / %s" % [str(fine), str(coarse)])
+	var wrapped := profile.advance_phases(Vector4(TAU - 0.01, TAU - 0.01, 0.99, 0.99), 0.0, 0.25)
+	check(wrapped.x >= 0.0 and wrapped.x < TAU and wrapped.y >= 0.0 and wrapped.y < TAU
+		and wrapped.z >= 0.0 and wrapped.z < 1.0 and wrapped.w >= 0.0 and wrapped.w < 1.0, "相位按周期回卷: %s" % str(wrapped))
 
 
 func _check_auto_behavior() -> void:
