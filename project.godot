@@ -22,6 +22,10 @@ boot_splash/image="res://resource/ui/hangar_sunset.png"
 boot_splash/stretch_mode=4
 config/icon="res://icon.svg"
 
+[audio]
+
+general/ios/session_category=3
+
 [autoload]
 
 AudioManager="*res://scripts/autoload/audio_manager.gd"
