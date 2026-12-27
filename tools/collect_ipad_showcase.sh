@@ -2,7 +2,7 @@
 set -euo pipefail
 
 device=${1:?用法: bash tools/collect_ipad_showcase.sh 设备标识 [Bundle-ID]}
-bundle=${2:-com.hultuntao.thelostvoyager.ipad}
+bundle=${2:-online.hltt.thelostvoyager}
 cd "$(dirname "$0")/.."
 mkdir -p .godot/perf_runs
 out=$(mktemp -d "$PWD/.godot/perf_runs/ipad-$(date +%Y%m%d-%H%M%S).XXXXXX")

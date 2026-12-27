@@ -11,7 +11,7 @@ import time
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--device', required=True)
-    parser.add_argument('--bundle', default='com.hultuntao.thelostvoyager.ipad')
+    parser.add_argument('--bundle', default='online.hltt.thelostvoyager')
     parser.add_argument('runs', nargs='+', choices=['keep', 'expand', 'long'])
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2] / '.godot/perf_runs'

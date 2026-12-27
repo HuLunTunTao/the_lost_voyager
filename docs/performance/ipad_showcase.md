@@ -10,13 +10,13 @@
 python3 native/combat/build.py --label ipad_release platform=ios arch=arm64 ios_simulator=no target=template_release
 ```
 
-推荐用统一脚本完成导出、归档、安装与可选评测。所有构建产物和中间文件都放在仓库外的 `../build/ios/ipad/<YYYYMMDD-HHMMSS>/`（`source/`、`export/`、`DerivedData/`、`Voyager.xcarchive/`、`logs/`、`perf/`），不会写入 `code/` 内：
+推荐用统一脚本完成导出、归档、安装与可选评测。所有构建产物和中间文件都放在仓库外的 `../build/ios/universal/<YYYYMMDD-HHMMSS>/`（`source/`、`export/`、`DerivedData/`、`Voyager.xcarchive/`、`logs/`、`perf/`），不会写入 `code/` 内：
 
 ```sh
-python3 tools/deploy_ios.py --target ipad --device '<设备标识>' --launch
+python3 tools/deploy_ios.py --device '<设备标识>' --launch
 ```
 
-手工流程：Godot 导出预设选 `iPad`，默认导出路径为 `../build/ios/ipad/Voyager.xcodeproj`；在本机填写 Apple Team ID，关闭“带调试导出”，仅导出 Xcode 工程。预设使用独立的 `com.hultuntao.thelostvoyager.ipad`，如签名需要可调整。用 Xcode 选择实际开发团队和真机，确认链接 `libcombat` 与 `libgodot-cpp` 两份 arm64 发布归档。用开发签名运行 Release 配置，方便访问应用数据容器。不要提交团队凭据、设备信息或构建产物。
+手工流程：Godot 导出预设选 `iOS`（iPhone 与 iPad 通用），默认导出路径为 `../build/ios/universal/Voyager.xcodeproj`；在本机填写 Apple Team ID，关闭“带调试导出”，仅导出 Xcode 工程。预设使用 `online.hltt.thelostvoyager`，如签名需要可调整。用 Xcode 选择实际开发团队和真机，确认链接 `libcombat` 与 `libgodot-cpp` 两份 arm64 发布归档。用开发签名运行 Release 配置，方便访问应用数据容器。不要提交团队凭据、设备信息或构建产物。
 
 ## 操作与采样
 
@@ -48,7 +48,7 @@ python3 tools/testing/run_ipad_showcase.py --device '<设备标识>' keep expand
 ```sh
 xcrun devicectl device process launch --device '<设备标识>' --terminate-existing \
   --environment-variables '{"SHOWCASE_RUN":"expand","AUTOMATED_TEST_MUTE_AUDIO":"1"}' \
-  com.hultuntao.thelostvoyager.ipad
+  online.hltt.thelostvoyager
 ```
 
 | `SHOWCASE_RUN` | 用途 |

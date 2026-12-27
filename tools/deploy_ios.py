@@ -2,17 +2,16 @@
 """构建并安装 iOS 真机包（iPhone / iPad）。
 
 示例（在 code/ 目录下运行）：
-  python3 tools/deploy_ios.py --target iphone --device '<设备标识>' --launch
-  python3 tools/deploy_ios.py --target ipad --device '<设备标识>' --launch
-  python3 tools/deploy_ios.py --target iphone --no-install
-  python3 tools/deploy_ios.py --target iphone --device '<设备标识>' --perf
+  python3 tools/deploy_ios.py --device '<设备标识>' --launch
+  python3 tools/deploy_ios.py --no-install
+  python3 tools/deploy_ios.py --device '<设备标识>' --perf
 
 脚本不保存设备或账号信息：
 - Team ID 通过 --team-id 或环境变量 IOS_TEAM_ID 传入，也可从本机已有 Provisioning Profile 识别。
-- Bundle ID、导出路径、应用名读取自 export_presets.cfg 中对应预设（可用 --bundle-id 覆盖）。
+- Bundle ID、导出路径、应用名读取自 export_presets.cfg 中的 iOS 通用预设（可用 --bundle-id 覆盖）。
 
 产物与中间文件统一放在仓库（code/）之外的 build/ 目录：
-  <workspace>/build/ios/<iphone|ipad>/<YYYYMMDD-HHMMSS>/
+  <workspace>/build/ios/universal/<YYYYMMDD-HHMMSS>/
     ├── source/       临时项目副本（导出用，不修改源项目）
     ├── export/       Godot 导出的 Xcode 工程与 PCK
     ├── DerivedData/  Xcode 中间产物
@@ -41,7 +40,8 @@ PROFILE_DIRS = (
     Path.home() / 'Library/Developer/Xcode/UserData/Provisioning Profiles',
     Path.home() / 'Library/MobileDevice/Provisioning Profiles',
 )
-PRESETS = {'iphone': 'iPhone', 'ipad': 'iPad'}
+PRESET_NAME = 'iOS'
+BUILD_SUBDIR = 'universal'
 WEAK_SYMBOLS = (
     'CADynamicRangeAutomatic',
     'CADynamicRangeConstrainedHigh',
@@ -209,6 +209,12 @@ def find_team_id(explicit, preset_options, bundle_id):
             for team in profile.get('TeamIdentifier') or []:
                 if team not in teams:
                     teams.append(team)
+    if not teams:
+        # 新 Bundle ID 尚无描述文件时，沿用本机已有描述文件所属的唯一团队。
+        for _, profile in load_profiles():
+            for team in profile.get('TeamIdentifier') or []:
+                if team not in teams:
+                    teams.append(team)
     if len(teams) == 1:
         return teams[0]
     if len(teams) > 1:
@@ -290,13 +296,12 @@ def patch_dummy_cpp(path):
 def main():
     parser = argparse.ArgumentParser(description='构建并安装 iOS 真机包（iPhone / iPad）', formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog=__doc__.split('\n\n', 1)[1])
-    parser.add_argument('--target', required=True, choices=sorted(PRESETS), help='iphone 或 ipad')
     parser.add_argument('--device', help='设备名称、UDID 或 devicectl 标识（安装/启动/评测时必填）')
     parser.add_argument('--team-id', help='Apple 开发团队 ID，默认取环境变量 IOS_TEAM_ID 或本机描述文件')
     parser.add_argument('--bundle-id', help='覆盖预设中的 Bundle Identifier')
     parser.add_argument('--godot', default=os.environ.get('GODOT', DEFAULT_GODOT), help='Godot 4.8 可执行文件路径')
     parser.add_argument('--configuration', default='Release', help='Xcode 构建配置（默认 Release）')
-    parser.add_argument('--work-dir', help='构建目录（默认在 ../build/ios/<target>/<YYYYMMDD-HHMMSS>/ 新建）')
+    parser.add_argument('--work-dir', help='构建目录（默认在 ../build/ios/universal/<YYYYMMDD-HHMMSS>/ 新建）')
     parser.add_argument('--no-install', action='store_true', help='只导出并 archive，不安装到设备')
     parser.add_argument('--launch', action='store_true', help='安装后启动应用')
     parser.add_argument('--perf', action='store_true', help='安装后运行标准性能评测（keep/expand ×3 + long）')
@@ -308,7 +313,7 @@ def main():
     if args.perf and args.no_install:
         parser.error('--perf 不能与 --no-install 同时使用')
 
-    preset_name = PRESETS[args.target]
+    preset_name = PRESET_NAME
     presets_path = PROJECT_ROOT / 'export_presets.cfg'
     if not presets_path.exists():
         fail(f'找不到 {presets_path}')
@@ -336,7 +341,7 @@ def main():
             fail('缺少 iOS 原生库：' + '、'.join(lib for lib in NATIVE_LIBS if not (PROJECT_ROOT / lib).exists())
                  + '。请加 --build-native 重新构建，或按 native/combat/README.md 构建 iOS release 库')
         print('构建 iOS 原生库…', flush=True)
-        run([sys.executable, 'native/combat/build.py', '--label', f'ios_{args.target}_release',
+        run([sys.executable, 'native/combat/build.py', '--label', f'ios_{BUILD_SUBDIR}_release',
              'platform=ios', 'arch=arm64', 'ios_simulator=no', 'target=template_release'], cwd=PROJECT_ROOT, check=True)
         for lib in NATIVE_LIBS:
             if not (PROJECT_ROOT / lib).exists():
@@ -349,7 +354,7 @@ def main():
         work.mkdir(parents=True, exist_ok=True)
     else:
         stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-        base = BUILD_ROOT / 'ios' / args.target
+        base = BUILD_ROOT / 'ios' / BUILD_SUBDIR
         work = base / stamp
         suffix = 2
         while work.exists():
