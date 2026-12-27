@@ -1,4 +1,24 @@
-# Third-party
+# 第三方许可与致谢
+
+感谢以下项目和作者。本页列出项目使用的第三方组件、改编内容与许可。部分早期美术素材的作者和许可尚未确认，详见[素材来源索引](docs/asset_sources.md)。
+
+## Engine, bindings and input
+
+| Component | Credits | License |
+| --- | --- | --- |
+| [Godot Engine](https://godotengine.org/) | Godot Engine contributors | [MIT and bundled notices](https://godotengine.org/license/) |
+| [godot-cpp](https://github.com/godotengine/godot-cpp) | Godot Engine contributors | [MIT at the pinned revision](https://github.com/godotengine/godot-cpp/blob/507ed9d840c01a3c5b2a39af8bb4000bfac30bf5/LICENSE.md) |
+| [G.U.I.D.E.](https://github.com/godotneers/G.U.I.D.E) | Jan Thomä | [MIT](addons/guide/LICENSE.md) |
+
+## Planet, star and distortion shaders
+
+The following adaptations use shader code published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The license on each post covers the code only. The README shows captures from this project.
+
+| Local file | Source and credit | Changes |
+| --- | --- | --- |
+| [planet.gdshader](resource/shader/space/planet.gdshader) | [Animated Pixel Art Planet](https://godotshaders.com/shader/animated-pixel-art-planet/) by HyperlinkYourHeart | Bounded loops and control flow for the Compatibility renderer. |
+| [star.gdshader](resource/shader/space/star.gdshader) | [LAVA shader animated](https://godotshaders.com/shader/lava-shader-animated/) by miwls | Pixelated stellar surface, convection and corona. |
+| [electric_area.gdshader](resource/shader/fx/electric_area.gdshader) | [Water reflection and distortion simulation shader](https://godotshaders.com/shader/2dwater-reflection-and-distortion-simulation-shader/) by ohmygodUnderATK | Screen distortion for electric fields. The local header credits xcv145336. |
 
 ## Startup illustration
 
@@ -24,16 +44,16 @@ Damage-over-time numbers come from `project/ships/guns/laser_gun/laser_gun.tscn`
 (`damage_per_second = 300`). The rest of Harvester is not included.
 
 Copyright (c) 2020-present GDQuest.
-See `scene/vfx/laser_beam/GDQUEST_LICENSE.txt`.
+See the [MIT notice](scene/vfx/laser_beam/GDQUEST_LICENSE.txt).
 
 ## Fusion Pixel Font
 
-UI and HUD text uses `resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf`
+The UI, HUD and Chinese lettering in the [README banner](docs/images/voyager/title.svg) use `resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf`
 from [TakWolf/fusion-pixel-font](https://github.com/TakWolf/fusion-pixel-font)
 release 2026.11.10 (12px monospaced, Simplified Chinese).
 
 The font is licensed under the SIL Open Font License 1.1.
-See `resource/font/fusion-pixel-OFL.txt`.
+See the [font license](resource/font/fusion-pixel-OFL.txt).
 
 ## Gate portal shaders
 
@@ -65,3 +85,26 @@ by flytrap (2022), published under [CC0 1.0 Universal](https://creativecommons.o
 The adaptation uses Godot's FastNoiseLite for cached fBm, camera parallax
 and map-specific colors. It retains this project's star renderer.
 No upstream images, videos or demo assets are included.
+
+## MIT license for the two MIT portal shaders
+
+- Swirling Portal (2D, procedural, open / close) — pixeldreamerstudio (2026)
+- 2D Swirling Vortex Portal — Stinkysunstep (2025)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
