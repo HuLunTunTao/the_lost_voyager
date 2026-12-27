@@ -3,6 +3,8 @@ extends CanvasLayer
 const ROW := preload("res://scene/ui/external/save_slot_row.tscn")
 const PLACEHOLDER: Texture2D = preload("res://resource/ui/theme/save_preview_placeholder.svg")
 const AppSettings := preload("res://scripts/ui/external/app_settings.gd")
+const ArcadeLeaderboard := preload("res://scripts/arcade/arcade_leaderboard.gd")
+const LISTENER_GROUP := &"arcade_leaderboard_listeners"
 const MODAL_ID := &"external_ui"
 const SCENE_PATH := "res://scene/ui/external/external_ui.tscn"
 
@@ -31,6 +33,7 @@ var _busy := false
 @onready var _volume_label: Label = $Root/Frame/Layout/Body/DetailPanel/Detail/SettingsControls/VolumeLabel
 @onready var _volume: HSlider = $Root/Frame/Layout/Body/DetailPanel/Detail/SettingsControls/Volume
 @onready var _fullscreen: CheckButton = $Root/Frame/Layout/Body/DetailPanel/Detail/SettingsControls/Fullscreen
+@onready var _clear_arcade: Button = $Root/Frame/Layout/Body/DetailPanel/Detail/SettingsControls/ClearArcadeRecords
 @onready var _status: Label = $Root/Frame/Layout/Footer/Status
 
 
@@ -69,6 +72,7 @@ func _ready() -> void:
 		_add_channel(bus)
 	_fullscreen.toggled.connect(_set_fullscreen)
 	_fullscreen.visible = AppSettings.supports_fullscreen()
+	_clear_arcade.pressed.connect(_clear_arcade_records)
 	if initial_mode == "save" and _in_game:
 		_show_saves()
 	elif initial_mode == "load":
@@ -115,6 +119,7 @@ func _disarm() -> void:
 	_armed_slot = ""
 	_status.text = ""
 	_confirm.text = "保存到此槽位" if _mode == "save" else ("读取此存档" if _mode == "load" else "")
+	_clear_arcade.text = "清除街机战绩"
 
 func _set_nav_active(active: String) -> void:
 	_nav_save.theme_type_variation = &"SavePrimary" if active == "save" else &"SaveSecondary"
@@ -359,7 +364,7 @@ func _show_settings() -> void:
 	_delete.visible = false
 	_clear_rows()
 	var label := Label.new()
-	label.text = "音量与全屏设置会立即应用并保存到本机。" if AppSettings.supports_fullscreen() else "音量设置会立即应用并保存到本机。"
+	label.text = "音量与全屏设置会立即应用并保存到本机；街机战绩可在右侧清除。" if AppSettings.supports_fullscreen() else "音量设置会立即应用并保存到本机；街机战绩可在右侧清除。"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_rows.add_child(label)
 	$Root/Frame/Layout/Body/DetailPanel/Detail/DetailTitle.text = "游戏设置"
@@ -386,6 +391,29 @@ func _set_volume(value: float) -> void:
 func _set_fullscreen(enabled: bool) -> void:
 	AppSettings.apply_fullscreen(enabled)
 	AppSettings.save_fullscreen(enabled)
+
+
+## 清除街机战绩沿用删除手动档的二次确认；确认后通知仍在场景树里的首页与街机页刷新。
+func _clear_arcade_records() -> void:
+	var total := ArcadeLeaderboard.count()
+	if total <= 0:
+		_armed_slot = ""
+		_clear_arcade.text = "清除街机战绩"
+		_status.text = "暂无街机战绩可清除。"
+		return
+	if _armed_slot != "clear_arcade":
+		_armed_slot = "clear_arcade"
+		_clear_arcade.text = "再次点击确认清除"
+		_status.text = "再次点击确认清除全部街机战绩；此操作无法恢复。"
+		return
+	var result := ArcadeLeaderboard.clear()
+	_armed_slot = ""
+	_clear_arcade.text = "清除街机战绩"
+	if bool(result.get("ok", false)):
+		get_tree().call_group(LISTENER_GROUP, "refresh_records")
+		_status.text = "已清除 %d 条街机战绩。" % int(result.get("removed", total))
+	else:
+		_status.text = "清除街机战绩失败，请稍后重试。"
 
 func _return_home() -> void:
 	if _confirmed_home or _busy:

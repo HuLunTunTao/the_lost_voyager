@@ -2,6 +2,8 @@ extends Control
 
 const AppSettings := preload("res://scripts/ui/external/app_settings.gd")
 const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
+const ArcadeLeaderboard := preload("res://scripts/arcade/arcade_leaderboard.gd")
+const LISTENER_GROUP := &"arcade_leaderboard_listeners"
 
 var _continue_slot := ""
 
@@ -12,10 +14,12 @@ static func is_showcase_run() -> bool:
 
 func _ready() -> void:
 	AppSettings.apply_on_startup()
+	add_to_group(LISTENER_GROUP)
 	$Content/Developer.pressed.connect(func() -> void: SceneManager.change_scene("audio_lab"))
 	PlayerInputService.set_base_mode(PlayerInputService.InputMode.UI_PAGE)
 	get_viewport().size_changed.connect(_fit_content)
 	SafeArea.safe_rect_changed.connect(_on_safe_rect_changed)
+	_refresh_arcade_summary()
 	_fit_content.call_deferred()
 	if is_showcase_run():
 		_run_showcase.call_deferred()
@@ -77,7 +81,24 @@ func _fit_content() -> void:
 
 
 func _on_challenge_pressed() -> void:
-	SceneManager.change_scene("recruitment_ground")
+	SceneManager.change_scene("arcade_page")
+
+
+## 设置清除街机战绩后由 call_group 调用，首页的街机入口说明随之刷新。
+func refresh_records() -> void:
+	_refresh_arcade_summary()
+	_fit_content.call_deferred()
+
+
+func _refresh_arcade_summary() -> void:
+	var description := get_node_or_null("Content/Description") as Label
+	if description == null:
+		return
+	var summary := ArcadeLeaderboard.summarize(ArcadeLeaderboard.list_records())
+	if int(summary["count"]) <= 0:
+		description.text = "抵御五波敌舰 · 清波选择强化 · 收集战利品"
+		return
+	description.text = "历史最高分 %d · 已记录 %d 次挑战 · 点击查看排行" % [int(summary["best_score"]), int(summary["count"])]
 
 
 func _run_showcase() -> void:

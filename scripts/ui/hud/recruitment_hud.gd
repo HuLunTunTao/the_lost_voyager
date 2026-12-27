@@ -11,6 +11,7 @@ signal upgrade_selected(upgrade_id: String)
 signal replay_requested
 signal home_requested
 signal zoom_pressed
+signal comment_submitted(comment: String)
 
 @onready var _top_bar: RpgTopBar = $ArcadeTopBar
 @onready var _zoom_button: Button = $ArcadeTopBar/Strip/Row/Nav/ZoomButton
@@ -32,6 +33,11 @@ signal zoom_pressed
 @onready var _stat_kills: Label = $ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Kills/Value
 @onready var _stat_time: Label = $ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Time/Value
 @onready var _stat_attack: Label = $ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Attack/Value
+@onready var _stat_score: Label = $ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Score/Value
+@onready var _record_note: Label = $ModalSafeRoot/Modal/Content/RecordNote
+@onready var _comment_row: HBoxContainer = $ModalSafeRoot/Modal/Content/CommentRow
+@onready var _comment_input: LineEdit = $ModalSafeRoot/Modal/Content/CommentRow/CommentInput
+@onready var _comment_submit: Button = $ModalSafeRoot/Modal/Content/CommentRow/CommentSubmit
 @onready var _offer0: Button = $ModalSafeRoot/Modal/Content/Offer0
 @onready var _offer1: Button = $ModalSafeRoot/Modal/Content/Offer1
 @onready var _offer2: Button = $ModalSafeRoot/Modal/Content/Offer2
@@ -44,18 +50,22 @@ var _stat_values: Array[Label] = []
 var _offers: Array[Dictionary] = []
 var _motion: Tween
 var _banner_motion: Tween
+var _record_rank := 0
 
 
 func _ready() -> void:
 	super._ready()
 	_offer_buttons = [_offer0, _offer1, _offer2]
-	_stat_values = [_stat_waves, _stat_kills, _stat_time, _stat_attack]
+	_stat_values = [_stat_waves, _stat_kills, _stat_time, _stat_attack, _stat_score]
 	_zoom_button.pressed.connect(func() -> void: zoom_pressed.emit())
 	_exit_button.pressed.connect(_on_exit_pressed)
 	for i in _offer_buttons.size():
 		_offer_buttons[i].pressed.connect(_on_upgrade_pressed.bind(i))
 	_replay_button.pressed.connect(func() -> void: replay_requested.emit())
 	_home_button.pressed.connect(func() -> void: home_requested.emit())
+	_comment_submit.pressed.connect(_submit_comment)
+	_comment_input.text_submitted.connect(func(_text: String) -> void: _submit_comment())
+	_comment_input.text_changed.connect(func(_text: String) -> void: _comment_submit.text = "保存留言")
 	SafeArea.safe_rect_changed.connect(_layout_modal_root)
 	SafeArea.safe_rect_changed.connect(_layout_banner)
 	_layout_modal_root()
@@ -115,6 +125,8 @@ func show_upgrades(offers: Array[Dictionary], seconds: float) -> void:
 	_hint.visible = true
 	_rule.visible = true
 	_stats_panel.visible = false
+	_record_note.visible = false
+	_comment_row.visible = false
 	for i in _offer_buttons.size():
 		var button := _offer_buttons[i]
 		button.visible = i < offers.size()
@@ -141,14 +153,15 @@ func hide_upgrades() -> void:
 		_enemy_indicator.bind_unit(subject)
 
 
-func show_result(title: String, detail: String, won: bool, stats: Array[Dictionary]) -> void:
+## record 由 Ground 写入：recorded 是否成功入榜、rank 名次（从 1 开始）、comment 已存留言。
+func show_result(title: String, detail: String, won: bool, stats: Array[Dictionary], record: Dictionary = {}) -> void:
 	_offers.clear()
 	hide_wave_clear()
 	_top_bar.set_nav_visible(false)
 	_exit_button.visible = false
 	_zoom_button.visible = false
 	_hide_enemy_indicator()
-	_set_modal_size(520.0, 340.0)
+	_set_modal_size(520.0, 390.0)
 	_modal.theme_type_variation = &"HudModal" if won else &"HudModalDanger"
 	_kicker.text = "街机 · 三分钟挑战"
 	_kicker.visible = true
@@ -159,12 +172,67 @@ func show_result(title: String, detail: String, won: bool, stats: Array[Dictiona
 	_rule.visible = true
 	_set_result_stats(stats)
 	_stats_panel.visible = true
+	_show_record_controls(record)
 	for button in _offer_buttons:
 		button.visible = false
 	_result_buttons.visible = true
 	_show_overlay()
 	_animate_modal_in(false)
 	_replay_button.call_deferred("grab_focus")
+
+
+func _show_record_controls(record: Dictionary) -> void:
+	if record.is_empty():
+		_record_note.visible = false
+		_comment_row.visible = false
+		return
+	var recorded := bool(record.get("recorded", false))
+	_record_rank = int(record.get("rank", 0))
+	_record_note.visible = true
+	_comment_row.visible = true
+	_comment_input.text = String(record.get("comment", ""))
+	_comment_input.editable = recorded
+	_comment_submit.disabled = not recorded
+	_comment_submit.text = "保存留言"
+	if recorded:
+		_set_record_note(_record_headline("已记录"), false)
+	elif _record_rank <= 0:
+		_set_record_note("本局未进入排行榜，无法留下留言", true)
+	else:
+		_set_record_note("战绩保存失败，本局无法留下留言", true)
+
+
+func show_comment_status(ok: bool, rank: int) -> void:
+	_record_rank = rank
+	if ok:
+		_set_record_note(_record_headline("留言已保存"), false)
+		_comment_submit.text = "已保存"
+	else:
+		_set_record_note("留言保存失败，请稍后再试", true)
+
+
+func comment_text() -> String:
+	return _comment_input.text if _comment_input != null else ""
+
+
+func _record_headline(prefix: String) -> String:
+	if _record_rank <= 0:
+		return prefix
+	if _record_rank == 1:
+		return "%s · 新纪录！排行榜第 1 名" % prefix
+	return "%s · 排行榜第 %d 名" % [prefix, _record_rank]
+
+
+func _set_record_note(text: String, danger: bool) -> void:
+	_record_note.text = text
+	if danger:
+		_record_note.add_theme_color_override("font_color", Color(1.0, 0.5647, 0.4588, 1.0))
+	else:
+		_record_note.remove_theme_color_override("font_color")
+
+
+func _submit_comment() -> void:
+	comment_submitted.emit(_comment_input.text)
 
 
 func _hide_enemy_indicator() -> void:

@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=20 format=3]
+[gd_resource type="Theme" load_steps=24 format=3]
 
 [ext_resource type="FontFile" path="res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf" id="1_font"]
 
@@ -241,6 +241,62 @@ corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
+[sub_resource type="StyleBoxFlat" id="input_normal"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.0275, 0.0706, 0.0902, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2039, 0.3255, 0.3529, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="input_focus"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.0392, 0.0902, 0.1176, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.9373, 0.7333, 0.4118, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="row_normal"]
+bg_color = Color(0.0392, 0.0902, 0.1176, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.1412, 0.2392, 0.2745, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="row_selected"]
+bg_color = Color(0.0863, 0.2471, 0.3137, 1)
+border_width_left = 4
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.9373, 0.7333, 0.4118, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
 [resource]
 default_font = ExtResource("1_font")
 default_font_size = 24
@@ -358,3 +414,24 @@ HudToast/base_type = &"Label"
 HudToast/colors/font_color = Color(0.55, 0.9804, 0.8392, 1)
 HudToast/font_sizes/font_size = 22
 HudToast/styles/normal = SubResource("toast")
+LineEdit/colors/caret_color = Color(0.9373, 0.7333, 0.4118, 1)
+LineEdit/colors/font_color = Color(0.8157, 0.8745, 0.8549, 1)
+LineEdit/colors/font_placeholder_color = Color(0.3765, 0.5098, 0.5333, 1)
+LineEdit/colors/font_selected_color = Color(1, 0.9137, 0.7333, 1)
+LineEdit/colors/selection_color = Color(0.098, 0.3137, 0.4157, 1)
+LineEdit/font_sizes/font_size = 24
+LineEdit/styles/focus = SubResource("input_focus")
+LineEdit/styles/normal = SubResource("input_normal")
+LineEdit/styles/read_only = SubResource("input_normal")
+ArcadeRankRow/base_type = &"Button"
+ArcadeRankRow/styles/disabled = SubResource("button_disabled")
+ArcadeRankRow/styles/focus = SubResource("focus")
+ArcadeRankRow/styles/hover = SubResource("button_hover")
+ArcadeRankRow/styles/normal = SubResource("row_normal")
+ArcadeRankRow/styles/pressed = SubResource("button_pressed")
+ArcadeRankRowSelected/base_type = &"Button"
+ArcadeRankRowSelected/styles/disabled = SubResource("button_disabled")
+ArcadeRankRowSelected/styles/focus = SubResource("focus")
+ArcadeRankRowSelected/styles/hover = SubResource("row_selected")
+ArcadeRankRowSelected/styles/normal = SubResource("row_selected")
+ArcadeRankRowSelected/styles/pressed = SubResource("row_selected")

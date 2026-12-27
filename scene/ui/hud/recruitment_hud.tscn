@@ -251,6 +251,59 @@ layout_mode = 2
 theme_type_variation = &"HudStatValue"
 horizontal_alignment = 1
 
+[node name="Divider4" type="ColorRect" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+custom_minimum_size = Vector2(1, 58)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Score" type="VBoxContainer" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Caption" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Score"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "本局得分"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="ModalSafeRoot/Modal/Content/StatsPanel/StatsRow/Score"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+horizontal_alignment = 1
+
+[node name="RecordNote" type="Label" parent="ModalSafeRoot/Modal/Content"]
+visible = false
+layout_mode = 2
+theme_type_variation = &"HudKicker"
+text = "已记录 · 排行榜第 1 名"
+horizontal_alignment = 1
+
+[node name="CommentRow" type="HBoxContainer" parent="ModalSafeRoot/Modal/Content"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CommentInput" type="LineEdit" parent="ModalSafeRoot/Modal/Content/CommentRow"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+placeholder_text = "留下本局感言（可选，最多 40 字）"
+max_length = 40
+caret_blink = true
+
+[node name="CommentSubmit" type="Button" parent="ModalSafeRoot/Modal/Content/CommentRow"]
+custom_minimum_size = Vector2(168, 56)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+theme_type_variation = &"HudSecondaryButton"
+theme_override_font_sizes/font_size = 24
+text = "保存留言"
+
 [node name="Offer0" type="Button" parent="ModalSafeRoot/Modal/Content"]
 custom_minimum_size = Vector2(0, 100)
 layout_mode = 2
@@ -283,6 +336,6 @@ custom_minimum_size = Vector2(380, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"HudSecondaryButton"
-text = "返回首页"
+text = "查看排行"
 
 [editable path="ArcadeTopBar"]

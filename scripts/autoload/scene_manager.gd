@@ -7,6 +7,7 @@ var multiplayer_scene = preload("res://scene/ground/multiplayer_ground.tscn")
 var multiplayer_connect_page=preload("res://scene/ui/page/multiplayer_connect_page.tscn")
 
 const RECRUITMENT_GROUND: PackedScene = preload("res://scene/ground/recruitment_ground.tscn")
+const ARCADE_PAGE: PackedScene = preload("res://scene/ui/page/arcade_page.tscn")
 const GRAVITY_WELL_GROUND: PackedScene = preload("res://scene/ground/gravity_well_ground.tscn")
 const STATION_INTERIOR: PackedScene = preload("res://scene/ground/station_interior.tscn")
 const Presentation := preload("res://scripts/ui/hud/scene_presentation.gd")
@@ -154,6 +155,8 @@ func _change_named_scene(scene_name: String) -> Error:
 			scene_to_load=multiplayer_connect_page
 		"recruitment_ground":
 			scene_to_load=RECRUITMENT_GROUND
+		"arcade_page":
+			scene_to_load=ARCADE_PAGE
 		"station_interior":
 			scene_to_load=STATION_INTERIOR
 

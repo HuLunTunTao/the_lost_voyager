@@ -1,6 +1,7 @@
 extends "res://scripts/test/governance_test_kit.gd"
 
 const AppSettings := preload("res://scripts/ui/external/app_settings.gd")
+const ArcadeLeaderboard := preload("res://scripts/arcade/arcade_leaderboard.gd")
 
 
 func _run() -> void:
@@ -45,6 +46,7 @@ func _run() -> void:
 	check(external._volume_label.text.contains("37"), "音量滑杆显示百分比")
 	_check_channel_volumes(external)
 	_check_automatic_mute()
+	_check_clear_arcade_records(external)
 	check(external._fullscreen.visible == AppSettings.supports_fullscreen(),
 		"全屏开关只在支持的平台显示")
 	var cancel := InputEventAction.new()
@@ -110,10 +112,38 @@ func _run() -> void:
 		start_settings._unhandled_input(cancel)
 		await _frames(2)
 		check(not is_instance_valid(start_settings) and not paused, "开始页设置支持取消关闭")
-	for file_path in [AppSettings.PATH, RpgSaveStore.SLOT, RpgSaveStore.SLOT + ".bak"]:
+	for file_path in [AppSettings.PATH, RpgSaveStore.SLOT, RpgSaveStore.SLOT + ".bak",
+			ArcadeLeaderboard.PATH, ArcadeLeaderboard.PATH + ".bak", ArcadeLeaderboard.PATH + ".tmp"]:
 		if FileAccess.file_exists(file_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(file_path))
 	done("external_ui")
+
+
+## 设置页清除街机战绩：首次点击只进入确认态，再次点击才清空并刷新已打开的街机页。
+func _check_clear_arcade_records(panel: Node) -> void:
+	ArcadeLeaderboard.clear()
+	check(panel._clear_arcade.visible and panel._clear_arcade.text == "清除街机战绩",
+		"设置页提供清除街机战绩按钮")
+	panel._clear_arcade.pressed.emit()
+	check(panel._status.text.contains("暂无街机战绩"), "空战绩时清除只给出提示")
+	ArcadeLeaderboard.add_record({"elapsed_seconds": 42, "time_left_seconds": 138, "won": true,
+		"reason": "五波全清！", "waves_cleared": 5, "total_waves": 5, "kills": 31,
+		"attack_bonus": 40, "score": 9000}, 1800000000)
+	ArcadeLeaderboard.add_record({"elapsed_seconds": 17, "time_left_seconds": 0, "won": false,
+		"reason": "飞船坠毁", "waves_cleared": 0, "total_waves": 5, "kills": 2,
+		"attack_bonus": 0, "score": 200}, 1800000100)
+	check(ArcadeLeaderboard.count() == 2, "清除检查准备两条街机战绩")
+	panel._clear_arcade.pressed.emit()
+	check(ArcadeLeaderboard.count() == 2 and panel._armed_slot == "clear_arcade"
+		and panel._clear_arcade.text == "再次点击确认清除" and panel._status.text.contains("确认"),
+		"清除街机战绩需要二次确认")
+	panel._clear_arcade.pressed.emit()
+	check(ArcadeLeaderboard.count() == 0 and not FileAccess.file_exists(ArcadeLeaderboard.PATH)
+		and panel._clear_arcade.text == "清除街机战绩" and panel._status.text == "已清除 2 条街机战绩。"
+		and panel._armed_slot.is_empty(), "确认后清除全部街机战绩并反馈")
+	panel._clear_arcade.pressed.emit()
+	check(ArcadeLeaderboard.count() == 0 and panel._status.text.contains("暂无街机战绩"),
+		"清除后再次点击不重复确认")
 
 
 func _frames(count := 3) -> void:

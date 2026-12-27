@@ -271,7 +271,7 @@ theme_override_styles/normal = SubResource("arcade_normal")
 theme_override_styles/pressed = SubResource("arcade_pressed")
 theme_override_styles/hover = SubResource("arcade_hover")
 theme_override_styles/focus = SubResource("button_focus")
-text = "街机：三分钟挑战"
+text = "街机模式 · 三分钟挑战"
 
 [node name="Description" type="Label" parent="Content" unique_id=787116056]
 layout_mode = 2

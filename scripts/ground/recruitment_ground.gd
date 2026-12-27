@@ -7,6 +7,7 @@ const PICKUP_SCENE: PackedScene = preload("res://scene/entity/item/recruitment_p
 const AGGRESSIVE_PROFILE: NpcProfile = preload("res://resource/ship/npc/aggressive.tres")
 const FlightCameraZoom := preload("res://scripts/camera/flight_camera_zoom.gd")
 const AppSettings := preload("res://scripts/ui/external/app_settings.gd")
+const ArcadeLeaderboard := preload("res://scripts/arcade/arcade_leaderboard.gd")
 const RUN_SECONDS: float = 180.0
 const CHOICE_SECONDS: float = 5.0
 const WAVE_CLEAR_SECONDS: float = 0.5
@@ -39,6 +40,8 @@ var _base_damage: Array[int] = []
 var _base_cooldown: Array[float] = []
 var _offers: Array[Dictionary] = []
 var _rush_profile: NpcProfile
+var _record_id: int = -1
+var _record_rank: int = 0
 
 
 func _ready() -> void:
@@ -55,8 +58,9 @@ func _ready() -> void:
 	_hud = player_hud as RecruitmentHud
 	if _hud != null:
 		_hud.upgrade_selected.connect(_on_upgrade_selected)
-		_hud.replay_requested.connect(func() -> void: get_tree().reload_current_scene())
-		_hud.home_requested.connect(func() -> void: SceneManager.change_scene("start_page"))
+		_hud.replay_requested.connect(_on_replay_requested)
+		_hud.home_requested.connect(_on_home_requested)
+		_hud.comment_submitted.connect(_on_comment_submitted)
 	_player.died.connect(_on_player_died)
 	if _camera != null:
 		_camera.make_current()
@@ -380,6 +384,35 @@ func _on_player_died() -> void:
 	_finish(false, "飞船坠毁")
 
 
+func _on_comment_submitted(text: String) -> void:
+	if _record_id < 0:
+		if _hud != null:
+			_hud.show_comment_status(false, _record_rank)
+		return
+	var result := ArcadeLeaderboard.set_comment(_record_id, text)
+	if _hud != null:
+		_hud.show_comment_status(bool(result.get("ok", false)), _record_rank)
+
+
+## 结算面板离开前（再玩一次/查看排行）把输入框里尚未提交的留言一并写入。
+func _commit_comment() -> void:
+	if _hud == null or _record_id < 0:
+		return
+	var result := ArcadeLeaderboard.set_comment(_record_id, _hud.comment_text())
+	if not bool(result.get("ok", false)):
+		push_warning("街机留言保存失败")
+
+
+func _on_replay_requested() -> void:
+	_commit_comment()
+	get_tree().reload_current_scene()
+
+
+func _on_home_requested() -> void:
+	_commit_comment()
+	SceneManager.change_scene("arcade_page")
+
+
 func _finish(won: bool, title: String) -> void:
 	if _state == RunState.FINISHED:
 		return
@@ -388,19 +421,42 @@ func _finish(won: bool, title: String) -> void:
 	_camera_zoom.set_target(_camera_zoom.target(), false)
 	AppSettings.save_arcade_zoom(_camera_zoom.target())
 	var completed := _wave if won else maxi(0, _wave - 1)
-	var elapsed := int(round(RUN_SECONDS - _time_left))
+	var elapsed := clampi(int(round(RUN_SECONDS - _time_left)), 0, int(RUN_SECONDS))
+	var seconds_left := maxi(0, int(ceil(_time_left)))
+	var attack_bonus := int(round((_attack_multiplier - 1.0) * 100.0))
+	var score := ArcadeLeaderboard.compute_score(completed, _kills, won, float(seconds_left))
 	var stats: Array[Dictionary] = [
 		{"label": "守住波次", "value": "%d / %d" % [completed, WAVE_COUNTS.size()]},
 		{"label": "击毁敌舰", "value": str(_kills)},
-		{"label": "用时", "value": "%d 秒" % elapsed},
-		{"label": "攻击加成", "value": "+%d%%" % int(round((_attack_multiplier - 1.0) * 100.0))},
+		{"label": "用时", "value": ArcadeLeaderboard.format_clock(elapsed)},
+		{"label": "攻击加成", "value": "+%d%%" % attack_bonus},
+		{"label": "本局得分", "value": str(score)},
 	]
 	var subtitle := title
 	if won:
-		var seconds := maxi(0, int(ceil(_time_left)))
-		subtitle = "%s · 剩余 %02d:%02d" % [title, seconds / 60, seconds % 60]
+		subtitle = "%s · 剩余 %02d:%02d" % [title, seconds_left / 60, seconds_left % 60]
+	# 每局完成立即入榜；留言随后按同一 id 更新，直接重开或退出也不会丢。
+	var saved := ArcadeLeaderboard.add_record({
+		"played_at": int(Time.get_unix_time_from_system()),
+		"elapsed_seconds": elapsed,
+		"time_left_seconds": seconds_left,
+		"won": won,
+		"reason": title,
+		"waves_cleared": completed,
+		"total_waves": WAVE_COUNTS.size(),
+		"kills": _kills,
+		"attack_bonus": attack_bonus,
+		"score": score,
+	})
+	_record_id = int(saved.get("id", -1)) if bool(saved.get("ok", false)) else -1
+	_record_rank = int(saved.get("rank", 0))
 	if _hud != null:
-		_hud.show_result("挑战胜利" if won else "挑战失败", subtitle, won, stats)
+		_hud.show_result("挑战胜利" if won else "挑战失败", subtitle, won, stats, {
+			"recorded": _record_id >= 0,
+			"rank": _record_rank,
+			"score": score,
+			"comment": "",
+		})
 	set_process(false)
 	for enemy in _enemies.get_children():
 		enemy.process_mode = Node.PROCESS_MODE_DISABLED

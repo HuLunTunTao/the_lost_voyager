@@ -94,7 +94,7 @@ func _scene_changed() -> void:
 	if scripted:
 		return # 波次在 _ready 时已选择曲目。
 	match scene.scene_file_path.get_file():
-		"start_page.tscn", "multiplayer_connect_page.tscn":
+		"start_page.tscn", "multiplayer_connect_page.tscn", "arcade_page.tscn":
 			music.select(&"home")
 		"audio_lab.tscn", "startup_loading.tscn":
 			music.select(&"", 0.3)

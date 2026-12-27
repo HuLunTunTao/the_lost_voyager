@@ -110,7 +110,9 @@ headless 门禁不替代该项。发布候选需要 **gate** 与 **window** 均�
 
 游戏存档分布在 `user://voyager_rpg_saves/`：3 个自动档（`auto_01` ~ `auto_03`，到站、离港、任务完成、救援和返回标题前写入，按序号轮换）、15 个手动档（`manual_01` ~ `manual_15`）。每个槽位由主体 `.sav`、上个有效版本 `.sav.bak`、列表信息 `.json` 和预览图 `.png` 组成；旧版单文件存档仍是 `user://voyager_rpg_v1.sav`，只读不覆盖；音量与全屏设置在 `user://settings.cfg`。
 
-`save_slot_catalog`、`external_ui` 与 `rpg_camera_zoom` 三项检查会清空或改写这些文件。运行器只在隔离 `HOME` 下置 `VOYAGER_TEST_USER_DIR_ISOLATED=1`，缺少该变量时这些检查直接失败而不去动日常存档；不要在编辑器里直接 F6 跑它们。
+街机模式历史排名与留言保存在 `user://arcade_leaderboard.json`（附 `.bak` 备份）。
+
+`save_slot_catalog`、`external_ui`、`rpg_camera_zoom`、`arcade_leaderboard_check` 与 `recruitment_run_check` 会清空或改写这些文件。运行器只在隔离 `HOME` 下置 `VOYAGER_TEST_USER_DIR_ISOLATED=1`，缺少该变量时这些检查直接失败而不去动日常存档；不要在编辑器里直接 F6 跑它们。
 
 ## 门禁契约 v1
 

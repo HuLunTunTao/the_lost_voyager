@@ -1,0 +1,432 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/page/arcade_page.gd" id="1_script"]
+[ext_resource type="Shader" path="res://resource/shader/space/space_background.gdshader" id="2_space"]
+[ext_resource type="Theme" path="res://resource/ui/theme/hud_theme.tres" id="3_theme"]
+[ext_resource type="Texture2D" path="res://resource/shader/space/nebula_noise.tres" id="4_nebula"]
+
+[sub_resource type="ShaderMaterial" id="SpaceMaterial"]
+shader = ExtResource("2_space")
+shader_parameter/bg_color = Color(0.012, 0.022, 0.058, 1)
+shader_parameter/offset = Vector2(0, 0)
+shader_parameter/bigStarSlow = 2.0
+shader_parameter/mediumStarSlow = 16.666668
+shader_parameter/smallStarSlow = 40.0
+shader_parameter/smallStarAmount = 0.002
+shader_parameter/mediumStarAmount = 0.01
+shader_parameter/bigStarAmount = 0.02
+shader_parameter/bake_scale = 1.0
+shader_parameter/nebula_noise = ExtResource("4_nebula")
+shader_parameter/nebula_tint = Color(0.345, 0.545, 0.82, 1)
+shader_parameter/nebula_strength = 0.28
+shader_parameter/nebula_scale = 1.15
+
+[node name="ArcadePage" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+script = ExtResource("1_script")
+
+[node name="SpaceBackground" type="ColorRect" parent="."]
+material = SubResource("SpaceMaterial")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Content" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -840.0
+offset_top = -500.0
+offset_right = 840.0
+offset_bottom = 500.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 18
+
+[node name="Header" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Titles" type="VBoxContainer" parent="Content/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Eyebrow" type="Label" parent="Content/Header/Titles"]
+layout_mode = 2
+theme_type_variation = &"HudKicker"
+text = "街机模式 · 三分钟挑战"
+
+[node name="Title" type="Label" parent="Content/Header/Titles"]
+layout_mode = 2
+theme_type_variation = &"HudTitle"
+text = "街机排行榜"
+
+[node name="Lead" type="Label" parent="Content/Header/Titles"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+text = "抵御五波敌舰 · 清波选择强化 · 三分钟限时"
+
+[node name="HeaderButtons" type="HBoxContainer" parent="Content/Header"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 12
+
+[node name="SettingsButton" type="Button" parent="Content/Header/HeaderButtons"]
+custom_minimum_size = Vector2(150, 64)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"HudSecondaryButton"
+text = "设置"
+
+[node name="BackButton" type="Button" parent="Content/Header/HeaderButtons"]
+custom_minimum_size = Vector2(180, 64)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"HudSecondaryButton"
+text = "〈 返回"
+
+[node name="SummaryPanel" type="PanelContainer" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"HudStatsPanel"
+
+[node name="SummaryRow" type="HBoxContainer" parent="Content/SummaryPanel"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Best" type="VBoxContainer" parent="Content/SummaryPanel/SummaryRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Caption" type="Label" parent="Content/SummaryPanel/SummaryRow/Best"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "历史最高分"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="Content/SummaryPanel/SummaryRow/Best"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+theme_override_font_sizes/font_size = 42
+text = "-"
+horizontal_alignment = 1
+
+[node name="Divider1" type="ColorRect" parent="Content/SummaryPanel/SummaryRow"]
+custom_minimum_size = Vector2(1, 58)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Runs" type="VBoxContainer" parent="Content/SummaryPanel/SummaryRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Caption" type="Label" parent="Content/SummaryPanel/SummaryRow/Runs"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "挑战次数"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="Content/SummaryPanel/SummaryRow/Runs"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+text = "0"
+horizontal_alignment = 1
+
+[node name="Divider2" type="ColorRect" parent="Content/SummaryPanel/SummaryRow"]
+custom_minimum_size = Vector2(1, 58)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Wins" type="VBoxContainer" parent="Content/SummaryPanel/SummaryRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Caption" type="Label" parent="Content/SummaryPanel/SummaryRow/Wins"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "通关次数"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="Content/SummaryPanel/SummaryRow/Wins"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+text = "0"
+horizontal_alignment = 1
+
+[node name="Divider3" type="ColorRect" parent="Content/SummaryPanel/SummaryRow"]
+custom_minimum_size = Vector2(1, 58)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="Fastest" type="VBoxContainer" parent="Content/SummaryPanel/SummaryRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Caption" type="Label" parent="Content/SummaryPanel/SummaryRow/Fastest"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "最快通关"
+horizontal_alignment = 1
+
+[node name="Value" type="Label" parent="Content/SummaryPanel/SummaryRow/Fastest"]
+layout_mode = 2
+theme_type_variation = &"HudStatValue"
+text = "-"
+horizontal_alignment = 1
+
+[node name="Body" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="ListPanel" type="PanelContainer" parent="Content/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.35
+
+[node name="ListBox" type="VBoxContainer" parent="Content/Body/ListPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ListHead" type="HBoxContainer" parent="Content/Body/ListPanel/ListBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ListTitle" type="Label" parent="Content/Body/ListPanel/ListBox/ListHead"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.9137, 0.7333, 1)
+theme_override_font_sizes/font_size = 30
+text = "历史排名"
+
+[node name="ListCount" type="Label" parent="Content/Body/ListPanel/ListBox/ListHead"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"HudKicker"
+text = "共 0 条"
+horizontal_alignment = 2
+
+[node name="ListRule" type="ColorRect" parent="Content/Body/ListPanel/ListBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="ListScroll" type="ScrollContainer" parent="Content/Body/ListPanel/ListBox"]
+layout_mode = 2
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Rows" type="VBoxContainer" parent="Content/Body/ListPanel/ListBox/ListScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="EmptyState" type="Label" parent="Content/Body/ListPanel/ListBox"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"HudHint"
+text = "暂无战绩
+完成一局挑战后，得分、用时与留言会记录在这里"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="DetailPanel" type="PanelContainer" parent="Content/Body"]
+custom_minimum_size = Vector2(580, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="DetailBox" type="VBoxContainer" parent="Content/Body/DetailPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="DetailTitle" type="Label" parent="Content/Body/DetailPanel/DetailBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9137, 0.7333, 1)
+theme_override_font_sizes/font_size = 30
+text = "战绩详情"
+
+[node name="DetailRule" type="ColorRect" parent="Content/Body/DetailPanel/DetailBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="DetailEmpty" type="Label" parent="Content/Body/DetailPanel/DetailBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"HudHint"
+text = "暂无战绩
+
+完成一局挑战后，得分与留言
+会记录在这里。"
+vertical_alignment = 0
+
+[node name="DetailGrid" type="GridContainer" parent="Content/Body/DetailPanel/DetailBox"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/h_separation = 28
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="PlayedAtCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 24
+text = "游戏时间"
+
+[node name="PlayedAtValue" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+theme_override_font_sizes/font_size = 24
+text = "-"
+
+[node name="TimeCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 24
+text = "本局用时"
+
+[node name="TimeValue" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+theme_override_font_sizes/font_size = 24
+text = "-"
+
+[node name="ScoreCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 24
+text = "最终得分"
+
+[node name="ScoreValue" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudTitle"
+theme_override_font_sizes/font_size = 32
+text = "-"
+
+[node name="ReasonCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 24
+text = "结束原因"
+
+[node name="ReasonValue" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+theme_override_font_sizes/font_size = 24
+text = "-"
+
+[node name="WavesCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 24
+text = "守住波次"
+
+[node name="WavesValue" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+theme_override_font_sizes/font_size = 24
+text = "-"
+
+[node name="KillsCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 24
+text = "击毁敌舰"
+
+[node name="KillsValue" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+theme_override_font_sizes/font_size = 24
+text = "-"
+
+[node name="AttackCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 24
+text = "攻击加成"
+
+[node name="AttackValue" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+theme_override_font_sizes/font_size = 24
+text = "-"
+
+[node name="TimeLeftCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 24
+text = "通关剩余"
+
+[node name="TimeLeftValue" type="Label" parent="Content/Body/DetailPanel/DetailBox/DetailGrid"]
+layout_mode = 2
+theme_type_variation = &"HudHint"
+theme_override_font_sizes/font_size = 24
+text = "-"
+
+[node name="CommentRule" type="ColorRect" parent="Content/Body/DetailPanel/DetailBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="CommentCaption" type="Label" parent="Content/Body/DetailPanel/DetailBox"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "本局留言"
+
+[node name="CommentText" type="Label" parent="Content/Body/DetailPanel/DetailBox"]
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+theme_type_variation = &"HudHint"
+text = "暂无留言"
+
+[node name="Footer" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="FooterInfo" type="VBoxContainer" parent="Content/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 4
+
+[node name="RuleLabel" type="Label" parent="Content/Footer/FooterInfo"]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "计分：每守住一波 +1000 · 每击毁敌舰 +100 · 通关 +3000 · 通关剩余每秒 +10"
+
+[node name="StartButton" type="Button" parent="Content/Footer"]
+custom_minimum_size = Vector2(360, 84)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"HudPrimaryButton"
+theme_override_font_sizes/font_size = 34
+text = "开始挑战"

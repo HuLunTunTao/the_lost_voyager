@@ -1,0 +1,73 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/arcade_rank_row.gd" id="1_script"]
+
+[node name="ArcadeRankRow" type="Button"]
+custom_minimum_size = Vector2(0, 106)
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_type_variation = &"ArcadeRankRow"
+script = ExtResource("1_script")
+
+[node name="Layout" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = 8.0
+offset_right = -18.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="Rank" type="Label" parent="Layout"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 34
+text = "#1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Info" type="VBoxContainer" parent="Layout"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Headline" type="Label" parent="Layout/Info"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudHint"
+text = "挑战胜利"
+
+[node name="Meta" type="Label" parent="Layout/Info"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudStatCaption"
+theme_override_font_sizes/font_size = 20
+text = "12-28 14:05 · 用时 02:12 · 波次 5/5 · 击毁 31"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Comment" type="Label" parent="Layout/Info"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"HudHint"
+theme_override_font_sizes/font_size = 22
+text = "暂无留言"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Score" type="Label" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"HudStatValue"
+text = "9410 分"
+horizontal_alignment = 2

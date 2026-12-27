@@ -1,14 +1,22 @@
 extends "res://scripts/test/automated_check_tree.gd"
 
-## 验收首页入口、首波、清波强化、掉落效果与结算。
+## 验收首页入口、街机二级页、首波、清波强化、掉落效果、结算入榜、留言与返回排行。
 
 const _Assert := preload("res://scripts/test/check_assert.gd")
+const ArcadeLeaderboard := preload("res://scripts/arcade/arcade_leaderboard.gd")
 
 var _failures: PackedStringArray = []
 var _ground: RecruitmentGround
+var _arcade_page: Control
 
 
 func _initialize() -> void:
+	# 本检查会写入并清空街机排行榜；没有隔离用户目录就直接失败，避免碰到日常战绩。
+	if OS.get_environment("VOYAGER_TEST_USER_DIR_ISOLATED") != "1":
+		_failures.append("请用隔离用户目录运行本检查")
+		_finish()
+		return
+	ArcadeLeaderboard.clear()
 	var home := load("res://scene/ui/page/start_page.tscn") as PackedScene
 	var game := load("res://scene/ground/recruitment_ground.tscn") as PackedScene
 	if home == null or game == null:
@@ -20,6 +28,30 @@ func _initialize() -> void:
 	current_scene = page
 	_Assert.keep(not (page.get_node_or_null("Content/ChallengeButton") == null), "challenge entry missing", _failures)
 	(page.get_node("Content/ChallengeButton") as Button).pressed.emit()
+	_check_arcade_route.call_deferred()
+
+
+func _check_arcade_route() -> void:
+	for i in 12:
+		await process_frame
+		_arcade_page = current_scene as Control
+		if _arcade_page != null and _arcade_page.name == "ArcadePage":
+			break
+	if _arcade_page == null or _arcade_page.name != "ArcadePage":
+		_failures.append("challenge button did not open the arcade page")
+		_finish()
+		return
+	_Assert.keep(_arcade_page.get_node_or_null("Content/Body/ListPanel/ListBox/ListScroll/Rows") != null
+		and _arcade_page.get_node_or_null("Content/SummaryPanel/SummaryRow/Best/Value") != null,
+		"arcade ranking list or summary missing", _failures)
+	_Assert.keep(_arcade_page._empty_state.visible and _arcade_page._records.is_empty(),
+		"arcade page should start with an empty ranking", _failures)
+	_Assert.keep(_arcade_page._detail_title.text == "战绩详情" and _arcade_page._comment_text.text == "暂无留言",
+		"empty ranking should show placeholder detail", _failures)
+	var start_button := _arcade_page.get_node_or_null("Content/Footer/StartButton") as Button
+	_Assert.keep(start_button != null and start_button.text == "开始挑战", "arcade start button missing", _failures)
+	if start_button != null:
+		start_button.pressed.emit()
 	_check_route.call_deferred()
 
 
@@ -30,7 +62,7 @@ func _check_route() -> void:
 		if _ground != null:
 			break
 	if _ground == null:
-		_failures.append("challenge button did not open the game")
+		_failures.append("arcade start button did not open the game")
 		_finish()
 		return
 	_run_check.call_deferred()
@@ -68,6 +100,7 @@ func _run_check() -> void:
 	_Assert.keep(hud != null and (hud.get_node("Root/VBox") as Control).offset_top >= 112.0,
 		"arcade ship status HUD overlaps the top bar", _failures)
 	_Assert.keep(not (int(_ground.get("_wave")) != 1 or int(_ground.get("_remaining")) != 2), "first wave not spawned", _failures)
+	_Assert.keep(ArcadeLeaderboard.count() == 0, "unfinished run should not be recorded", _failures)
 	for child in enemies.get_children():
 		var enemy := child as Ship
 		_Assert.keep(not (enemy.npc_profile.flee_hp_ratio != 0.0 or enemy.npc_profile.attack_style != NpcProfile.AttackStyle.BOLD), "enemy is not committed to attack", _failures)
@@ -154,11 +187,36 @@ func _run_check() -> void:
 	_Assert.keep(not (int(_ground.get("_kills")) != 31), "unexpected total kill count", _failures)
 	_Assert.keep(hud._title.text == "挑战胜利" and hud._hint.text.begins_with("五波全清！"),
 		"final victory title or subtitle missing", _failures)
-	_Assert.keep(hud._stats_panel.visible and hud._stats_row.get_child_count() >= 7,
+	_Assert.keep(hud._stats_panel.visible and hud._stats_row.get_child_count() >= 9,
 		"final victory stats missing", _failures)
 	_Assert.keep(not hud._exit_button.visible and not hud._zoom_button.visible and not hud._top_bar._nav.visible,
 		"result overlay should hide top bar actions", _failures)
 	_Assert.keep(AudioManager.music.state == &"victory", "victory cue", _failures)
+	# 通关自动入榜，结算面板显示得分、名次与留言输入框。
+	var records := ArcadeLeaderboard.list_records()
+	_Assert.keep(records.size() == 1, "finished run was not recorded", _failures)
+	var record: Dictionary = records[0] if not records.is_empty() else {}
+	var expected_score := ArcadeLeaderboard.compute_score(5, 31, true, float(record.get("time_left_seconds", 0)))
+	_Assert.keep(bool(record.get("won", false)) and int(record.get("waves_cleared", 0)) == 5
+		and int(record.get("total_waves", 0)) == 5 and int(record.get("kills", 0)) == 31
+		and int(record.get("played_at", 0)) > 0 and int(record.get("elapsed_seconds", 0)) > 0,
+		"recorded run missing time, waves or kills", _failures)
+	_Assert.keep(int(record.get("score", 0)) == expected_score and expected_score > 8000,
+		"recorded score mismatch", _failures)
+	_Assert.keep(int(record.get("time_left_seconds", 0)) > 0 and hud._stat_score.text == str(expected_score),
+		"result score not shown", _failures)
+	_Assert.keep(hud._record_note.visible and hud._record_note.text == "已记录 · 新纪录！排行榜第 1 名",
+		"result leaderboard rank missing", _failures)
+	_Assert.keep(hud._comment_row.visible and hud._comment_input.editable and not hud._comment_submit.disabled,
+		"result comment input missing", _failures)
+	hud._comment_input.text = "五波全清测试留言"
+	hud._comment_input.text_submitted.emit(hud._comment_input.text)
+	records = ArcadeLeaderboard.list_records()
+	_Assert.keep(not records.is_empty() and String(records[0].get("comment", "")) == "五波全清测试留言",
+		"comment was not saved to the leaderboard", _failures)
+	_Assert.keep(hud._record_note.text == "留言已保存 · 新纪录！排行榜第 1 名" and hud._comment_submit.text == "已保存",
+		"comment save feedback missing", _failures)
+	# 再玩一次：留言仍然保留；超时失败也会作为第二局入榜。
 	var previous_id := _ground.get_instance_id()
 	hud.replay_requested.emit()
 	var replayed: RecruitmentGround
@@ -177,16 +235,52 @@ func _run_check() -> void:
 				break
 		_Assert.keep(not (int(replayed.get("_state")) != RecruitmentGround.RunState.FINISHED), "three-minute limit did not end the run", _failures)
 		_Assert.keep(AudioManager.music.state == &"defeat", "defeat cue", _failures)
-		(replayed.player_hud as RecruitmentHud).home_requested.emit()
+		records = ArcadeLeaderboard.list_records()
+		_Assert.keep(records.size() == 2 and bool(records[0].get("won", false)) and not bool(records[1].get("won", false))
+			and String(records[0].get("comment", "")) == "五波全清测试留言",
+			"defeat run or comment persistence mismatch", _failures)
+		var defeat_hud := replayed.player_hud as RecruitmentHud
+		_Assert.keep(defeat_hud._record_note.text == "已记录 · 排行榜第 2 名" and defeat_hud._stat_score.text == "0",
+			"defeat result rank or score missing", _failures)
+		defeat_hud.home_requested.emit()
+	var back_to_arcade: Control
+	for i in 12:
+		await process_frame
+		back_to_arcade = current_scene as Control
+		if back_to_arcade != null and back_to_arcade.name == "ArcadePage":
+			break
+	if back_to_arcade == null or back_to_arcade.name != "ArcadePage":
+		_failures.append("result leaderboard button did not return to the ArcadePage")
+	else:
+		_Assert.keep(back_to_arcade._records.size() == 2, "arcade page did not reload the ranking", _failures)
+		_Assert.keep(back_to_arcade._best_value.text == str(expected_score) and back_to_arcade._runs_value.text == "2"
+			and back_to_arcade._wins_value.text == "1" and back_to_arcade._fastest_value.text != "-",
+			"arcade summary mismatch", _failures)
+		_Assert.keep(back_to_arcade._comment_text.text == "五波全清测试留言"
+			and back_to_arcade._detail_title.text == "第 1 名 · 挑战胜利",
+			"arcade detail did not show the saved comment", _failures)
+		_Assert.keep(back_to_arcade._row_buttons.size() == 2 and not back_to_arcade._empty_state.visible
+			and back_to_arcade._list_scroll.visible,
+			"arcade ranking rows missing", _failures)
+		back_to_arcade._row_buttons[1].pressed.emit()
+		_Assert.keep(back_to_arcade._detail_title.text == "第 2 名 · 挑战失败"
+			and back_to_arcade._comment_text.text == "暂无留言",
+			"selecting another row did not update the detail", _failures)
+		back_to_arcade._back_button.pressed.emit()
 	for i in 12:
 		await process_frame
 		if current_scene != null and current_scene.name == "StartPage":
 			break
-	_Assert.keep(not (current_scene == null or current_scene.name != "StartPage"), "result home button did not return to the Page", _failures)
+	_Assert.keep(not (current_scene == null or current_scene.name != "StartPage"), "arcade back button did not return to the start page", _failures)
+	if current_scene != null and current_scene.name == "StartPage":
+		var description := current_scene.get_node("Content/Description") as Label
+		_Assert.keep(description.text.contains("历史最高分 %d" % expected_score), "start page arcade summary missing", _failures)
+	ArcadeLeaderboard.clear()
 	_finish()
 
 
 func _finish() -> void:
+	ArcadeLeaderboard.clear()
 	if _failures.is_empty():
 		print("recruitment_run_check: OK")
 		finish_check(0)
