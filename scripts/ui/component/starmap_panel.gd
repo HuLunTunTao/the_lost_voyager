@@ -44,6 +44,8 @@ const COMPANY_BADGES := {
 	&"shattered_freeport": preload("res://resource/ui/starmap/badges/shattered_freeport.svg"),
 }
 const DANGER_COLORS := [Color("#70D6A3"), Color("#F2BA62"), Color("#F07167")]
+## 星图放大到此倍率后，星球图标随地图等比放大，保持与地图的相对大小，不再越看越小。
+const ICON_FOLLOW_ZOOM := 3.5
 
 var _jump_btn: Button
 var _map_canvas: _StarmapCanvas
@@ -357,7 +359,7 @@ func _layout_well_content(wid: StringName, btn: Button) -> void:
 	var diameter := 36.0
 	if icon.visible:
 		var factor := 1.55 if _well_buttons.size() <= 12 else clampf(sqrt(_zoom), 1.0, 1.55)
-		diameter = roundf(44.0 * factor)
+		diameter = roundf(44.0 * factor * maxf(1.0, _zoom / ICON_FOLLOW_ZOOM))
 		icon.size = Vector2.ONE * diameter
 	# 可点击区域与图标一致，名称保持原字号，不随行星放大。
 	btn.size = Vector2.ONE * diameter

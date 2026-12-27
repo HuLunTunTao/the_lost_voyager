@@ -1,7 +1,7 @@
 extends RefCounted
 
 # 由 tools/starmap_asset_digests.py 生成。
-const PIPELINE := "8757e796a7b5d9cc3888bc174d3835d3f8a330664d1704ac3ab3930d81a5ac71"
+const PIPELINE := "2d7389b0594cb1fb46b3522045aa347380cc3b34f208743141dd5efab86ab80f"
 const HASHES := {
 	"res://resource/shader/space/abstract3D.gdshader": "9a24a6f4292e498a60ea9e5afe41f5b3b0718478913d4411e55510fd7b650385",
 	"res://resource/shader/space/nebula_noise.tres": "39fb16e7385f22ae3a93e12da0251433cf0b2a71212106ac3b22b26f29b88a8f",
@@ -12,7 +12,7 @@ const HASHES := {
 	"res://resource/shader/space/star_material.tres": "e1d9fef11c6c3a2855da3d96e768fe5e478aeb8413725e5b5ee256394402d37d",
 	"res://resource/shader/space/star_noise.tres": "4f1c13e8dc76150b8971b1daf9ffc4fe74c2ae637196bfc74f32ff68c5596460",
 	"res://resource/shader/ui/pixelate.gdshader": "c25cfa9631cbb98e0d984a9686ca334471221852f5d2d7606e9df77da36bc396",
-	"res://resource/shader/ui/starmap_stars.gdshader": "f30e413e7fad313d9ae849236ce3c69575fc744e2a70eeed2cb7dfe6bf4c5a9e",
+	"res://resource/shader/ui/starmap_stars.gdshader": "777539b639cb1bcc20fe7ae970c1b0d6fc142a5ecf0a283a065c309a75a62cc9",
 	"res://resource/shader/ui/well_sky.gdshader": "31f1d23dda7af97fe39d55dd08103272d3c6040af3e097a523a4f045da85ae3f",
 	"res://resource/sprite/station/station_cross.png": "5233d825f9b0ceb745b5865034feaf9b248d34bd6a8527acf9ccad7be033ea82",
 	"res://resource/sprite/station/station_qiming_port.png": "7969bc8a5bd33ace1dd8e7f8808f540a17efb4bd683da67ada8e880c56d96918",
@@ -32,12 +32,12 @@ const HASHES := {
 	"res://scripts/vfx/explosion_fx.gd": "63e237fefd7d4fdaac7d0e4aec4309df8f2d299ded52cd181065c45eaf98b942",
 	"res://scripts/vfx/explosion_sprite.gd": "1f02ab4bd344cf0a2680ebd75fa5672353c14d10cdf294946413645231b5acb9",
 	"res://scripts/vfx/explosion_variant_index.gd": "70a8174c8582d6db44c97e9170bfa9b76339d6b97deffb546898afc8379f9032",
-	"res://scripts/vfx/laser_vfx_batch.gd": "2cdaa83930976d257e5fc2a319830984ccf032c8897a90549e43732f04bf6bd6",
+	"res://scripts/vfx/laser_vfx_batch.gd": "6f77338c33a1c429cce6e2701a4737310d2fb01b1e3d720f0aea76f7b9e54169",
 	"res://scripts/vfx/melee_pulse.gd": "f1474cbfb12a0e9e2c47c8f5ea20ee681763a3ec8a35a230308f730360f9bfc4",
 	"res://scripts/vfx/nebula_settings.gd": "80f1b3f851aa86836ac3005afb8006fb58644752700fa9698b88a2301f735faf",
 	"res://scripts/vfx/planet.gd": "03b26c4b100a28f9f9a1aa9ce00b4344bd5a0e1a460e1b1794de6ecbf44af1b6",
 	"res://scripts/vfx/space_background.gd": "ba019a9c2a8cc24256c7239118ac23cb4d8432c11ba7672ef0b66471db9b1102",
 	"res://scripts/vfx/star.gd": "cfc898fe1c845ffeccab680aafa2c47aad3baf0c5fbe9ab4776b7e8987eca9d9",
-	"res://scripts/vfx/vfx_prewarm.gd": "cd242c32c3b14347719bf9e81a44426fd4585eee2754ff3e6950b57073b9e768",
+	"res://scripts/vfx/vfx_prewarm.gd": "5ca4349ddf5ad454531d0da030e736511b7e1086a98e55df23609517d3779ee4",
 	"res://scripts/vfx/vfx_prewarm_entry.gd": "4bcd1ec69af6395fd85d9026a970126def0b51cb32438725b01a52cb218cde4a"
 }

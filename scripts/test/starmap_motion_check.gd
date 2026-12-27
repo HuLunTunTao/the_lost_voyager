@@ -38,6 +38,20 @@ func _run() -> void:
 		p._zoom=zoom
 		p._layout_well_buttons()
 		check(p._active_icons.size() <= (0 if zoom<1.8 else 1 if zoom<3.5 else 3),"重点图标数量限制")
+	var current_wid := p._state.current_well_id
+	var current_btn: Button = p._well_buttons[current_wid]
+	var current_icon := current_btn.get_node("Icon") as TextureRect
+	var icon_sizes := {}
+	for zoom in [1.0, 2.0, 3.5, 7.0, 12.0]:
+		p._zoom = zoom
+		p._layout_well_content(current_wid, current_btn)
+		icon_sizes[zoom] = current_btn.size.x
+	check(current_icon.visible and icon_sizes[3.5] == 68.0 and icon_sizes[7.0] == 136.0
+		and icon_sizes[12.0] == 234.0, "星图放大超过 3.5 倍后星球图标随地图等比放大")
+	check(is_equal_approx(current_icon.size.x, current_btn.size.x), "星球可点击区域与图标同步放大")
+	check(absf(icon_sizes[12.0] / 12.0 - icon_sizes[3.5] / 3.5) < 0.1, "星球与地图相对大小保持稳定")
+	p._zoom = 4.0
+	p._layout_well_buttons()
 	p._select_well(&"well_109")
 	check(not p._map_canvas._selected.visible,"当前位置只保留一个定位环")
 	for size in [0,6,12,20]:
