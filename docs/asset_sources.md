@@ -77,7 +77,21 @@
 | `icon/enemy_arrow.png` | 敌人方向指示 | `508b8f8` |
 | `icon/{icon_heart,Missile}.png` | 恢复与攻击强化拾取物 | `fd73f19` |
 | `icon/{Honeycomb_Blue,icon_brush}.png` | 蜂巢与画笔图标，备选 | `fd73f19` |
-| `sound/jet.ogg`、`sound/shut_down.mp3` | 喷气与停机音效 | `b0ed46a`、`df83d68` |
+| `sound/jet.ogg`、`sound/shut_down.mp3` | 喷气与停机音效，历史备用 | `b0ed46a`、`df83d68` |
+
+### 程序合成音乐与音效
+
+2026-12-27，OpenAI Codex（GPT-6，具体版本未记录）编写 [tools/render_audio.py](../tools/render_audio.py)，在本机用 NumPy、SciPy 与 ffmpeg（libvorbis）原创合成。未使用第三方采样。旧 `sound/jet.ogg` 与 `sound/shut_down.mp3` 仅作历史备用。
+
+| 目录 | 描述与用途 | 来源 |
+|---|---|---|
+| [sound/music/](../resource/sound/music/) | `home`、`orbit`、`battle`、`surge`、`boss`、`victory`、`defeat`，前五首循环，胜负曲单次播放 | OpenAI Codex GPT-6 编写 `tools/render_audio.py`，本机 NumPy / SciPy / ffmpeg 原创合成，无第三方采样 |
+| [sound/gate/](../resource/sound/gate/) | 星门展开、收起、就绪、穿越、抵达，以及 8 秒循环能量场 | 同上，见 `gates()` |
+| [sound/engine/](../resource/sound/engine/) | `thrust`、`distant` 循环引擎，以及 `start`、`stop`、`pass` | 同上 |
+| [sound/weapon/](../resource/sound/weapon/) | `cannon`、`heavy`、`laser`、`missile`、`melee`、`plasma` 各三变体 | 同上 |
+| [sound/impact/](../resource/sound/impact/) | `metal`、`shield`、`break`、`hurt` 各三变体 | 同上 |
+| [sound/explosion/](../resource/sound/explosion/) | `burst`、`ship` 各三变体 | 同上 |
+| [sound/ui/](../resource/sound/ui/) | `tick`、`click`、`back`、`error`、`reward` 界面音效 | 同上 |
 
 ## 通用与旧版贴图（img/）
 

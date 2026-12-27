@@ -54,4 +54,5 @@ func _on_detonated(point: Vector2, team: int, damage: int, type: CombatDamage.Ty
 			var radius: float = other.hull_radius() if other is Ship else 0.0
 			if point.distance_to(other.global_position) <= BLAST_RADIUS + radius:
 				CombatDamage.apply_to(other, damage, type)
+	JetAudio.event(&"burst", point)
 	ExplosionFx.play_at(get_parent(), point, 0.15, 1.0, true, 3.5)

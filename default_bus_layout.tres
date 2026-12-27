@@ -1,0 +1,28 @@
+[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectHardLimiter" id="limit"]
+ceiling_db = -1.0
+
+[resource]
+bus/0/effect/0/effect = SubResource("limit")
+bus/0/effect/0/enabled = true
+bus/1/name = &"Music"
+bus/1/send = &"Master"
+bus/2/name = &"SFX"
+bus/2/send = &"Master"
+bus/3/name = &"UI"
+bus/3/send = &"SFX"
+bus/4/name = &"Engine"
+bus/4/send = &"SFX"
+bus/5/name = &"Weapon"
+bus/5/send = &"SFX"
+bus/6/name = &"Impact"
+bus/6/send = &"SFX"
+bus/7/name = &"Explosion"
+bus/7/send = &"SFX"
+bus/8/name = &"Environment"
+bus/8/send = &"SFX"
+bus/9/name = &"BGM"
+bus/9/send = &"Music"
+bus/10/name = &"Stinger"
+bus/10/send = &"Music"

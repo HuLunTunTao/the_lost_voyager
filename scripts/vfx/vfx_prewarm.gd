@@ -19,7 +19,6 @@ var _shutting_down: bool = false
 
 func _ready() -> void:
 	ExplosionFx.begin_session()
-	JetAudio.begin_session()
 	RenderingServer.frame_post_draw.connect(_on_frame_post_draw)
 	get_tree().node_added.connect(_on_node_added)
 	await _prewarm_registered()
@@ -53,7 +52,6 @@ func _on_frame_post_draw() -> void:
 func _exit_tree() -> void:
 	cancel_prewarm()
 	ExplosionFx.shutdown()
-	JetAudio.shutdown()
 
 
 func _on_node_added(node: Node) -> void:

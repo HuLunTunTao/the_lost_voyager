@@ -55,6 +55,7 @@ max_range = 1400.0
 
 [resource]
 script = ExtResource("1_loadout")
+engine_pitch = 0.68
 hp_max = 1500
 shield_max = 90.0
 heat_capacity = 220.0

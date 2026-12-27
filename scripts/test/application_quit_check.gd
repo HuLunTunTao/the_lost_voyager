@@ -5,12 +5,11 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
-	var owner := Node.new()
-	root.add_child(owner)
-	JetAudio.sync_thrust(owner, true)
+	var audio := root.get_node("AudioManager")
+	audio.music.select(&"orbit")
 	await process_frame
 	await process_frame
-	JetAudio.play_shut_down()
+	audio.play_world(&"stop", Vector2.ZERO)
 	var manager := root.get_node("SceneManager")
 	print("application_quit_check: OK driver=%s" % AudioServer.get_driver_name())
 	if "--failure" in OS.get_cmdline_user_args():

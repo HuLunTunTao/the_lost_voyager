@@ -95,6 +95,10 @@ func _set_casting(casting: bool, team_id: int = 0) -> void:
 		_sync_beam_length()
 		_beam.clear_exceptions()
 		_add_owner_exception(owner)
+	if casting:
+		JetAudio.event(&"laser", global_position, owner is Ship and owner.use_player_pilot, self)
+	elif is_instance_valid(JetAudio.service):
+		JetAudio.service.world.stop_beam(self)
 	_beam.is_casting = casting
 
 

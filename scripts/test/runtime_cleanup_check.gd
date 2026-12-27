@@ -1,6 +1,6 @@
 extends "res://scripts/test/automated_check_tree.gd"
 
-## 覆盖脱树池所有权、跨重载归还、退出幂等性及尚未执行的音频挂树回调。
+## 覆盖脱树池所有权、跨重载归还、退出幂等性及音频池退出。
 const _Assert := preload("res://scripts/test/check_assert.gd")
 
 var _failures: PackedStringArray = []
@@ -52,26 +52,20 @@ func _run() -> void:
 		_expect(not is_instance_id_valid(closing_id), "closing active node freed")
 		ExplosionFx.begin_session()
 
-	var owner := Node.new()
-	root.add_child(owner)
-	JetAudio.begin_session()
-	JetAudio.sync_thrust(owner, true)
-	var pending_id := JetAudio._hum.get_instance_id()
-	JetAudio.stop_all()
-	_expect(not is_instance_id_valid(pending_id), "unattached player freed before deferred add")
+	var audio := root.get_node("AudioManager")
+	audio.music.select(&"battle")
+	audio.play_ui(&"click")
+	audio.play_world(&"ship", Vector2.ZERO)
 	await process_frame
-	await process_frame
-	_expect(not is_instance_valid(JetAudio._hum), "stale deferred attach cannot revive player")
-	JetAudio.sync_thrust(owner, true)
-	await process_frame
-	await process_frame
-	_expect(is_instance_valid(JetAudio._hum) and JetAudio._hum.playing, "normal audio still starts")
-	JetAudio.play_shut_down()
+	_expect(audio.music.decks[audio.music.active].playing, "music starts")
+	_expect(audio.ui_pool[0].playing, "UI starts")
 	JetAudio.shutdown()
 	JetAudio.shutdown()
-	JetAudio.sync_thrust(owner, true)
-	JetAudio.play_shut_down()
-	_expect(not is_instance_valid(JetAudio._hum) and not is_instance_valid(JetAudio._shut), "shutdown blocks audio recreation")
+	audio.play_world(&"ship", Vector2.ZERO)
+	audio.play_ui(&"click")
+	_expect(JetAudio.service == null, "shutdown blocks new audio")
+	for voice in audio.ui_pool + audio.music.decks + audio.world.shots + audio.world.engines + audio.world.layers:
+		_expect(not voice.playing and voice.stream == null, "playback released")
 	if _failures.is_empty():
 		print("runtime_cleanup_check: OK cycles=3 driver=%s" % AudioServer.get_driver_name())
 		finish_check(0)

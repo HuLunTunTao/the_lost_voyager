@@ -70,7 +70,7 @@ var brake_strength: float = 0.0
 var _reversing: bool = false
 var _brake_only: bool = false
 var _jet_direction: Vector2 = Vector2.ZERO
-var has_shut_sound_played: bool = true
+var audio_power := 0.0
 var _thrust_audio_active: bool = false
 
 var _missile_mask := 0
@@ -439,20 +439,16 @@ func _move(delta: float) -> void:
 			velocity = velocity.move_toward(Vector2.ZERO, impulse)
 		else:
 			velocity += _jet_direction * impulse
-		has_shut_sound_played = false
+		audio_power = output
 		if not _thrust_audio_active:
 			_set_thrust_audio(true)
-		if use_player_pilot and _JetAudio.is_shut_down_playing():
-			_JetAudio.stop_shut_down()
 	else:
 		if _exhaust:
 			_exhaust.target = Vector2.ZERO
 		_set_thrust_frame(0)
 		if _thrust_audio_active:
 			_set_thrust_audio(false)
-		if use_player_pilot and not _JetAudio.is_shut_down_playing() and not has_shut_sound_played:
-			_JetAudio.play_shut_down()
-			has_shut_sound_played = true
+		audio_power = 0.0
 	move_and_slide()
 	_apply_wall_slide_relief(delta)
 	notify_transform_changed()
@@ -519,6 +515,7 @@ func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> v
 	## UNTYPED（黑洞/危险区）不吃甲；武器命中带 KINETIC/ENERGY/EXPLOSIVE。
 	var dmg := CombatDamage.mitigated(float(value), damage_type, loadout)
 	_since_last_hit = 0.0
+	var protected := shield > 0.0
 	var remain := float(dmg)
 	if shield > 0.0 and remain > 0.0:
 		var taken := minf(shield, remain)
@@ -526,6 +523,11 @@ func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> v
 		remain -= taken
 	if remain > 0.0:
 		hp = max(0, hp - int(round(remain)))
+	if dmg > 0 and is_inside_tree():
+		var cue := &"hurt" if use_player_pilot else &"metal"
+		if protected:
+			cue = &"break" if shield <= 0.0 else &"shield"
+		_JetAudio.event(cue, global_position, use_player_pilot)
 	_hit_feedback()
 	if hp <= 0:
 		_die()
@@ -606,8 +608,7 @@ func _apply_death() -> void:
 	sprite.visible = false
 	_thrust_audio_active = false
 	_JetAudio.release_owner(self)
-	if use_player_pilot:
-		_JetAudio.stop_shut_down()
+	_JetAudio.event(&"ship", global_position, use_player_pilot)
 	if explosion:
 		var host := get_tree().current_scene
 		if host == null:

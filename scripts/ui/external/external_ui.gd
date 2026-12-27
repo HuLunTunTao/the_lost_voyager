@@ -65,6 +65,8 @@ func _ready() -> void:
 	_confirm.pressed.connect(_confirm_action)
 	_delete.pressed.connect(_delete_selected)
 	_volume.value_changed.connect(_set_volume)
+	for bus in AppSettings.CHANNELS:
+		_add_channel(bus)
 	_fullscreen.toggled.connect(_set_fullscreen)
 	_fullscreen.visible = AppSettings.supports_fullscreen()
 	if initial_mode == "save" and _in_game:
@@ -357,7 +359,7 @@ func _show_settings() -> void:
 	_delete.visible = false
 	_clear_rows()
 	var label := Label.new()
-	label.text = "主音量与全屏设置会立即应用并保存到本机。" if AppSettings.supports_fullscreen() else "主音量设置会立即应用并保存到本机。"
+	label.text = "音量与全屏设置会立即应用并保存到本机。" if AppSettings.supports_fullscreen() else "音量设置会立即应用并保存到本机。"
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_rows.add_child(label)
 	$Root/Frame/Layout/Body/DetailPanel/Detail/DetailTitle.text = "游戏设置"
@@ -373,7 +375,7 @@ func _show_settings() -> void:
 
 
 func _update_volume_text(value: float) -> void:
-	_volume_label.text = "主音量：%d %%" % roundi(value * 100.0)
+	_volume_label.text = "总音量：%d %%" % roundi(value * 100.0)
 
 
 func _set_volume(value: float) -> void:
@@ -417,3 +419,24 @@ func _close() -> void:
 
 func close_panel() -> void:
 	if is_inside_tree(): queue_free()
+
+func _add_channel(bus: StringName) -> void:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	var slider := HSlider.new()
+	label.custom_minimum_size.x = 255
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size = Vector2(190, 48)
+	slider.max_value = 1.0
+	slider.step = 0.01
+	var index := AudioServer.get_bus_index(bus)
+	slider.value = AudioServer.get_bus_volume_linear(index)
+	var display := func(value: float) -> void:
+		label.text = "%s  %d%%" % [AppSettings.CHANNELS[bus], roundi(value * 100)]
+	display.call(slider.value)
+	slider.value_changed.connect(display)
+	slider.value_changed.connect(func(value: float) -> void: AppSettings.set_channel(bus, value))
+	row.add_child(label)
+	row.add_child(slider)
+	_controls.add_child(row)
+	_controls.move_child(row, _fullscreen.get_index())

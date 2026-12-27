@@ -208,6 +208,7 @@ func _setup_player() -> void:
 
 func _spawn_next_wave() -> void:
 	_wave += 1
+	AudioManager.music.select(&"boss" if _wave == WAVE_COUNTS.size() else (&"surge" if _wave >= 3 else &"battle"), 0.8)
 	_state = RunState.FIGHTING
 	_remaining = 0
 	var count := WAVE_COUNTS[_wave - 1]
@@ -304,6 +305,8 @@ func _begin_wave_clear() -> void:
 
 
 func _begin_upgrade_choice() -> void:
+	AudioManager.music.select(&"orbit", 0.9)
+	AudioManager.play_ui(&"reward")
 	_state = RunState.CHOOSING
 	_choice_left = CHOICE_SECONDS
 	_player.invincible = true
@@ -381,6 +384,7 @@ func _finish(won: bool, title: String) -> void:
 	if _state == RunState.FINISHED:
 		return
 	_state = RunState.FINISHED
+	AudioManager.music.select(&"victory" if won else &"defeat", 0.45)
 	_camera_zoom.set_target(_camera_zoom.target(), false)
 	AppSettings.save_arcade_zoom(_camera_zoom.target())
 	var completed := _wave if won else maxi(0, _wave - 1)

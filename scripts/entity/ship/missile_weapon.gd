@@ -109,4 +109,6 @@ func _do_fire(ship: Node, direction: Vector2, team: int) -> void:
 		proximity += lock_target.hull_radius()
 	if not batch.launch_volley(ship.global_position, direction * speed, ship, lock_target, proximity, team, damage, damage_type):
 		push_error("MissileSimulation rejected volley")
+	else:
+		JetAudio.event(&"missile", global_position, ship is Ship and ship.use_player_pilot)
 	cancel_lock()

@@ -3,6 +3,7 @@ extends Node2D
 
 const _Probe := preload("res://scripts/debug/perf_probe.gd")
 
+var shot_sound := &"cannon"
 var max_ammo: int = 30
 var ammo: int = 30
 var ammo_cost: int = 1
@@ -28,6 +29,13 @@ func configure_from_loadout(def: WeaponLoadout) -> void:
 	ammo_regen_per_sec = maxf(0.0, def.ammo_regen_per_sec)
 	cooldown = def.cooldown
 	damage_type = def.damage_type
+	shot_sound = &"heavy" if def.size >= WeaponLoadout.Size.HEAVY else &"cannon"
+	if damage_type == CombatDamage.Type.ENERGY:
+		shot_sound = &"plasma"
+	if def.kind == WeaponLoadout.Kind.MELEE:
+		shot_sound = &"melee"
+	if def.shot_sound != "auto":
+		shot_sound = StringName(def.shot_sound)
 	_ammo_regen_bank = 0.0
 	_refresh_idle_process()
 
@@ -69,6 +77,8 @@ func try_fire(owner_ship: Node, direction: Vector2, team_id: int) -> bool:
 	cooldown_left = cooldown
 	_refresh_idle_process()
 	_do_fire(owner_ship, direction, team_id)
+	if is_inside_tree() and not (self is LaserWeapon or self is MissileWeapon):
+		JetAudio.event(shot_sound, global_position, owner_ship is Ship and owner_ship.use_player_pilot)
 	_Probe.bump(&"weapon.fire")
 	_Probe.end(&"Weapon.fire", started)
 	return true

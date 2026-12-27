@@ -43,6 +43,8 @@ func _run() -> void:
 	check(not external._preview.is_visible_in_tree(), "设置页不显示无用占位图")
 	external._volume.value = 0.37
 	check(external._volume_label.text.contains("37"), "音量滑杆显示百分比")
+	_check_channel_volumes(external)
+	_check_automatic_mute()
 	check(external._fullscreen.visible == AppSettings.supports_fullscreen(),
 		"全屏开关只在支持的平台显示")
 	var cancel := InputEventAction.new()
@@ -123,3 +125,94 @@ func _frames(count := 3) -> void:
 func _row_has_focus(panel: Node) -> bool:
 	var focus := panel.get_viewport().gui_get_focus_owner() as Control
 	return focus != null and panel._rows.is_ancestor_of(focus) and not focus.is_queued_for_deletion()
+
+
+## 设置页按 AppSettings.CHANNELS 动态插入 Music / SFX / UI 滑杆；改一路不得改写另外两路或总音量。
+func _check_channel_volumes(panel: Node) -> void:
+	var sliders := {}
+	for bus in AppSettings.CHANNELS:
+		sliders[bus] = _channel_slider(panel, String(AppSettings.CHANNELS[bus]))
+		check(sliders[bus] != null, "设置页提供 %s 音量滑杆" % AppSettings.CHANNELS[bus])
+	if sliders.values().has(null):
+		return
+	var master_before := AppSettings.load_volume()
+	var levels := {&"Music": 0.21, &"SFX": 0.54, &"UI": 0.83}
+	for bus in AppSettings.CHANNELS:
+		(sliders[bus] as HSlider).value = float(levels[bus])
+	var config := ConfigFile.new()
+	check(config.load(AppSettings.PATH) == OK, "分路音量写入本机设置")
+	for bus in AppSettings.CHANNELS:
+		var index := AudioServer.get_bus_index(bus)
+		var level: float = levels[bus]
+		var slider := sliders[bus] as HSlider
+		var label := slider.get_parent().get_child(0) as Label
+		check(is_equal_approx(AudioServer.get_bus_volume_linear(index), level),
+			"%s 滑杆立即应用到对应总线" % AppSettings.CHANNELS[bus])
+		check(not AudioServer.is_bus_mute(index), "%s 非零音量保持出声" % AppSettings.CHANNELS[bus])
+		check(label != null and label.text.contains(str(roundi(level * 100.0))),
+			"%s 滑杆显示百分比" % AppSettings.CHANNELS[bus])
+		check(is_equal_approx(float(config.get_value("audio", String(bus).to_lower(), -1.0)), level),
+			"%s 音量单独持久化" % AppSettings.CHANNELS[bus])
+	check(is_equal_approx(AppSettings.load_volume(), master_before)
+		and is_equal_approx(float(config.get_value("audio", "master", -1.0)), master_before),
+		"分路音量不改写总音量")
+	(sliders[&"Music"] as HSlider).value = 0.0
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music"))
+		and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"Music")), 0.0),
+		"背景音乐拉到 0 时自动静音该总线")
+	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"SFX"))
+		and not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"UI"))
+		and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"SFX")), 0.54)
+		and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"UI")), 0.83),
+		"一路静音不影响其余分路")
+	config = ConfigFile.new()
+	check(config.load(AppSettings.PATH) == OK
+		and is_equal_approx(float(config.get_value("audio", "music", -1.0)), 0.0)
+		and is_equal_approx(float(config.get_value("audio", "sfx", -1.0)), 0.54)
+		and is_equal_approx(float(config.get_value("audio", "ui", -1.0)), 0.83)
+		and is_equal_approx(float(config.get_value("audio", "master", -1.0)), master_before),
+		"分路持久化互不影响")
+	(sliders[&"SFX"] as HSlider).value = 0.12
+	check(is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"Music")), 0.0)
+		and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"UI")), 0.83)
+		and is_equal_approx(AppSettings.load_volume(), master_before),
+		"改游戏音效不带动音乐、界面或总音量")
+	AppSettings.apply_audio()
+	check(is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"Music")), 0.0)
+		and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music"))
+		and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"SFX")), 0.12)
+		and is_equal_approx(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"UI")), 0.83),
+		"重新应用设置后三路音量仍各自保留")
+	for bus in AppSettings.CHANNELS:
+		(sliders[bus] as HSlider).value = 1.0
+
+
+func _channel_slider(panel: Node, title: String) -> HSlider:
+	for child in panel._controls.get_children():
+		if child is HBoxContainer and child.get_child_count() >= 2:
+			var label := child.get_child(0) as Label
+			if label != null and label.text.begins_with(title):
+				return child.get_child(1) as HSlider
+	return null
+
+
+## 自动化启动只静音 Master，分路音量与真实音频驱动保持可测。
+func _check_automatic_mute() -> void:
+	var expected := OS.get_environment("AUTOMATED_TEST_MUTE_AUDIO") == "1" \
+		or not OS.get_environment("SHOWCASE_RUN").is_empty() \
+		or _cmdline_requests_mute()
+	check(AudioManager.automatic == expected, "自动静音条件与 AudioManager 一致")
+	if expected:
+		check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")),
+			"自动静音只关闭 Master 输出")
+		check(AudioServer.get_bus_index(&"Music") >= 0
+			and AudioServer.get_bus_index(&"SFX") >= 0
+			and AudioServer.get_bus_index(&"UI") >= 0,
+			"自动静音后分路总线仍可单独调节")
+
+
+func _cmdline_requests_mute() -> bool:
+	for arg in OS.get_cmdline_args():
+		if arg.ends_with("_benchmark.gd") or arg.ends_with("_bench.gd"):
+			return true
+	return false

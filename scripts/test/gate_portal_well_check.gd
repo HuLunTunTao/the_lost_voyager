@@ -101,7 +101,9 @@ func _log(t: float) -> void:
 	_last_log = t
 	var progress := _gate.portal_progress()
 	var distance := _player.global_position.distance_to(_gate.global_position)
-	_samples.append({"t": t, "dist": distance, "open": progress.x, "activity": progress.y, "in_zone": _ground._in_gate_zone})
+	var world := AudioManager.world
+	var field := world.field
+	_samples.append({"field": field.playing, "pitch": field.pitch_scale, "ready": world.gate_ready, "t": t, "dist": distance, "open": progress.x, "activity": progress.y, "in_zone": _ground._in_gate_zone})
 	print("t=%.2f dist=%.0f open=%.2f activity=%.2f in_gate_zone=%s" % [t, distance, progress.x, progress.y, str(_ground._in_gate_zone)])
 
 
@@ -113,13 +115,14 @@ func _summarize() -> void:
 	for sample in _samples:
 		var t: float = sample["t"]
 		if t >= 2.0 and t <= 2.4:
-			near_ok = near_ok or (float(sample["open"]) > 0.95 and float(sample["activity"]) < 0.05)
+			near_ok = near_ok or (float(sample["open"]) > 0.95 and float(sample["activity"]) < 0.05 and sample.field and not sample.ready)
 		if t >= 4.5 and t <= 5.5:
-			inside_ok = inside_ok or (float(sample["open"]) > 0.95 and float(sample["activity"]) > 0.95 and bool(sample["in_zone"]))
+			inside_ok = inside_ok or (float(sample["open"]) > 0.95 and float(sample["activity"]) > 0.95 and bool(sample["in_zone"])
+				and sample.field and sample.ready and sample.pitch > 1.1)
 		if t >= 7.8 and t <= 8.4:
-			far_ok = far_ok or (float(sample["open"]) < 0.05 and float(sample["activity"]) < 0.05)
+			far_ok = far_ok or (float(sample["open"]) < 0.05 and float(sample["activity"]) < 0.05 and not sample.field and not sample.ready)
 		if t >= 9.8:
-			reopen_ok = reopen_ok or (float(sample["open"]) > 0.95 and float(sample["activity"]) < 0.05)
+			reopen_ok = reopen_ok or (float(sample["open"]) > 0.95 and float(sample["activity"]) < 0.05 and sample.field and not sample.ready)
 	_ok = near_ok and inside_ok and far_ok and reopen_ok
 	print("gate_portal_well_check profile=%s style=%d near_open=%s inside_active=%s far_closed=%s reopen=%s ok=%s" % [
 		_gate.portal_profile.resource_path.get_file().get_basename(), _gate.portal_profile.style,

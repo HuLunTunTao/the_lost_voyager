@@ -197,6 +197,8 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if AudioManager.world.scene_root == self and is_instance_valid(_jump_gate):
+		AudioManager.world.update_gate(_jump_gate.global_position, _jump_gate.portal_progress(), _can_jump_now(), delta)
 	# 相机位置在物理帧之间插值；缩放由 _advance_camera_zoom 按目标平滑推进。
 	# 连续非整数缩放可能让 2 倍像素的站/星门内部线条错相，这是连续缩放的已知取舍。
 	if is_instance_valid(_player) and _camera != null and (not is_instance_valid(_developer_tools) or not _developer_tools.free_camera):
@@ -944,6 +946,7 @@ func _on_starmap_jump_requested(target_well_id: StringName) -> void:
 	var hops := _state.active_jump_range()
 	var decision := JumpRules.evaluate(_state.wells, reach, target_well_id, hops, _can_jump_now())
 	if decision != JumpRules.Status.AVAILABLE:
+		AudioManager.play_ui(&"error")
 		_show_toast(JumpRules.caption(decision, reach.distance_to(target_well_id), hops))
 		return
 	_departing = true
@@ -956,6 +959,7 @@ func _on_starmap_jump_requested(target_well_id: StringName) -> void:
 		_state.active_ship_hp = hp
 		_state.active_ship_weapon_ammo = ammo
 		_state.weapons_armed = armed
+		AudioManager.play_ui(&"error")
 		_show_toast("目标重力井无法载入")
 	# 成功时旧平板随旧场景自动脱树并还原时间；失败时保留原平板。
 

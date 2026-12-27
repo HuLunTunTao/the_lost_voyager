@@ -74,3 +74,28 @@ static func apply_on_startup() -> void:
 		apply_volume(float(config.get_value("audio", "master", 1.0)))
 	if config.has_section_key("display", "fullscreen"):
 		apply_fullscreen(bool(config.get_value("display", "fullscreen", false)))
+
+
+const CHANNELS := {&"Music": "背景音乐", &"SFX": "游戏音效", &"UI": "界面音效"}
+
+
+static func apply_audio() -> void:
+	var config := ConfigFile.new()
+	config.load(PATH)
+	apply_volume(float(config.get_value("audio", "master", 1.0)))
+	for bus in CHANNELS:
+		set_channel(bus, float(config.get_value("audio", String(bus).to_lower(), 1.0)), false)
+
+
+static func set_channel(bus: StringName, level: float, persist := true) -> void:
+	var index := AudioServer.get_bus_index(bus)
+	if index < 0 or not CHANNELS.has(bus):
+		return
+	level = clampf(level, 0.0, 1.0)
+	AudioServer.set_bus_volume_linear(index, level)
+	AudioServer.set_bus_mute(index, level == 0.0)
+	if persist:
+		var config := ConfigFile.new()
+		config.load(PATH)
+		config.set_value("audio", String(bus).to_lower(), level)
+		config.save(PATH)

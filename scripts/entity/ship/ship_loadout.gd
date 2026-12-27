@@ -1,6 +1,8 @@
 class_name ShipLoadout
 extends Resource
 
+@export_range(0.5, 1.5) var engine_pitch: float = 1.0
+
 ## 跃迁引擎航程。正整数代表最多跳数，-1 表示无限航程。
 @export var jump_range_hops: int = 1
 

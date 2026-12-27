@@ -251,7 +251,9 @@ func enter_gravity_well(well_id: StringName, entry_mode: StringName = &"jump_gat
 	s.docked_station_id = &""
 	s.last_well_entry_mode = entry_mode
 	_finish_well_card(s, entry_mode)
-	if entry_mode == &"jump_gate": _autosave_after_scene("抵达重力井：" + String(well_id))
+	if entry_mode == &"jump_gate":
+		AudioManager.begin_jump()
+		_autosave_after_scene("抵达重力井：" + String(well_id))
 	get_tree().paused = false
 	return true
 

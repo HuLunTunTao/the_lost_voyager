@@ -50,14 +50,18 @@ func _run() -> void:
 	player.is_dead = true
 	g._on_starmap_jump_requested(&"G")
 	check(s.current_well_id == &"A","失能玩家被拒绝")
+	check(not AudioManager.transit.playing and not AudioManager.jump_pending, "拒绝跃迁不播放穿越声")
 	player.is_dead = false
 	m._jump_btn.pressed.emit()
 	g._on_starmap_jump_requested(&"G")
 	await scene_changed
 	var arrived := current_scene as GravityWellGround
+	check(AudioManager.transit.playing or AudioManager.world.times.has("gate_arrivalself"), "穿越声跨场景播放")
 	check(entries == [&"A",&"G"],"只加载目的地且不重复提交：%s" % str(entries))
 	check(arrived._player.position.distance_to(arrived._jump_gate.position)<350,"抵达目的地星门")
 	check(s.cargo_qty(&"fusion_cell") == 2 and arrived._player.hp == 521,"航行保留货物和耐久")
 	check(is_equal_approx(Engine.time_scale,scale_before) and not paused and PlayerInputService.current_mode()==PlayerInputService.InputMode.SPACE_FLIGHT,"恢复输入与时间")
+	await create_timer(1.7, true, false, true).timeout
+	check(AudioManager.world.times.has("gate_arrivalself"), "抵达声在新世界播放")
 	RpgSession.state = previous
 	done("jump_rules")

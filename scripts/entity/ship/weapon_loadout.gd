@@ -24,6 +24,7 @@ enum Size {
 ## 装甲按这个减免；近战圈伤也标 ENERGY，与光束同类。
 @export var damage_type: CombatDamage.Type = CombatDamage.Type.KINETIC
 @export var size: Size = Size.LIGHT
+@export_enum("auto", "cannon", "heavy", "plasma", "melee") var shot_sound := "auto"
 @export var weapon_scene: PackedScene
 ## 可选覆盖。空着则用 Weapon 子类自己的名字。
 @export var display_name: String = ""

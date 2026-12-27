@@ -38,6 +38,7 @@ func _check_route() -> void:
 
 func _run_check() -> void:
 	await process_frame
+	_Assert.keep(AudioManager.music.state == &"battle", "wave one music", _failures)
 	var player := _ground.get_node("PlayerShip") as Ship
 	var enemies := _ground.get_node("Enemies") as Node2D
 	var hud := _ground.player_hud as RecruitmentHud
@@ -127,6 +128,8 @@ func _run_check() -> void:
 	_ground._on_upgrade_selected("hull")
 	_Assert.keep(not (player.hp_max != 1590 or int(_ground.get("_wave")) != 2), "upgrade or next wave failed", _failures)
 	for wave in range(2, 6):
+		var track: StringName = [&"battle", &"surge", &"surge", &"boss"][wave - 2]
+		_Assert.keep(AudioManager.music.state == track, "music wave %d" % wave, _failures)
 		for child in enemies.get_children():
 			var enemy := child as Ship
 			if enemy != null and not enemy.is_dead:
@@ -139,6 +142,7 @@ func _run_check() -> void:
 			await process_frame
 			_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.CHOOSING),
 				"wave %d did not offer upgrade after the prompt" % wave, _failures)
+			_Assert.keep(AudioManager.music.state == &"orbit", "upgrade interlude", _failures)
 			_ground._on_upgrade_selected("attack")
 		else:
 			_Assert.keep(not (int(_ground.get("_state")) != RecruitmentGround.RunState.WAVE_CLEARED),
@@ -154,6 +158,7 @@ func _run_check() -> void:
 		"final victory stats missing", _failures)
 	_Assert.keep(not hud._exit_button.visible and not hud._zoom_button.visible and not hud._top_bar._nav.visible,
 		"result overlay should hide top bar actions", _failures)
+	_Assert.keep(AudioManager.music.state == &"victory", "victory cue", _failures)
 	var previous_id := _ground.get_instance_id()
 	hud.replay_requested.emit()
 	var replayed: RecruitmentGround
@@ -171,6 +176,7 @@ func _run_check() -> void:
 			if int(replayed.get("_state")) == RecruitmentGround.RunState.FINISHED:
 				break
 		_Assert.keep(not (int(replayed.get("_state")) != RecruitmentGround.RunState.FINISHED), "three-minute limit did not end the run", _failures)
+		_Assert.keep(AudioManager.music.state == &"defeat", "defeat cue", _failures)
 		(replayed.player_hud as RecruitmentHud).home_requested.emit()
 	for i in 12:
 		await process_frame
