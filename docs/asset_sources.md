@@ -5,7 +5,7 @@
 ## 启动插画
 
 - [hangar_sunset.png](../resource/ui/hangar_sunset.png)：两名角色坐在机库内，望向飞机与窗外的星球。用于 Godot 静态启动图和首次进入主菜单前的加载页。
-- 2026-12-23 用户提供 `Gemini_Generated_Image_562d3b7893a933e9.jpeg`（1344 × 756）。根据原文件名标记为 Google Gemini，具体模型、版本和许可未记录。用 ImageMagick 转为 PNG，保留原尺寸和构图。
+- 项目作者确认使用 OpenAI ChatGPT ImageGen 生成。2026-12-23 提供的 JPEG（1344 × 756）经 ImageMagick 转为 PNG，保留原尺寸和构图。生成工具以作者确认为准，原始文件名不作为判断依据。
 - 原 JPEG SHA-256：`f4afde5ed0e8676a26b6121bf60358cfe2a8610459682fdaaf510d2958e0391a`。
 
 ## 星门与空间站
@@ -15,7 +15,7 @@
 | 文件 | 描述 | 用途 | 来源 |
 |---|---|---|---|
 | [gate_tripod.png](../resource/sprite/jump_gate/gate_tripod.png) | 三节点双轨环 | 在用 · 重力井跃迁门 | OpenAI imagegen 重绘 |
-| [station_qiming_port.png](../resource/sprite/station/station_qiming_port.png) | 启明港专用空间站，透明背景 | 在用 · 启明港 | 用户提供 Gemini 图片 |
+| [station_qiming_port.png](../resource/sprite/station/station_qiming_port.png) | 启明港专用空间站，透明背景 | 在用 · 启明港 | OpenAI ChatGPT ImageGen，项目作者确认 |
 | [station_twin_tower.png](../resource/sprite/station/station_twin_tower.png) | 双塔站体 | 在用 · 空间站主体 | OpenAI imagegen 重绘 |
 | [gate_cross.png](../resource/sprite/jump_gate/gate_cross.png) | 四向锚点，中央留有圆形传送区 | 备选 · 星门 | OpenAI imagegen，参考重绘版星门 |
 | [gate_hexagon.png](../resource/sprite/jump_gate/gate_hexagon.png) | 六边外框，中央留有圆形传送区 | 在用 · 琥珀炉 | OpenAI imagegen，参考重绘版星门 |
@@ -27,9 +27,9 @@
 | [station_hexagon.png](../resource/sprite/station/station_hexagon.png) | 六边形堡垒站 | 备选 · 空间站 | OpenAI imagegen，参考重绘版空间站 |
 | [station_dockyard.png](../resource/sprite/station/station_dockyard.png) | 不对称工业站 | 备选 · 空间站 | OpenAI imagegen，参考重绘版空间站 |
 | [station_trident.png](../resource/sprite/station/station_trident.png) | 三翼指挥站 | 在用 · 琥珀炉 | OpenAI imagegen，参考重绘版空间站 |
-| `sprite/station/station_turret.png` | 独立炮塔 | 站体挂点 | 用户提供，OpenAI ChatGPT，模型未记录，2026-09-05 |
+| `sprite/station/station_turret.png` | 独立炮塔 | 站体挂点 | OpenAI ChatGPT ImageGen，项目作者确认，2026-09-05 |
 
-空间站与炮塔素材商用前需复核许可。
+项目作者确认所有空间站和炮塔均使用 OpenAI ChatGPT ImageGen 生成。涉及参考图的重绘素材仍需核对参考图的使用权。
 
 ### 星门能量面着色器
 
@@ -52,7 +52,7 @@
 
 | 文件 | 描述与用途 | 来源 |
 |---|---|---|
-| `sprite/rpg/station_girl_sheet.png` | 4×4 行走图，站内角色与对话头像 | `0c21254` |
+| `sprite/rpg/station_girl_sheet.png` | 4×4 行走图，站内角色与对话头像 | 项目作者使用 [KsanaDock](https://www.ksanadock.ai/zh) 创作，商用和源文件分发授权待核实（`0c21254`） |
 | `sprite/ship/small/ship_01.png` 至 `ship_16.png` | 小型飞船，64×64 透明 PNG，机头朝上。16 号为短机鼻、无翼面白条的变体 | OpenAI imagegen 独立生成，未使用旧战机作参考，2026-12-23 |
 | `sprite/ship/small/ship_20.png` | 默认小型飞船，64×64 透明 PNG，机头朝上 | OpenAI imagegen，2026-12-25 |
 | `sprite/ship/small/ship_20_paint.png` | 20 号阵营涂装 | 提取自 20 号蓝色区域 |
@@ -60,8 +60,8 @@
 | `sprite/ship/small/ship_13_paint.png` | 13 号机翼灰度涂装，按阵营着色 | 从 13 号蓝色区域提取 |
 | `sprite/ship/small/exhaust.png` | 20 号主推、侧推和姿态喷口共用的 4 帧尾焰，单帧 12×24 | 项目程序绘制 |
 | `sprite/plane/{blue_plane,red_plane}.png`、`img/plane.png` | 已停用，禁止用于生成 AI 衍生素材 | 旧战机，蓝红图入库于 `8b546a1` |
-| `sprite/plane/Spaceship_Asset.png` | 飞船图集，旧版备选 | `94b3c29` |
-| `sprite/ship/klaed/battlecruiser_{base,engine}.png` | 巡洋舰船体与引擎动画 | `501c918` |
+| `sprite/plane/Spaceship_Asset.png` | 飞船图集，旧版备选 | Guardian，[Black/Yellow Spaceship Asset](https://guardian5.itch.io/spaceship-asset)，游戏内可商用，禁止作为素材单独分发（`94b3c29`） |
+| `sprite/ship/klaed/battlecruiser_{base,engine}.png` | 巡洋舰船体与引擎动画 | Foozle，[Void - Fleet Pack 1 - Kla'ed](https://foozlecc.itch.io/void-fleet-pack-1)，CC0 1.0，项目作者确认（`501c918`） |
 | `sprite/weapon/klaed_torpedo.png` | 鱼雷弹体贴图，备选 | `e7746a5` |
 | `sprite/vfx/explosion/256/explosion_v01…03.png` | 三组爆炸序列帧 | [项目粒子烘焙](../scripts/tools/explosion_sprite_bake.gd)，`b294ae9` |
 | [laser_beam/](../scene/vfx/laser_beam/) | 激光束与光斑 | [GDQuest Harvester](https://github.com/gdquest-demos/godot-2d-space-game)，脚本与场景 MIT，`ion_spark.svg` 为项目独立绘制，见[许可](../THIRDPARTY.md) |
@@ -77,7 +77,7 @@
 | `icon/enemy_arrow.png` | 敌人方向指示 | `508b8f8` |
 | `icon/{icon_heart,Missile}.png` | 恢复与攻击强化拾取物 | `fd73f19` |
 | `icon/{Honeycomb_Blue,icon_brush}.png` | 蜂巢与画笔图标，备选 | `fd73f19` |
-| `sound/jet.ogg`、`sound/shut_down.mp3` | 喷气与停机音效，历史备用 | `b0ed46a`、`df83d68` |
+| `sound/jet.ogg`、`sound/shut_down.mp3` | 喷气与停机音效，历史备用 | 项目作者本人录制创作（`b0ed46a`、`df83d68`） |
 
 ### 程序合成音乐与音效
 

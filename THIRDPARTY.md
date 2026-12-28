@@ -20,9 +20,16 @@ The following adaptations use shader code published under [CC0 1.0](https://crea
 | [star.gdshader](resource/shader/space/star.gdshader) | [LAVA shader animated](https://godotshaders.com/shader/lava-shader-animated/) by miwls | Pixelated stellar surface, convection and corona. |
 | [electric_area.gdshader](resource/shader/fx/electric_area.gdshader) | [Water reflection and distortion simulation shader](https://godotshaders.com/shader/2dwater-reflection-and-distortion-simulation-shader/) by ohmygodUnderATK | Screen distortion for electric fields. The local header credits xcv145336. |
 
-## Startup illustration
+## 舰船美术
 
-`resource/ui/hangar_sunset.png` was converted from a user-supplied JPEG identified by filename as Google Gemini output. Model, version and license were not recorded. See [asset sources](docs/asset_sources.md#启动插画).
+- 巡洋舰船体和引擎动画 `resource/sprite/ship/klaed/battlecruiser_{base,engine}.png` 来自 Foozle 的 [Void - Fleet Pack 1 - Kla'ed](https://foozlecc.itch.io/void-fleet-pack-1)，采用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。此项仅涵盖已确认的两张贴图。
+- 旧版备用图集 `resource/sprite/plane/Spaceship_Asset.png` 来自 Guardian 的 [Black/Yellow Spaceship Asset](https://guardian5.itch.io/spaceship-asset)。作者允许在商业游戏中使用和修改，禁止将图集作为素材转售或分发。公开源码包应排除此文件，除非另获授权。仓库文件与[作者发布的预览图](https://img.itch.zone/aW1hZ2UvMTQ5ODU2LzY4NjUxOS5wbmc=/original/KPnBgg.png) 的 SHA-256 一致（`7c00abebb20d98a96ae82448f4c44587dd279ae5803f6c276e74a0ab9706b696`）。
+
+## 生成素材与原创录音
+
+- 项目作者确认启动插画 `resource/ui/hangar_sunset.png`、空间站和炮塔均使用 ChatGPT ImageGen 生成。参见 [OpenAI 使用条款](https://openai.com/policies/terms-of-use/)和[素材索引](docs/asset_sources.md#启动插画)。
+- 站内角色图集 `resource/sprite/rpg/station_girl_sheet.png` 由项目作者使用 [KsanaDock](https://www.ksanadock.ai/zh) 创作。其[隐私政策](https://www.ksanadock.ai/zh/privacy)未说明生成素材的商用与源文件再分发权限，需另行核实。
+- 旧版喷气与停机音效 `resource/sound/jet.ogg` 和 `resource/sound/shut_down.mp3` 由项目作者本人录制创作。
 
 ## GDQuest Harvester laser VFX
 
