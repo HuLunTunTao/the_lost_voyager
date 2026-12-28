@@ -8,123 +8,459 @@
 resource_name = "RESET"
 length = 0.001
 tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
 tracks/0/path = NodePath("Content/Prologue:visible")
-tracks/0/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 1, "values": [false]}
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [false]
+}
 tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
 tracks/1/path = NodePath("Content/Prologue:modulate:a")
-tracks/1/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
 tracks/2/path = NodePath("Content/Stage/Branding/Title:scale")
-tracks/2/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [Vector2(1,1)]}
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Vector2(1, 1)]
+}
 tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
 tracks/3/path = NodePath("Content/Stage/Branding/Title:position")
-tracks/3/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [Vector2(0,0)]}
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Vector2(0, 0)]
+}
 tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
 tracks/4/path = NodePath("Content/Stage/Branding/Title:modulate:a")
-tracks/4/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/5/type = "value"
+tracks/5/imported = false
+tracks/5/enabled = true
 tracks/5/path = NodePath("Content/Stage/Branding/Eyebrow:modulate:a")
-tracks/5/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/5/interp = 1
+tracks/5/loop_wrap = true
+tracks/5/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/6/type = "value"
+tracks/6/imported = false
+tracks/6/enabled = true
 tracks/6/path = NodePath("Content/Stage/TopRight:modulate:a")
-tracks/6/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/6/interp = 1
+tracks/6/loop_wrap = true
+tracks/6/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/7/type = "value"
+tracks/7/imported = false
+tracks/7/enabled = true
 tracks/7/path = NodePath("Content/Stage/BottomRight:modulate:a")
-tracks/7/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/7/interp = 1
+tracks/7/loop_wrap = true
+tracks/7/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/8/type = "value"
+tracks/8/imported = false
+tracks/8/enabled = true
 tracks/8/path = NodePath("Content/Version:modulate:a")
-tracks/8/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/8/interp = 1
+tracks/8/loop_wrap = true
+tracks/8/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/9/type = "value"
+tracks/9/imported = false
+tracks/9/enabled = true
 tracks/9/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton:modulate:a")
-tracks/9/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/9/interp = 1
+tracks/9/loop_wrap = true
+tracks/9/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/10/type = "value"
+tracks/10/imported = false
+tracks/10/enabled = true
 tracks/10/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton/Description:modulate:a")
-tracks/10/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/10/interp = 1
+tracks/10/loop_wrap = true
+tracks/10/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/11/type = "value"
+tracks/11/imported = false
+tracks/11/enabled = true
 tracks/11/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton:position:x")
-tracks/11/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
+tracks/11/interp = 1
+tracks/11/loop_wrap = true
+tracks/11/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [0.0]
+}
 tracks/12/type = "value"
+tracks/12/imported = false
+tracks/12/enabled = true
 tracks/12/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton:modulate:a")
-tracks/12/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/12/interp = 1
+tracks/12/loop_wrap = true
+tracks/12/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/13/type = "value"
+tracks/13/imported = false
+tracks/13/enabled = true
 tracks/13/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton/Description:modulate:a")
-tracks/13/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/13/interp = 1
+tracks/13/loop_wrap = true
+tracks/13/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/14/type = "value"
+tracks/14/imported = false
+tracks/14/enabled = true
 tracks/14/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton:position:x")
-tracks/14/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
+tracks/14/interp = 1
+tracks/14/loop_wrap = true
+tracks/14/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [0.0]
+}
 tracks/15/type = "value"
+tracks/15/imported = false
+tracks/15/enabled = true
 tracks/15/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton:modulate:a")
-tracks/15/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/15/interp = 1
+tracks/15/loop_wrap = true
+tracks/15/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/16/type = "value"
+tracks/16/imported = false
+tracks/16/enabled = true
 tracks/16/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton/Description:modulate:a")
-tracks/16/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/16/interp = 1
+tracks/16/loop_wrap = true
+tracks/16/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
 tracks/17/type = "value"
+tracks/17/imported = false
+tracks/17/enabled = true
 tracks/17/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton:position:x")
-tracks/17/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
+tracks/17/interp = 1
+tracks/17/loop_wrap = true
+tracks/17/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [0.0]
+}
 
 [sub_resource type="Animation" id="intro"]
 resource_name = "intro"
 length = 3.8
 tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
 tracks/0/path = NodePath("Content/Prologue:visible")
-tracks/0/keys = {"times": PackedFloat32Array(0, 1.67), "transitions": PackedFloat32Array(1, 1), "update": 1, "values": [true, false]}
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1.67),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [true, false]
+}
 tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
 tracks/1/path = NodePath("Content/Prologue:modulate:a")
-tracks/1/keys = {"times": PackedFloat32Array(0, 0.38, 1.22, 1.66), "transitions": PackedFloat32Array(-2, 1, -2, 1), "update": 0, "values": [0.0, 1.0, 1.0, 0.0]}
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.38, 1.22, 1.66),
+"transitions": PackedFloat32Array(-2, 1, -2, 1),
+"update": 0,
+"values": [0.0, 1.0, 1.0, 0.0]
+}
 tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
 tracks/2/path = NodePath("Content/Stage/Branding/Title:scale")
-tracks/2/keys = {"times": PackedFloat32Array(0, 1.64, 2.49), "transitions": PackedFloat32Array(1, 0.35, 1), "update": 0, "values": [Vector2(0.64,0.64), Vector2(0.64,0.64), Vector2(1,1)]}
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 1.64, 2.49),
+"transitions": PackedFloat32Array(1, 0.35, 1),
+"update": 0,
+"values": [Vector2(0.64, 0.64), Vector2(0.64, 0.64), Vector2(1, 1)]
+}
 tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
 tracks/3/path = NodePath("Content/Stage/Branding/Title:position")
-tracks/3/keys = {"times": PackedFloat32Array(0, 2.48, 3.28), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [Vector2(486,30), Vector2(486,30), Vector2(0,0)]}
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 2.48, 3.28),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [Vector2(486, 30), Vector2(486, 30), Vector2(0, 0)]
+}
 tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
 tracks/4/path = NodePath("Content/Stage/Branding/Title:modulate:a")
-tracks/4/keys = {"times": PackedFloat32Array(0, 1.64, 2.22), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0, 1.64, 2.22),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/5/type = "value"
+tracks/5/imported = false
+tracks/5/enabled = true
 tracks/5/path = NodePath("Content/Stage/Branding/Eyebrow:modulate:a")
-tracks/5/keys = {"times": PackedFloat32Array(0, 2.95, 3.49), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/5/interp = 1
+tracks/5/loop_wrap = true
+tracks/5/keys = {
+"times": PackedFloat32Array(0, 2.95, 3.49),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/6/type = "value"
+tracks/6/imported = false
+tracks/6/enabled = true
 tracks/6/path = NodePath("Content/Stage/TopRight:modulate:a")
-tracks/6/keys = {"times": PackedFloat32Array(0, 3.16, 3.64), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/6/interp = 1
+tracks/6/loop_wrap = true
+tracks/6/keys = {
+"times": PackedFloat32Array(0, 3.16, 3.64),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/7/type = "value"
+tracks/7/imported = false
+tracks/7/enabled = true
 tracks/7/path = NodePath("Content/Stage/BottomRight:modulate:a")
-tracks/7/keys = {"times": PackedFloat32Array(0, 3.16, 3.64), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/7/interp = 1
+tracks/7/loop_wrap = true
+tracks/7/keys = {
+"times": PackedFloat32Array(0, 3.16, 3.64),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/8/type = "value"
+tracks/8/imported = false
+tracks/8/enabled = true
 tracks/8/path = NodePath("Content/Version:modulate:a")
-tracks/8/keys = {"times": PackedFloat32Array(0, 3.16, 3.64), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/8/interp = 1
+tracks/8/loop_wrap = true
+tracks/8/keys = {
+"times": PackedFloat32Array(0, 3.16, 3.64),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/9/type = "value"
+tracks/9/imported = false
+tracks/9/enabled = true
 tracks/9/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton:modulate:a")
-tracks/9/keys = {"times": PackedFloat32Array(0, 2.96, 3.41), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/9/interp = 1
+tracks/9/loop_wrap = true
+tracks/9/keys = {
+"times": PackedFloat32Array(0, 2.96, 3.41),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/10/type = "value"
+tracks/10/imported = false
+tracks/10/enabled = true
 tracks/10/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton/Description:modulate:a")
-tracks/10/keys = {"times": PackedFloat32Array(0, 3.18, 3.58), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/10/interp = 1
+tracks/10/loop_wrap = true
+tracks/10/keys = {
+"times": PackedFloat32Array(0, 3.18, 3.58),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/11/type = "value"
+tracks/11/imported = false
+tracks/11/enabled = true
 tracks/11/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton:position:x")
-tracks/11/keys = {"times": PackedFloat32Array(0, 2.96, 3.5), "transitions": PackedFloat32Array(1, 0.35, 1), "update": 0, "values": [60.0, 60.0, 0.0]}
+tracks/11/interp = 1
+tracks/11/loop_wrap = true
+tracks/11/keys = {
+"times": PackedFloat32Array(0, 2.96, 3.5),
+"transitions": PackedFloat32Array(1, 0.35, 1),
+"update": 0,
+"values": [60.0, 60.0, 0.0]
+}
 tracks/12/type = "value"
+tracks/12/imported = false
+tracks/12/enabled = true
 tracks/12/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton:modulate:a")
-tracks/12/keys = {"times": PackedFloat32Array(0, 3.07, 3.52), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/12/interp = 1
+tracks/12/loop_wrap = true
+tracks/12/keys = {
+"times": PackedFloat32Array(0, 3.07, 3.52),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/13/type = "value"
+tracks/13/imported = false
+tracks/13/enabled = true
 tracks/13/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton/Description:modulate:a")
-tracks/13/keys = {"times": PackedFloat32Array(0, 3.29, 3.69), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/13/interp = 1
+tracks/13/loop_wrap = true
+tracks/13/keys = {
+"times": PackedFloat32Array(0, 3.29, 3.69),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/14/type = "value"
+tracks/14/imported = false
+tracks/14/enabled = true
 tracks/14/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton:position:x")
-tracks/14/keys = {"times": PackedFloat32Array(0, 3.07, 3.61), "transitions": PackedFloat32Array(1, 0.35, 1), "update": 0, "values": [60.0, 60.0, 0.0]}
+tracks/14/interp = 1
+tracks/14/loop_wrap = true
+tracks/14/keys = {
+"times": PackedFloat32Array(0, 3.07, 3.61),
+"transitions": PackedFloat32Array(1, 0.35, 1),
+"update": 0,
+"values": [60.0, 60.0, 0.0]
+}
 tracks/15/type = "value"
+tracks/15/imported = false
+tracks/15/enabled = true
 tracks/15/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton:modulate:a")
-tracks/15/keys = {"times": PackedFloat32Array(0, 3.18, 3.63), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/15/interp = 1
+tracks/15/loop_wrap = true
+tracks/15/keys = {
+"times": PackedFloat32Array(0, 3.18, 3.63),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/16/type = "value"
+tracks/16/imported = false
+tracks/16/enabled = true
 tracks/16/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton/Description:modulate:a")
-tracks/16/keys = {"times": PackedFloat32Array(0, 3.4, 3.8), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/16/interp = 1
+tracks/16/loop_wrap = true
+tracks/16/keys = {
+"times": PackedFloat32Array(0, 3.4, 3.8),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
 tracks/17/type = "value"
+tracks/17/imported = false
+tracks/17/enabled = true
 tracks/17/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton:position:x")
-tracks/17/keys = {"times": PackedFloat32Array(0, 3.18, 3.72), "transitions": PackedFloat32Array(1, 0.35, 1), "update": 0, "values": [60.0, 60.0, 0.0]}
+tracks/17/interp = 1
+tracks/17/loop_wrap = true
+tracks/17/keys = {
+"times": PackedFloat32Array(0, 3.18, 3.72),
+"transitions": PackedFloat32Array(1, 0.35, 1),
+"update": 0,
+"values": [60.0, 60.0, 0.0]
+}
 
 [sub_resource type="AnimationLibrary" id="intro_library"]
-_data = {&"RESET": SubResource("RESET"), &"intro": SubResource("intro")}
+_data = {
+&"RESET": SubResource("RESET"),
+&"intro": SubResource("intro")
+}
 
-[node name="StartPage" instance=ExtResource("base")]
+[node name="StartPage" unique_id=1647968050 instance=ExtResource("base")]
 script = ExtResource("1_script")
+
+[node name="Content" parent="." index="1"]
+anchors_preset = 0
+
+[node name="Stage" parent="Content" index="0"]
+anchors_preset = 0
+
+[node name="Branding" parent="Content/Stage" index="0"]
+anchors_preset = 0
 
 [node name="Title" parent="Content/Stage/Branding" index="0"]
 text = "星海浮生记"
@@ -132,20 +468,26 @@ text = "星海浮生记"
 [node name="Eyebrow" parent="Content/Stage/Branding" index="1"]
 text = "T H E   L O S T   V O Y A G E R"
 
-[node name="ContinueButton" parent="Content/Stage/MenuScroll/MenuList" instance=ExtResource("entry")]
+[node name="SignalLine" parent="Content/Stage/Branding/Eyebrow" index="0"]
+anchors_preset = 0
+
+[node name="ContinueButton" parent="Content/Stage/MenuScroll/MenuList" parent_id_path=PackedInt32Array(455491681) index="1" unique_id=70877568 instance=ExtResource("entry")]
 layout_mode = 2
+text = "继续游戏"
 title = "继续游戏"
 description = "暂无存档"
 local_action = true
 
-[node name="RpgButton" parent="Content/Stage/MenuScroll/MenuList" instance=ExtResource("entry")]
+[node name="RpgButton" parent="Content/Stage/MenuScroll/MenuList" parent_id_path=PackedInt32Array(455491681) index="2" unique_id=1343707211 instance=ExtResource("entry")]
 layout_mode = 2
+text = "新游戏"
 title = "新游戏"
 description = "从启明港出发，开启新航程"
 local_action = true
 
-[node name="ChallengeButton" parent="Content/Stage/MenuScroll/MenuList" instance=ExtResource("entry")]
+[node name="ChallengeButton" parent="Content/Stage/MenuScroll/MenuList" parent_id_path=PackedInt32Array(455491681) index="3" unique_id=1848709529 instance=ExtResource("entry")]
 layout_mode = 2
+text = "街机模式"
 title = "街机模式"
 description = "三分钟内抵御五波敌舰"
 local_action = true
@@ -157,19 +499,19 @@ text = "设置"
 visible = true
 text = "开发者工具"
 
-[node name="Version" type="Label" parent="Content"]
+[node name="Version" type="Label" parent="Content" index="1" unique_id=1193607676]
 layout_mode = 0
 offset_left = 80.0
 offset_top = 1090.0
 offset_right = 280.0
 offset_bottom = 1160.0
-theme_override_colors/font_color = Color(0.620, 0.710, 0.792, 1)
+theme_override_colors/font_color = Color(0.62, 0.71, 0.792, 1)
 theme_override_font_sizes/font_size = 24
 horizontal_alignment = 1
 vertical_alignment = 1
-text = ""
 
-[node name="Prologue" type="Label" parent="Content"]
+[node name="Prologue" type="Label" parent="Content" index="2" unique_id=1550950997]
+visible = false
 layout_mode = 0
 offset_left = 100.0
 offset_top = 530.0
@@ -177,12 +519,12 @@ offset_right = 2100.0
 offset_bottom = 670.0
 theme_override_colors/font_color = Color(0.569, 0.812, 0.906, 1)
 theme_override_font_sizes/font_size = 48
+text = "爱征服一切，让爱征服群星吧"
 horizontal_alignment = 1
 vertical_alignment = 1
-visible = false
-text = "群星之间，航程未尽。"
 
-[node name="SaveFeedback" type="Label" parent="Content"]
+[node name="SaveFeedback" type="Label" parent="Content" index="3" unique_id=1223374787]
+visible = false
 layout_mode = 0
 offset_left = 380.0
 offset_top = 1050.0
@@ -192,12 +534,10 @@ theme_override_colors/font_color = Color(1, 0.831, 0.467, 1)
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
 vertical_alignment = 1
-text = ""
-visible = false
 autowrap_mode = 2
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
-libraries = {&"": SubResource("intro_library")}
+[node name="AnimationPlayer" type="AnimationPlayer" parent="." index="3" unique_id=1020014415]
+libraries/ = SubResource("intro_library")
 
 [connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/ContinueButton" to="." method="_on_continue_pressed"]
 [connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/RpgButton" to="." method="_on_rpg_pressed"]
