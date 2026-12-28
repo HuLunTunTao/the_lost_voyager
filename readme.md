@@ -1,24 +1,15 @@
-<h1 align="center">
-  <img src="docs/images/voyager/title.svg" width="100%" alt="The Lost Voyager · 星海浮生记">
-</h1>
+# ![The Lost Voyager · 星海浮生记](docs/images/voyager/title.svg)
 
-<p align="center">
-  一款使用 Godot 4.x 制作的 2D 像素风太空 RPG，目前仍在开发中。<br>
-  从启明港出发，穿过星门，在空间站之间运货、补给，或是迎战海盗。
-</p>
+一款使用 Godot 4.x 制作的 2D 像素风太空 RPG，目前仍在开发中。  
+从启明港出发，穿过星门，在空间站之间运货、补给，或是迎战海盗。
 
-<p align="center">
-  <strong>目标平台</strong>　macOS · iOS · Windows · Linux · Android<br>
-  <strong>主要在 macOS 上测试，优先适配 macOS 键鼠操作。</strong><br>
-  支持键鼠、触控和手柄。手柄优先支持 Sony DualSense。
-</p>
+**目标平台**　macOS · iOS · Windows · Linux · Android  
+**主要在 macOS 上测试，优先适配 macOS 键鼠操作。**  
+支持键鼠、触控和手柄。手柄优先支持 Sony DualSense。
 
-<p align="center">
-  <img src="docs/images/voyager/twin-tide.webp" width="100%" alt="双潮湾，飞船从潮汐海上空驶向弦月星门，远处是冰蓝色的白汐">
-</p>
+![双潮湾，飞船从潮汐海上空驶向弦月星门，远处是冰蓝色的白汐](docs/images/voyager/twin-tide.webp)
 
 ## 在星域之间
-
 
 | 长夏庭 · 日晷星门 | 烬门 · 第七码头 |
 | :---: | :---: |
@@ -69,8 +60,6 @@
 | :---: | :---: |
 | [![大宗行情 · 各站报价](docs/images/voyager/tablet-commodities.webp)](docs/images/voyager/tablet-commodities.webp) | [![货运航次 · 盈亏明细](docs/images/voyager/tablet-voyages.webp)](docs/images/voyager/tablet-voyages.webp) |
 | 出发前，比较各空间站的买入价、税后卖价和库存。 | 按船名、航线或货物查找航次，核对每趟运输的收入、成本和利润。 |
-
-*以上平板截图使用游戏内的演示数据，点击图片可查看原图。*
 
 ## RPG 模式 · 太空战斗
 
