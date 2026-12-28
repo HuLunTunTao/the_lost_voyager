@@ -143,6 +143,8 @@ func _change_world_scene_to(well_id: StringName, universe: UniverseState) -> Err
 func _change_named_scene(scene_name: String) -> Error:
 	var scene_to_load
 	match scene_name:
+		"developer_page":
+			scene_to_load = load("res://scene/ui/page/developer_page.tscn")
 		"audio_lab":
 			scene_to_load = load("res://scene/developer/audio_lab.tscn")
 		"start_page":

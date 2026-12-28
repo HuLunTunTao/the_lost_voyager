@@ -35,6 +35,16 @@ func _run() -> void:
 	current_scene.get_node("Content/Developer").pressed.emit()
 	await scene_changed
 	await process_frame
+	var hub := current_scene
+	_expect(hub.name == "DeveloperPage", "developer hub entry")
+	var audio_entry := hub.get_node_or_null("Content/FeatureList/AudioLab") as Button
+	_expect(audio_entry != null and String(audio_entry.get("title")) == "音频实验室"
+		and String(audio_entry.get("target_scene")) == "audio_lab",
+		"audio lab feature entry")
+	_expect(music.state == &"home", "developer hub music")
+	audio_entry.pressed.emit()
+	await scene_changed
+	await process_frame
 	var lab := current_scene
 	_expect(lab.has_method("_mode"), "lab entry")
 	lab._gate(&"gate_open")
@@ -80,6 +90,11 @@ func _run() -> void:
 	await scene_changed
 	await process_frame
 	_expect(world.slots.is_empty() and music.state == &"home", "scene cleanup")
+	_expect(current_scene.name == "DeveloperPage", "audio lab should return to developer hub")
+	current_scene.get_node("Content/Header/BackButton").pressed.emit()
+	await scene_changed
+	await process_frame
+	_expect(current_scene.name == "StartPage", "developer hub back button")
 	_expect(AudioServer.is_bus_mute(0), "auto mute after transitions")
 	print("audio_lab_check failures=", errors.size(), " muted=", AudioServer.is_bus_mute(0))
 	finish_check(errors.size())

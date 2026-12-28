@@ -309,7 +309,7 @@ theme_override_styles/normal = SubResource("arcade_normal")
 theme_override_styles/pressed = SubResource("arcade_pressed")
 theme_override_styles/hover = SubResource("arcade_hover")
 theme_override_styles/focus = SubResource("button_focus")
-text = "开发者功能 · 音频实验室"
+text = "开发者功能"
 
 [connection signal="pressed" from="Content/ShowcaseButton" to="." method="_on_showcase_pressed"]
 [connection signal="pressed" from="Content/RpgButton" to="." method="_on_rpg_pressed"]

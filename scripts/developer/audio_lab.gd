@@ -153,7 +153,7 @@ func _stop() -> void:
 
 
 func _back() -> void:
-	SceneManager.change_scene("start_page")
+	SceneManager.change_scene("developer_page")
 
 
 func _unhandled_input(event: InputEvent) -> void:

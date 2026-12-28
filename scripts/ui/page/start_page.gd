@@ -15,7 +15,7 @@ static func is_showcase_run() -> bool:
 func _ready() -> void:
 	AppSettings.apply_on_startup()
 	add_to_group(LISTENER_GROUP)
-	$Content/Developer.pressed.connect(func() -> void: SceneManager.change_scene("audio_lab"))
+	$Content/Developer.pressed.connect(func() -> void: SceneManager.change_scene("developer_page"))
 	PlayerInputService.set_base_mode(PlayerInputService.InputMode.UI_PAGE)
 	get_viewport().size_changed.connect(_fit_content)
 	SafeArea.safe_rect_changed.connect(_on_safe_rect_changed)

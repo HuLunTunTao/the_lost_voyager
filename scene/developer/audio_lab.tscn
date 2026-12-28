@@ -44,7 +44,7 @@ metadata/silent = true
 
 [node name="Back" type="Button" parent="Board/Top"]
 layout_mode = 2
-text = "返回主页"
+text = "〈 返回"
 
 [node name="Cards" type="HBoxContainer" parent="Board"]
 layout_mode = 2

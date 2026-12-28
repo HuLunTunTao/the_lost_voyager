@@ -1,0 +1,107 @@
+[gd_scene format=3 uid="uid://bkwu7r4kad7b2"]
+
+[ext_resource type="Script" uid="uid://28faxjw1k5ad" path="res://scripts/ui/page/developer_page.gd" id="1_script"]
+[ext_resource type="Shader" uid="uid://b55h24vhb4qsl" path="res://resource/shader/space/space_background.gdshader" id="2_space"]
+[ext_resource type="Theme" path="res://resource/ui/theme/hud_theme.tres" id="3_theme"]
+[ext_resource type="Texture2D" path="res://resource/shader/space/nebula_noise.tres" id="4_nebula"]
+[ext_resource type="PackedScene" path="res://scene/ui/component/developer_feature_button.tscn" id="5_feature"]
+
+[sub_resource type="ShaderMaterial" id="SpaceMaterial"]
+shader = ExtResource("2_space")
+shader_parameter/bg_color = Color(0.012, 0.022, 0.058, 1)
+shader_parameter/offset = Vector2(0, 0)
+shader_parameter/bigStarSlow = 2.0
+shader_parameter/mediumStarSlow = 16.666668
+shader_parameter/smallStarSlow = 40.0
+shader_parameter/smallStarAmount = 0.002
+shader_parameter/mediumStarAmount = 0.01
+shader_parameter/bigStarAmount = 0.02
+shader_parameter/bake_scale = 1.0
+shader_parameter/nebula_noise = ExtResource("4_nebula")
+shader_parameter/nebula_tint = Color(0.345, 0.545, 0.82, 1)
+shader_parameter/nebula_strength = 0.28
+shader_parameter/nebula_scale = 1.15
+
+[node name="DeveloperPage" type="Control" unique_id=1364678765]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+script = ExtResource("1_script")
+
+[node name="SpaceBackground" type="ColorRect" parent="." unique_id=1342954111]
+material = SubResource("SpaceMaterial")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Content" type="VBoxContainer" parent="." unique_id=673503107]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -540.0
+offset_top = -330.0
+offset_right = 540.0
+offset_bottom = 330.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 22
+alignment = 1
+
+[node name="Header" type="HBoxContainer" parent="Content" unique_id=1407529371]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Titles" type="VBoxContainer" parent="Content/Header" unique_id=826942477]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Eyebrow" type="Label" parent="Content/Header/Titles" unique_id=1366610934]
+layout_mode = 2
+theme_type_variation = &"HudKicker"
+text = "开发者工具 · 试验入口"
+
+[node name="Title" type="Label" parent="Content/Header/Titles" unique_id=583970137]
+layout_mode = 2
+theme_type_variation = &"HudTitle"
+text = "开发者功能"
+
+[node name="BackButton" type="Button" parent="Content/Header" unique_id=1589282239]
+custom_minimum_size = Vector2(180, 64)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+theme_type_variation = &"HudSecondaryButton"
+text = "〈 返回"
+
+[node name="Rule" type="ColorRect" parent="Content" unique_id=2009425717]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.2039, 0.3255, 0.3529, 1)
+
+[node name="FeatureCaption" type="Label" parent="Content" unique_id=2064575758]
+layout_mode = 2
+theme_type_variation = &"HudStatCaption"
+text = "可用功能"
+
+[node name="FeatureList" type="VBoxContainer" parent="Content" unique_id=455491681]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="AudioLab" parent="Content/FeatureList" unique_id=498403875 instance=ExtResource("5_feature")]
+layout_mode = 2
+title = "音频实验室"
+description = "推进器、武器、星门、界面反馈与动态配乐试听"
+target_scene = "audio_lab"
