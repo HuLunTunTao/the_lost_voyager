@@ -26,18 +26,18 @@ func _run() -> void:
 	await scene_changed
 	await process_frame
 	_expect(music.state == &"home", "home music")
-	_expect(current_scene.get_node("Content/Developer").pressed.get_connections().size() >= 2, "button sound binding")
+	_expect(current_scene.get_node("Content/Stage/BottomRight").pressed.get_connections().size() >= 2, "button sound binding")
 	var first: AudioStreamPlayer = music.decks[music.active]
 	var playback := first.get_stream_playback()
 	music.select(&"home")
 	_expect(first.get_stream_playback() == playback, "same track restarted")
 	playback = null
-	current_scene.get_node("Content/Developer").pressed.emit()
+	current_scene.get_node("Content/Stage/BottomRight").pressed.emit()
 	await scene_changed
 	await process_frame
 	var hub := current_scene
 	_expect(hub.name == "DeveloperPage", "developer hub entry")
-	var audio_entry := hub.get_node_or_null("Content/FeatureList/AudioLab") as Button
+	var audio_entry := hub.get_node_or_null("Content/Stage/MenuScroll/MenuList/AudioLab") as Button
 	_expect(audio_entry != null and String(audio_entry.get("title")) == "音频实验室"
 		and String(audio_entry.get("target_scene")) == "audio_lab",
 		"audio lab feature entry")
@@ -91,7 +91,7 @@ func _run() -> void:
 	await process_frame
 	_expect(world.slots.is_empty() and music.state == &"home", "scene cleanup")
 	_expect(current_scene.name == "DeveloperPage", "audio lab should return to developer hub")
-	current_scene.get_node("Content/Header/BackButton").pressed.emit()
+	current_scene.get_node("Content/Stage/TopRight").pressed.emit()
 	await scene_changed
 	await process_frame
 	_expect(current_scene.name == "StartPage", "developer hub back button")

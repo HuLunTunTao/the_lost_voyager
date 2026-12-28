@@ -69,8 +69,10 @@ static func add_record(run: Dictionary, played_at: int = 0) -> Dictionary:
 	if records.size() > MAX_RECORDS:
 		records.resize(MAX_RECORDS)
 	data["records"] = records
-	var saved := _save(data)
 	var rank := _rank_of(records, int(record["id"]))
+	# 未入榜时仍保留一局供主页展示，不改变榜单容量和排名。
+	data["unranked_last"] = record if rank == 0 else {}
+	var saved := _save(data)
 	return {"ok": saved and rank > 0, "saved": saved, "id": int(record["id"]), "rank": rank, "record": record.duplicate(true)}
 
 
@@ -95,6 +97,16 @@ static func list_records() -> Array[Dictionary]:
 	for record in _load()["records"]:
 		out.append((record as Dictionary).duplicate(true))
 	return out
+
+
+## 同一秒内也可用递增的对局编号区分先后，兼容仅保存排行榜的旧文件。
+static func latest_record() -> Dictionary:
+	var data := _load()
+	var latest: Dictionary = data.get("unranked_last", {})
+	for record: Dictionary in data["records"]:
+		if int(record["id"]) > int(latest.get("id", 0)):
+			latest = record
+	return latest
 
 
 static func count() -> int:
@@ -232,11 +244,14 @@ static func _read_file(path: String) -> Dictionary:
 	if records.size() > MAX_RECORDS:
 		records.resize(MAX_RECORDS)
 	var next_id := maxi(1, _to_int(parsed.get("next_id"), 1))
-	return {"next_id": maxi(next_id, max_id + 1), "records": records}
+	var last := _normalize_record(parsed.get("unranked_last"))
+	return {"next_id": maxi(next_id, max_id + 1), "records": records, "unranked_last": last}
 
 
 static func _save(data: Dictionary) -> bool:
 	var payload := {"version": VERSION, "next_id": int(data.get("next_id", 1)), "records": data.get("records", [])}
+	if not data.get("unranked_last", {}).is_empty():
+		payload["unranked_last"] = data["unranked_last"]
 	var tmp := PATH + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:

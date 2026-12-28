@@ -34,9 +34,9 @@ func _run_all() -> void:
 	root.add_child(home)
 	current_scene = home
 	await process_frame
-	_Assert.keep(home.get_node_or_null("Content/ChallengeButton") != null, "ChallengeButton missing on StartPage", _failures)
+	_Assert.keep(home.get_node_or_null("Content/Stage/MenuScroll/MenuList/ChallengeButton") != null, "ChallengeButton missing on StartPage", _failures)
 	_Assert.keep(PlayerInputService.current_mode() == PlayerInputService.InputMode.UI_PAGE, "StartPage should set InputMode.UI_PAGE", _failures)
-	var rpg_btn := home.get_node_or_null("Content/RpgButton") as Button
+	var rpg_btn := home.get_node_or_null("Content/Stage/MenuScroll/MenuList/RpgButton") as Button
 	_Assert.keep(rpg_btn != null, "RpgButton missing on StartPage", _failures)
 	if rpg_btn == null:
 		_finish()

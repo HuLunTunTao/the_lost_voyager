@@ -118,7 +118,7 @@ func _run() -> void:
 	await _frames(2)
 	SceneManager.change_scene("start_page")
 	await _frames(6)
-	var settings := current_scene.get_node("Content/SettingsButton") as Button
+	var settings := current_scene.get_node("Content/Stage/TopRight") as Button
 	await _mouse_click(settings)
 	var external := root.get_node_or_null("ExternalUi")
 	check(external != null and external._mode == "settings", "开始页设置通过真实点击打开")

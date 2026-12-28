@@ -75,7 +75,7 @@
 
 ## 性能测试 · 三阵营混战
 
-「三阵营混战」是专门用于测试大规模战斗性能的场景，从主菜单的「性能评测」进入。可以选中一架战机，跟随它观察战局，也可以接手驾驶。
+「三阵营混战」是专门用于测试大规模战斗性能的场景，从主菜单的「开发者工具」进入「三阵营混战」。可以选中一架战机，跟随它观察战局，也可以接手驾驶。
 
 ![接管一架绿色战机，在交叉火力中追击敌舰](docs/images/voyager/combat.webp)
 
@@ -91,6 +91,12 @@
 2. 用 Godot 4.8 导入 [project.godot](project.godot)，按 F5 进入主菜单。
 
 开发与测试可参阅[战斗模块](native/combat/README.md)、[混战场景](scene/test/space_showcase_test.tscn)和 [RPG 回归测试](tools/testing/README.md)。
+
+### 在 Godot 中编辑菜单
+
+- [主页](scene/ui/page/start_page.tscn)和[开发者工具](scene/ui/page/developer_page.tscn)继承自 [menu_base.tscn](scene/ui/page/menu_base.tscn)。在基场景调整两页的布局、蓝条和 `Transition` 转场动画。单页标题在对应场景的 `Content/Stage/Branding` 下修改。
+- 修改片头时，在主页选中 `Content/Prologue`，编辑检查器中的 `Text`。该节点默认隐藏，可在 `AnimationPlayer` 中预览 `intro`。
+- 新增工具时，在开发者工具的 `Content/Stage/MenuScroll/MenuList` 下复制一个[菜单项](scene/ui/component/menu_entry.tscn)，修改节点名、`Title`、`Description` 和 `Target Scene`。目标填写 `SceneManager` 已注册的场景名。列表超出可见范围时自动滚动。
 
 ---
 

@@ -1,10 +1,16 @@
-extends Control
+extends "res://scripts/ui/page/menu_page.gd"
 
 const AppSettings := preload("res://scripts/ui/external/app_settings.gd")
 const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
 const ArcadeLeaderboard := preload("res://scripts/arcade/arcade_leaderboard.gd")
 const LISTENER_GROUP := &"arcade_leaderboard_listeners"
 
+@onready var developer: Button = $Content/Stage/BottomRight
+@onready var resume: MenuEntry = $Content/Stage/MenuScroll/MenuList/ContinueButton
+@onready var start: MenuEntry = $Content/Stage/MenuScroll/MenuList/RpgButton
+@onready var arcade: MenuEntry = $Content/Stage/MenuScroll/MenuList/ChallengeButton
+@onready var _intro_player: AnimationPlayer = $AnimationPlayer
+@onready var _empty_arcade: String = arcade.description
 var _continue_slot := ""
 
 
@@ -13,71 +19,64 @@ static func is_showcase_run() -> bool:
 
 
 func _ready() -> void:
+	set_process(false)
 	AppSettings.apply_on_startup()
+	super()
 	add_to_group(LISTENER_GROUP)
-	$Content/Developer.pressed.connect(func() -> void: SceneManager.change_scene("developer_page"))
-	PlayerInputService.set_base_mode(PlayerInputService.InputMode.UI_PAGE)
-	get_viewport().size_changed.connect(_fit_content)
-	SafeArea.safe_rect_changed.connect(_on_safe_rect_changed)
+	developer.pressed.connect(_leave_menu.bind("developer_page", -1.0))
+	_continue_slot = RpgSaveSlotCatalog.newest()
+	resume.description = _save_note()
+	resume.disabled = _continue_slot.is_empty()
+	resume.focus_mode = Control.FOCUS_NONE if resume.disabled else Control.FOCUS_ALL
+	resume.mouse_filter = Control.MOUSE_FILTER_IGNORE if resume.disabled else Control.MOUSE_FILTER_STOP
+	if not resume.disabled:
+		start.tooltip_text = "新局不会覆盖手动存档，自动存档会随进度轮换。"
 	_refresh_arcade_summary()
-	_fit_content.call_deferred()
 	if is_showcase_run():
 		_run_showcase.call_deferred()
-	var resume := $Content/ContinueButton as Button
-	_continue_slot = RpgSaveSlotCatalog.newest()
-	resume.visible = not _continue_slot.is_empty()
-	if resume.visible:
-		var new_game := $Content/RpgButton as Button
-		new_game.text = "开始新 RPG"
-		new_game.tooltip_text = "新局不会覆盖手动存档；自动存档会随进度轮换，请保留重要手动档。"
-		_set_button_variant(resume, &"SavePrimary")
-		_set_button_variant(new_game, &"SaveSecondary")
-		resume.custom_minimum_size.y = 88.0
-		resume.add_theme_font_size_override("font_size", 32)
-		new_game.custom_minimum_size.y = 84.0
-		new_game.add_theme_font_size_override("font_size", 36)
-		var meta := RpgSaveSlotCatalog.metadata(_continue_slot)
-		var place := String(meta.get("well_name", ""))
-		if place.is_empty() and _continue_slot == RpgSaveSlotCatalog.LEGACY_ID:
-			place = "旧版存档"
-		var when := String(meta.get("saved_at_text", ""))
-		if not place.is_empty() and not when.is_empty():
-			resume.text = "继续游戏 · %s · %s" % [place, when]
-		elif not place.is_empty():
-			resume.text = "继续游戏 · %s" % place
-		resume.grab_focus()
 		return
-	var rpg_button := get_node_or_null("Content/RpgButton") as Button
-	if rpg_button != null:
-		rpg_button.grab_focus()
+	$Content/Version.text = ProjectSettings.get_setting("application/config/version", "")
+	_present()
 
 
-func _set_button_variant(button: Button, variation: StringName) -> void:
-	for style in [&"normal", &"hover", &"pressed", &"disabled"]:
-		button.add_theme_stylebox_override(style, $Content.theme.get_stylebox(style, variation))
+func _save_note() -> String:
+	if _continue_slot.is_empty():
+		return resume.description
+	var meta := RpgSaveSlotCatalog.metadata(_continue_slot)
+	var place := String(meta.get("well_name", ""))
+	if place.is_empty():
+		place = "旧版存档" if _continue_slot == RpgSaveSlotCatalog.LEGACY_ID else "最近存档"
+	var stamp := String(meta.get("saved_at_text", "")).left(16)
+	return place if stamp.is_empty() else place + " · " + stamp
 
 
-func _on_safe_rect_changed(_rect: Rect2) -> void:
-	_fit_content.call_deferred()
+func _present() -> void:
+	_focus_first()
+	# 返回菜单时直接显示操作区，避免每次离开二级页都要再看片头。
+	if not get_tree().has_meta(&"home_intro_played") and not get_tree().has_meta(RETURNING):
+		_split_intro()
+	get_tree().set_meta(&"home_intro_played", true)
+	if get_tree().has_meta(RETURNING):
+		get_tree().remove_meta(RETURNING)
+		developer.grab_focus()
+		_enter_menu(-1.0)
 
 
-func _fit_content() -> void:
-	var content := $Content as Control
-	var minimum := content.get_combined_minimum_size().max(content.size)
-	# 继续按钮开了裁切，容器的最小宽度不再计入文字；不补回来的话窄窗口会硬裁而不是整体缩小。
-	var resume := $Content/ContinueButton as Button
-	if resume.visible:
-		var font := resume.get_theme_font(&"font")
-		var text_width := font.get_string_size(resume.text, HORIZONTAL_ALIGNMENT_LEFT, -1, resume.get_theme_font_size(&"font_size")).x
-		minimum.x = maxf(minimum.x, text_width + 96.0)
-	var safe := SafeArea.rect_for(get_viewport())
-	var available := (safe.size - Vector2(48.0, 32.0)).max(Vector2.ONE)
-	var factor := minf(1.0, minf(available.x / minimum.x, available.y / minimum.y))
-	# 中心锚点保留固定设计尺寸，安全区变化只调整中心位置和整体缩放。
-	SafeArea.apply_offsets(content, Vector4(-content.size.x * 0.5, -content.size.y * 0.5,
-		content.size.x * 0.5, content.size.y * 0.5))
-	content.pivot_offset = content.size * 0.5
-	content.scale = Vector2.ONE * factor
+func _input(event: InputEvent) -> void:
+	super(event)
+	if _intro_player.is_playing() and event.is_pressed() and not event.is_echo():
+		_finish_intro()
+		get_viewport().set_input_as_handled()
+
+
+func _split_intro() -> void:
+	_intro_player.play(&"intro")
+	_intro_player.advance(0)
+
+
+func _finish_intro() -> void:
+	_intro_player.seek(_intro_player.current_animation_length, true)
+	_intro_player.stop(true)
 
 
 func _on_challenge_pressed() -> void:
@@ -91,14 +90,9 @@ func refresh_records() -> void:
 
 
 func _refresh_arcade_summary() -> void:
-	var description := get_node_or_null("Content/Description") as Label
-	if description == null:
-		return
-	var summary := ArcadeLeaderboard.summarize(ArcadeLeaderboard.list_records())
-	if int(summary["count"]) <= 0:
-		description.text = "抵御五波敌舰 · 清波选择强化 · 收集战利品"
-		return
-	description.text = "历史最高分 %d · 已记录 %d 次挑战 · 点击查看排行" % [int(summary["best_score"]), int(summary["count"])]
+	var last := ArcadeLeaderboard.latest_record()
+	arcade.description = _empty_arcade if last.is_empty() else (
+		"上局 %d 分 · 击毁 %d 艘" % [last.score, last.kills])
 
 
 func _run_showcase() -> void:

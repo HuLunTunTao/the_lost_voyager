@@ -1,0 +1,197 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://cny05x062dgo" path="res://scripts/ui/page/menu_page.gd" id="1_script"]
+[ext_resource type="Shader" uid="uid://b55h24vhb4qsl" path="res://resource/shader/space/space_background.gdshader" id="2_space"]
+[ext_resource type="Theme" path="res://resource/ui/theme/home_theme.tres" id="3_theme"]
+[ext_resource type="Texture2D" path="res://resource/shader/space/nebula_noise.tres" id="4_nebula"]
+
+[ext_resource type="Script" path="res://scripts/ui/component/menu_signal_line.gd" id="line"]
+
+[ext_resource type="Script" path="res://scripts/ui/component/menu_rail.gd" id="rail"]
+
+[sub_resource type="ShaderMaterial" id="SpaceMaterial"]
+shader = ExtResource("2_space")
+shader_parameter/bg_color = Color(0.012, 0.022, 0.058, 1)
+shader_parameter/offset = Vector2(0, 0)
+shader_parameter/bigStarSlow = 2.0
+shader_parameter/mediumStarSlow = 16.666668
+shader_parameter/smallStarSlow = 40.0
+shader_parameter/smallStarAmount = 0.002
+shader_parameter/mediumStarAmount = 0.01
+shader_parameter/bigStarAmount = 0.02
+shader_parameter/bake_scale = 1.0
+shader_parameter/nebula_noise = ExtResource("4_nebula")
+shader_parameter/nebula_tint = Color(0.345, 0.545, 0.82, 1)
+shader_parameter/nebula_strength = 0.28
+shader_parameter/nebula_scale = 1.15
+
+[sub_resource type="Animation" id="RESET"]
+resource_name = "RESET"
+length = 0.001
+tracks/0/type = "value"
+tracks/0/path = NodePath("Content/Stage:position:x")
+tracks/0/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
+tracks/1/type = "value"
+tracks/1/path = NodePath("Content/Stage:modulate:a")
+tracks/1/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+
+[sub_resource type="Animation" id="enter_left"]
+resource_name = "enter_left"
+length = 0.36
+tracks/0/type = "value"
+tracks/0/path = NodePath("Content/Stage:position:x")
+tracks/0/keys = {"times": PackedFloat32Array(0, 0.36), "transitions": PackedFloat32Array(0.333, 1), "update": 0, "values": [-116.0, 0.0]}
+tracks/1/type = "value"
+tracks/1/path = NodePath("Content/Stage:modulate:a")
+tracks/1/keys = {"times": PackedFloat32Array(0, 0.26), "transitions": PackedFloat32Array(0.333, 1), "update": 0, "values": [0.0, 1.0]}
+
+[sub_resource type="Animation" id="enter_right"]
+resource_name = "enter_right"
+length = 0.36
+tracks/0/type = "value"
+tracks/0/path = NodePath("Content/Stage:position:x")
+tracks/0/keys = {"times": PackedFloat32Array(0, 0.36), "transitions": PackedFloat32Array(0.333, 1), "update": 0, "values": [116.0, 0.0]}
+tracks/1/type = "value"
+tracks/1/path = NodePath("Content/Stage:modulate:a")
+tracks/1/keys = {"times": PackedFloat32Array(0, 0.26), "transitions": PackedFloat32Array(0.333, 1), "update": 0, "values": [0.0, 1.0]}
+
+[sub_resource type="Animation" id="exit_left"]
+resource_name = "exit_left"
+length = 0.19
+tracks/0/type = "value"
+tracks/0/path = NodePath("Content/Stage:position:x")
+tracks/0/keys = {"times": PackedFloat32Array(0, 0.19), "transitions": PackedFloat32Array(2, 1), "update": 0, "values": [0.0, -100.0]}
+tracks/1/type = "value"
+tracks/1/path = NodePath("Content/Stage:modulate:a")
+tracks/1/keys = {"times": PackedFloat32Array(0, 0.19), "transitions": PackedFloat32Array(2, 1), "update": 0, "values": [1.0, 0.0]}
+
+[sub_resource type="Animation" id="exit_right"]
+resource_name = "exit_right"
+length = 0.19
+tracks/0/type = "value"
+tracks/0/path = NodePath("Content/Stage:position:x")
+tracks/0/keys = {"times": PackedFloat32Array(0, 0.19), "transitions": PackedFloat32Array(2, 1), "update": 0, "values": [0.0, 100.0]}
+tracks/1/type = "value"
+tracks/1/path = NodePath("Content/Stage:modulate:a")
+tracks/1/keys = {"times": PackedFloat32Array(0, 0.19), "transitions": PackedFloat32Array(2, 1), "update": 0, "values": [1.0, 0.0]}
+
+[sub_resource type="AnimationLibrary" id="slides"]
+_data = {&"RESET": SubResource("RESET"), &"enter_left": SubResource("enter_left"), &"enter_right": SubResource("enter_right"), &"exit_left": SubResource("exit_left"), &"exit_right": SubResource("exit_right")}
+
+[node name="MenuBase" type="Control" unique_id=1364678765]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+script = ExtResource("1_script")
+
+[node name="SpaceBackground" type="ColorRect" parent="." unique_id=1342954111]
+material = SubResource("SpaceMaterial")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Content" type="Control" parent="."]
+layout_mode = 0
+offset_right = 2200.0
+offset_bottom = 1200.0
+mouse_filter = 2
+
+[node name="Stage" type="Control" parent="Content"]
+layout_mode = 0
+offset_right = 2200.0
+offset_bottom = 1200.0
+mouse_filter = 2
+
+[node name="Branding" type="Control" parent="Content/Stage"]
+layout_mode = 0
+offset_left = 114.0
+offset_top = 408.0
+offset_right = 1114.0
+offset_bottom = 748.0
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="Content/Stage/Branding"]
+layout_mode = 0
+offset_right = 1000.0
+offset_bottom = 194.0
+pivot_offset = Vector2(500, 97)
+theme_override_colors/font_color = Color(0.949, 0.965, 1, 1)
+theme_override_font_sizes/font_size = 156
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "菜单标题"
+
+[node name="Eyebrow" type="Label" parent="Content/Stage/Branding"]
+layout_mode = 0
+offset_top = 201.0
+offset_right = 1000.0
+offset_bottom = 265.0
+theme_override_colors/font_color = Color(0.569, 0.812, 0.906, 1)
+theme_override_font_sizes/font_size = 38
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "M E N U"
+
+[node name="SignalLine" type="Control" parent="Content/Stage/Branding/Eyebrow"]
+layout_mode = 0
+offset_left = 110.0
+offset_top = 115.0
+offset_right = 890.0
+offset_bottom = 131.0
+mouse_filter = 2
+script = ExtResource("line")
+
+[node name="MenuScroll" type="ScrollContainer" parent="Content/Stage"]
+layout_mode = 0
+offset_left = 1120.0
+offset_top = 144.0
+offset_right = 2150.0
+offset_bottom = 1056.0
+follow_focus = true
+horizontal_scroll_mode = 0
+scroll_deadzone = 12
+
+[node name="MenuList" type="VBoxContainer" parent="Content/Stage/MenuScroll" unique_id=455491681]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 28
+alignment = 1
+
+[node name="Rail" type="Node2D" parent="Content/Stage/MenuScroll/MenuList"]
+position = Vector2(50, 0)
+script = ExtResource("rail")
+
+[node name="TopRight" type="Button" parent="Content/Stage"]
+layout_mode = 0
+offset_left = 1960.0
+offset_top = 28.0
+offset_right = 2140.0
+offset_bottom = 118.0
+theme_type_variation = &"MenuAction"
+theme_override_font_sizes/font_size = 34
+mouse_default_cursor_shape = 2
+text = "〈 返回"
+
+[node name="BottomRight" type="Button" parent="Content/Stage"]
+layout_mode = 0
+offset_left = 1890.0
+offset_top = 1080.0
+offset_right = 2150.0
+offset_bottom = 1170.0
+theme_type_variation = &"MenuAction"
+theme_override_colors/font_color = Color(0.62, 0.71, 0.79, 1)
+theme_override_font_sizes/font_size = 28
+mouse_default_cursor_shape = 2
+visible = false
+
+[node name="Transition" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("slides")}

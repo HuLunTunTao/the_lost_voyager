@@ -141,6 +141,9 @@ func _check_capacity_and_normalization() -> void:
 	var low := ArcadeLeaderboard.add_record(_run_data(10, 100, false, 6000))
 	check(int(low["rank"]) == 0 and not bool(low["ok"]) and ArcadeLeaderboard.count() == ArcadeLeaderboard.MAX_RECORDS,
 		"低分新战绩不会挤掉已有记录")
+	check(ArcadeLeaderboard.latest_record().id == low.id, "上局未入榜仍能读取")
+	ArcadeLeaderboard.set_comment(records[0].id, "更新旧留言")
+	check(ArcadeLeaderboard.latest_record().id == low.id, "更新留言不改变上局")
 	var weird := ArcadeLeaderboard.add_record({
 		"elapsed_seconds": "abc", "time_left_seconds": -5, "won": "yes", "reason": 42,
 		"waves_cleared": -1, "kills": 2.0, "attack_bonus": null, "score": -100, "comment": ["x"],
@@ -159,6 +162,7 @@ func _check_clear() -> void:
 	check(before > 0, "清除前存在战绩")
 	var result := ArcadeLeaderboard.clear()
 	check(bool(result["ok"]) and int(result["removed"]) == before, "清除返回删除条数")
+	check(ArcadeLeaderboard.latest_record().is_empty(), "清除战绩也清除上局")
 	check(ArcadeLeaderboard.count() == 0 and not FileAccess.file_exists(ArcadeLeaderboard.PATH)
 		and not FileAccess.file_exists(ArcadeLeaderboard.PATH + ".bak"), "清除后主文件与备份都不存在")
 	result = ArcadeLeaderboard.clear()

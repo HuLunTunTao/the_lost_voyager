@@ -19,7 +19,10 @@ func _touch(index: int, pos: Vector2, pressed: bool = true) -> void:
 func _initialize() -> void:
 	SceneManager.change_scene("start_page")
 	await scene_changed
-	current_scene.get_node("Content/ShowcaseButton").pressed.emit()
+	_check(not current_scene.has_node("Content/ShowcaseButton"), "showcase still on home")
+	current_scene.get_node("Content/Stage/BottomRight").pressed.emit()
+	await scene_changed
+	current_scene.get_node("Content/Stage/MenuScroll/MenuList/ShowcaseButton").pressed.emit()
 	await scene_changed
 	var bar := current_scene.get_node("Tools/Bar")
 	var sample := bar.get_node("Sample")

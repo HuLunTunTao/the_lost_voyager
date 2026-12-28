@@ -1,0 +1,31 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/menu_entry.gd" id="1_script"]
+
+[ext_resource type="Theme" path="res://resource/ui/theme/home_theme.tres" id="theme"]
+
+[node name="MenuEntry" type="Button"]
+custom_minimum_size = Vector2(0, 124)
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+alignment = 0
+clip_text = true
+text_overrun_behavior = 3
+theme = ExtResource("theme")
+theme_type_variation = &"MenuEntry"
+script = ExtResource("1_script")
+title = "菜单项"
+description = ""
+target_scene = ""
+
+[node name="Description" type="Label" parent="."]
+layout_mode = 1
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 540.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.62, 0.71, 0.79, 1)
+theme_override_font_sizes/font_size = 24
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3

@@ -1,319 +1,205 @@
 [gd_scene format=3 uid="uid://pv3co8a7kfwn"]
 
 [ext_resource type="Script" uid="uid://ccpt3lgu53s6n" path="res://scripts/ui/page/start_page.gd" id="1_script"]
-[ext_resource type="Shader" uid="uid://b55h24vhb4qsl" path="res://resource/shader/space/space_background.gdshader" id="2_space"]
-[ext_resource type="FontFile" uid="uid://jcbtauc4b57x" path="res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf" id="3_font"]
-[ext_resource type="Theme" path="res://resource/ui/theme/home_theme.tres" id="home_theme"]
-[ext_resource type="Texture2D" path="res://resource/shader/space/nebula_noise.tres" id="4_nebula"]
+[ext_resource type="PackedScene" path="res://scene/ui/page/menu_base.tscn" id="base"]
+[ext_resource type="PackedScene" path="res://scene/ui/component/menu_entry.tscn" id="entry"]
 
-[sub_resource type="ShaderMaterial" id="SpaceMaterial"]
-shader = ExtResource("2_space")
-shader_parameter/bg_color = Color(0.012, 0.022, 0.058, 1)
-shader_parameter/offset = Vector2(0, 0)
-shader_parameter/bigStarSlow = 2.0
-shader_parameter/mediumStarSlow = 16.666668
-shader_parameter/smallStarSlow = 40.0
-shader_parameter/smallStarAmount = 0.002
-shader_parameter/mediumStarAmount = 0.01
-shader_parameter/bigStarAmount = 0.02
-shader_parameter/bake_scale = 1.0
-shader_parameter/nebula_noise = ExtResource("4_nebula")
-shader_parameter/nebula_tint = Color(0.345, 0.545, 0.82, 1)
-shader_parameter/nebula_strength = 0.28
-shader_parameter/nebula_scale = 1.15
+[sub_resource type="Animation" id="RESET"]
+resource_name = "RESET"
+length = 0.001
+tracks/0/type = "value"
+tracks/0/path = NodePath("Content/Prologue:visible")
+tracks/0/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 1, "values": [false]}
+tracks/1/type = "value"
+tracks/1/path = NodePath("Content/Prologue:modulate:a")
+tracks/1/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/2/type = "value"
+tracks/2/path = NodePath("Content/Stage/Branding/Title:scale")
+tracks/2/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [Vector2(1,1)]}
+tracks/3/type = "value"
+tracks/3/path = NodePath("Content/Stage/Branding/Title:position")
+tracks/3/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [Vector2(0,0)]}
+tracks/4/type = "value"
+tracks/4/path = NodePath("Content/Stage/Branding/Title:modulate:a")
+tracks/4/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/5/type = "value"
+tracks/5/path = NodePath("Content/Stage/Branding/Eyebrow:modulate:a")
+tracks/5/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/6/type = "value"
+tracks/6/path = NodePath("Content/Stage/TopRight:modulate:a")
+tracks/6/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/7/type = "value"
+tracks/7/path = NodePath("Content/Stage/BottomRight:modulate:a")
+tracks/7/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/8/type = "value"
+tracks/8/path = NodePath("Content/Version:modulate:a")
+tracks/8/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/9/type = "value"
+tracks/9/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton:modulate:a")
+tracks/9/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/10/type = "value"
+tracks/10/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton/Description:modulate:a")
+tracks/10/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/11/type = "value"
+tracks/11/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton:position:x")
+tracks/11/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
+tracks/12/type = "value"
+tracks/12/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton:modulate:a")
+tracks/12/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/13/type = "value"
+tracks/13/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton/Description:modulate:a")
+tracks/13/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/14/type = "value"
+tracks/14/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton:position:x")
+tracks/14/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
+tracks/15/type = "value"
+tracks/15/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton:modulate:a")
+tracks/15/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/16/type = "value"
+tracks/16/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton/Description:modulate:a")
+tracks/16/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [1.0]}
+tracks/17/type = "value"
+tracks/17/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton:position:x")
+tracks/17/keys = {"times": PackedFloat32Array(0), "transitions": PackedFloat32Array(1), "update": 0, "values": [0.0]}
 
-[sub_resource type="StyleBoxFlat" id="rpg_normal"]
-content_margin_left = 28.0
-content_margin_top = 18.0
-content_margin_right = 28.0
-content_margin_bottom = 18.0
-bg_color = Color(0.1, 0.28, 0.42, 0.94)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.38, 0.78, 0.96, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+[sub_resource type="Animation" id="intro"]
+resource_name = "intro"
+length = 3.8
+tracks/0/type = "value"
+tracks/0/path = NodePath("Content/Prologue:visible")
+tracks/0/keys = {"times": PackedFloat32Array(0, 1.67), "transitions": PackedFloat32Array(1, 1), "update": 1, "values": [true, false]}
+tracks/1/type = "value"
+tracks/1/path = NodePath("Content/Prologue:modulate:a")
+tracks/1/keys = {"times": PackedFloat32Array(0, 0.38, 1.22, 1.66), "transitions": PackedFloat32Array(-2, 1, -2, 1), "update": 0, "values": [0.0, 1.0, 1.0, 0.0]}
+tracks/2/type = "value"
+tracks/2/path = NodePath("Content/Stage/Branding/Title:scale")
+tracks/2/keys = {"times": PackedFloat32Array(0, 1.64, 2.49), "transitions": PackedFloat32Array(1, 0.35, 1), "update": 0, "values": [Vector2(0.64,0.64), Vector2(0.64,0.64), Vector2(1,1)]}
+tracks/3/type = "value"
+tracks/3/path = NodePath("Content/Stage/Branding/Title:position")
+tracks/3/keys = {"times": PackedFloat32Array(0, 2.48, 3.28), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [Vector2(486,30), Vector2(486,30), Vector2(0,0)]}
+tracks/4/type = "value"
+tracks/4/path = NodePath("Content/Stage/Branding/Title:modulate:a")
+tracks/4/keys = {"times": PackedFloat32Array(0, 1.64, 2.22), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/5/type = "value"
+tracks/5/path = NodePath("Content/Stage/Branding/Eyebrow:modulate:a")
+tracks/5/keys = {"times": PackedFloat32Array(0, 2.95, 3.49), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/6/type = "value"
+tracks/6/path = NodePath("Content/Stage/TopRight:modulate:a")
+tracks/6/keys = {"times": PackedFloat32Array(0, 3.16, 3.64), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/7/type = "value"
+tracks/7/path = NodePath("Content/Stage/BottomRight:modulate:a")
+tracks/7/keys = {"times": PackedFloat32Array(0, 3.16, 3.64), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/8/type = "value"
+tracks/8/path = NodePath("Content/Version:modulate:a")
+tracks/8/keys = {"times": PackedFloat32Array(0, 3.16, 3.64), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/9/type = "value"
+tracks/9/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton:modulate:a")
+tracks/9/keys = {"times": PackedFloat32Array(0, 2.96, 3.41), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/10/type = "value"
+tracks/10/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton/Description:modulate:a")
+tracks/10/keys = {"times": PackedFloat32Array(0, 3.18, 3.58), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/11/type = "value"
+tracks/11/path = NodePath("Content/Stage/MenuScroll/MenuList/ContinueButton:position:x")
+tracks/11/keys = {"times": PackedFloat32Array(0, 2.96, 3.5), "transitions": PackedFloat32Array(1, 0.35, 1), "update": 0, "values": [60.0, 60.0, 0.0]}
+tracks/12/type = "value"
+tracks/12/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton:modulate:a")
+tracks/12/keys = {"times": PackedFloat32Array(0, 3.07, 3.52), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/13/type = "value"
+tracks/13/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton/Description:modulate:a")
+tracks/13/keys = {"times": PackedFloat32Array(0, 3.29, 3.69), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/14/type = "value"
+tracks/14/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgButton:position:x")
+tracks/14/keys = {"times": PackedFloat32Array(0, 3.07, 3.61), "transitions": PackedFloat32Array(1, 0.35, 1), "update": 0, "values": [60.0, 60.0, 0.0]}
+tracks/15/type = "value"
+tracks/15/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton:modulate:a")
+tracks/15/keys = {"times": PackedFloat32Array(0, 3.18, 3.63), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/16/type = "value"
+tracks/16/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton/Description:modulate:a")
+tracks/16/keys = {"times": PackedFloat32Array(0, 3.4, 3.8), "transitions": PackedFloat32Array(1, -2, 1), "update": 0, "values": [0.0, 0.0, 1.0]}
+tracks/17/type = "value"
+tracks/17/path = NodePath("Content/Stage/MenuScroll/MenuList/ChallengeButton:position:x")
+tracks/17/keys = {"times": PackedFloat32Array(0, 3.18, 3.72), "transitions": PackedFloat32Array(1, 0.35, 1), "update": 0, "values": [60.0, 60.0, 0.0]}
 
-[sub_resource type="StyleBoxFlat" id="rpg_pressed"]
-content_margin_left = 28.0
-content_margin_top = 18.0
-content_margin_right = 28.0
-content_margin_bottom = 18.0
-bg_color = Color(0.08, 0.22, 0.34, 1)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.5, 0.84, 0.98, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+[sub_resource type="AnimationLibrary" id="intro_library"]
+_data = {&"RESET": SubResource("RESET"), &"intro": SubResource("intro")}
 
-[sub_resource type="StyleBoxFlat" id="rpg_hover"]
-content_margin_left = 28.0
-content_margin_top = 18.0
-content_margin_right = 28.0
-content_margin_bottom = 18.0
-bg_color = Color(0.16, 0.4, 0.56, 0.96)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.62, 0.9, 1, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="button_focus"]
-content_margin_left = 28.0
-content_margin_top = 14.0
-content_margin_right = 28.0
-content_margin_bottom = 14.0
-bg_color = Color(0, 0, 0, 0)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.95, 0.78, 0.42, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="arcade_normal"]
-content_margin_left = 28.0
-content_margin_top = 14.0
-content_margin_right = 28.0
-content_margin_bottom = 14.0
-bg_color = Color(0.04, 0.07, 0.12, 0.78)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.32, 0.42, 0.54, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="arcade_pressed"]
-content_margin_left = 28.0
-content_margin_top = 14.0
-content_margin_right = 28.0
-content_margin_bottom = 14.0
-bg_color = Color(0.03, 0.05, 0.09, 1)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.45, 0.58, 0.7, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="arcade_hover"]
-content_margin_left = 28.0
-content_margin_top = 14.0
-content_margin_right = 28.0
-content_margin_bottom = 14.0
-bg_color = Color(0.08, 0.12, 0.2, 0.9)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.55, 0.68, 0.8, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[node name="StartPage" type="Control" unique_id=275349076]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+[node name="StartPage" instance=ExtResource("base")]
 script = ExtResource("1_script")
 
-[node name="SpaceBackground" type="ColorRect" parent="." unique_id=2082477171]
-material = SubResource("SpaceMaterial")
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="Content" type="VBoxContainer" parent="." unique_id=2085088754]
-theme = ExtResource("home_theme")
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -490.0
-offset_top = -390.0
-offset_right = 490.0
-offset_bottom = 390.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/separation = 16
-alignment = 1
-
-[node name="Eyebrow" type="Label" parent="Content" unique_id=1398000472]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.38, 0.78, 0.96, 1)
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 24
-text = "THE LOST VOYAGER:A SPACE OPERA RPG"
-horizontal_alignment = 1
-
-[node name="Title" type="Label" parent="Content" unique_id=794327639]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.93, 0.86, 1)
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 96
+[node name="Title" parent="Content/Stage/Branding" index="0"]
 text = "星海浮生记"
-horizontal_alignment = 1
 
-[node name="Lead" type="Label" parent="Content" unique_id=129231855]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.7, 0.79, 0.88, 1)
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 24
-text = "在星区间航行、贸易与作战"
-horizontal_alignment = 1
+[node name="Eyebrow" parent="Content/Stage/Branding" index="1"]
+text = "T H E   L O S T   V O Y A G E R"
 
-[node name="Rule" type="ColorRect" parent="Content" unique_id=1506999670]
-custom_minimum_size = Vector2(0, 2)
+[node name="ContinueButton" parent="Content/Stage/MenuScroll/MenuList" instance=ExtResource("entry")]
 layout_mode = 2
-mouse_filter = 2
-color = Color(0.38, 0.78, 0.96, 0.4)
+title = "继续游戏"
+description = "暂无存档"
+local_action = true
 
-[node name="BrandGap" type="Control" parent="Content" unique_id=760560134]
-custom_minimum_size = Vector2(0, 20)
+[node name="RpgButton" parent="Content/Stage/MenuScroll/MenuList" instance=ExtResource("entry")]
 layout_mode = 2
-mouse_filter = 2
+title = "新游戏"
+description = "从启明港出发，开启新航程"
+local_action = true
 
-[node name="RpgButton" type="Button" parent="Content" unique_id=1044099369]
-custom_minimum_size = Vector2(0, 112)
+[node name="ChallengeButton" parent="Content/Stage/MenuScroll/MenuList" instance=ExtResource("entry")]
 layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.95, 0.97, 1, 1)
-theme_override_colors/font_focus_color = Color(1, 0.97, 0.9, 1)
-theme_override_colors/font_pressed_color = Color(0.86, 0.93, 0.98, 1)
-theme_override_colors/font_hover_color = Color(1, 0.97, 0.9, 1)
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 48
-theme_override_styles/normal = SubResource("rpg_normal")
-theme_override_styles/pressed = SubResource("rpg_pressed")
-theme_override_styles/hover = SubResource("rpg_hover")
-theme_override_styles/focus = SubResource("button_focus")
-text = "进入太空 RPG"
+title = "街机模式"
+description = "三分钟内抵御五波敌舰"
+local_action = true
 
-[node name="RpgHint" type="Label" parent="Content" unique_id=666192587]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.72, 0.82, 1)
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 24
-text = "从启明港出发"
-horizontal_alignment = 1
-
-[node name="ContinueButton" type="Button" parent="Content"]
-layout_mode = 2
-text = "继续 RPG · 读取存档"
-theme_override_font_sizes/font_size = 22
-theme_override_styles/normal = SubResource("arcade_normal")
-theme_override_styles/hover = SubResource("arcade_hover")
-theme_override_styles/focus = SubResource("button_focus")
-clip_text = true
-text_overrun_behavior = 3
-
-[node name="SettingsButton" type="Button" parent="Content"]
-custom_minimum_size = Vector2(0, 64)
-layout_mode = 2
-theme_type_variation = &"SaveSecondary"
-theme_override_font_sizes/font_size = 28
+[node name="TopRight" parent="Content/Stage" index="2"]
 text = "设置"
 
-[node name="SaveFeedback" type="Label" parent="Content"]
+[node name="BottomRight" parent="Content/Stage" index="3"]
+visible = true
+text = "开发者工具"
+
+[node name="Version" type="Label" parent="Content"]
+layout_mode = 0
+offset_left = 80.0
+offset_top = 1090.0
+offset_right = 280.0
+offset_bottom = 1160.0
+theme_override_colors/font_color = Color(0.620, 0.710, 0.792, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+vertical_alignment = 1
+text = ""
+
+[node name="Prologue" type="Label" parent="Content"]
+layout_mode = 0
+offset_left = 100.0
+offset_top = 530.0
+offset_right = 2100.0
+offset_bottom = 670.0
+theme_override_colors/font_color = Color(0.569, 0.812, 0.906, 1)
+theme_override_font_sizes/font_size = 48
+horizontal_alignment = 1
+vertical_alignment = 1
 visible = false
-layout_mode = 2
-autowrap_mode = 3
-theme_override_font_sizes/font_size = 16
+text = "群星之间，航程未尽。"
 
-[node name="ModeGap" type="Control" parent="Content" unique_id=1303257231]
-custom_minimum_size = Vector2(0, 12)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="ChallengeButton" type="Button" parent="Content" unique_id=2002769030]
-custom_minimum_size = Vector2(0, 84)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.82, 0.88, 0.94, 1)
-theme_override_colors/font_focus_color = Color(1, 0.95, 0.83, 1)
-theme_override_colors/font_pressed_color = Color(0.78, 0.84, 0.9, 1)
-theme_override_colors/font_hover_color = Color(1, 0.95, 0.83, 1)
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 36
-theme_override_styles/normal = SubResource("arcade_normal")
-theme_override_styles/pressed = SubResource("arcade_pressed")
-theme_override_styles/hover = SubResource("arcade_hover")
-theme_override_styles/focus = SubResource("button_focus")
-text = "街机模式 · 三分钟挑战"
-
-[node name="Description" type="Label" parent="Content" unique_id=787116056]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.72, 0.82, 1)
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 24
-text = "抵御五波敌舰 · 清波选择强化 · 收集战利品"
+[node name="SaveFeedback" type="Label" parent="Content"]
+layout_mode = 0
+offset_left = 380.0
+offset_top = 1050.0
+offset_right = 1820.0
+offset_bottom = 1166.0
+theme_override_colors/font_color = Color(1, 0.831, 0.467, 1)
+theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
+vertical_alignment = 1
+text = ""
+visible = false
+autowrap_mode = 2
 
-[node name="Controls" type="Label" parent="Content" unique_id=1645013344]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.48, 0.58, 0.68, 1)
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 24
-text = "鼠标瞄准  ·  左键推进  ·  右键刹车 / 倒车  ·  Q W E R 开火"
-horizontal_alignment = 1
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("intro_library")}
 
-[node name="ShowcaseButton" type="Button" parent="Content"]
-custom_minimum_size = Vector2(0, 84)
-layout_mode = 2
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 36
-theme_override_styles/normal = SubResource("arcade_normal")
-theme_override_styles/pressed = SubResource("arcade_pressed")
-theme_override_styles/hover = SubResource("arcade_hover")
-theme_override_styles/focus = SubResource("button_focus")
-text = "性能评测：三阵营混战"
-
-[node name="Developer" type="Button" parent="Content"]
-custom_minimum_size = Vector2(0, 64)
-layout_mode = 2
-theme_override_fonts/font = ExtResource("3_font")
-theme_override_font_sizes/font_size = 28
-theme_override_styles/normal = SubResource("arcade_normal")
-theme_override_styles/pressed = SubResource("arcade_pressed")
-theme_override_styles/hover = SubResource("arcade_hover")
-theme_override_styles/focus = SubResource("button_focus")
-text = "开发者功能"
-
-[connection signal="pressed" from="Content/ShowcaseButton" to="." method="_on_showcase_pressed"]
-[connection signal="pressed" from="Content/RpgButton" to="." method="_on_rpg_pressed"]
-[connection signal="pressed" from="Content/ChallengeButton" to="." method="_on_challenge_pressed"]
-
-[connection signal="pressed" from="Content/ContinueButton" to="." method="_on_continue_pressed"]
-[connection signal="pressed" from="Content/SettingsButton" to="." method="_on_settings_pressed"]
+[connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/ContinueButton" to="." method="_on_continue_pressed"]
+[connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/RpgButton" to="." method="_on_rpg_pressed"]
+[connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/ChallengeButton" to="." method="_on_challenge_pressed"]
+[connection signal="pressed" from="Content/Stage/TopRight" to="." method="_on_settings_pressed"]

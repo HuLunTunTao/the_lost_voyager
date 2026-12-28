@@ -99,9 +99,9 @@ func _run() -> void:
 	SceneManager.change_scene("start_page")
 	await _frames(6)
 	check(current_scene._continue_slot == RpgSaveSlotCatalog.LEGACY_ID
-		and (current_scene.get_node("Content/ContinueButton") as Button).visible,
+		and (current_scene.get_node("Content/Stage/MenuScroll/MenuList/ContinueButton") as Button).visible,
 		"开始页继续入口识别旧版存档")
-	var settings := current_scene.get_node("Content/SettingsButton") as Button
+	var settings := current_scene.get_node("Content/Stage/TopRight") as Button
 	settings.pressed.emit()
 	await _frames(2)
 	var start_settings := root.get_node_or_null("ExternalUi")

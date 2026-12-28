@@ -26,8 +26,8 @@ func _initialize() -> void:
 	var page := home.instantiate() as Control
 	root.add_child(page)
 	current_scene = page
-	_Assert.keep(not (page.get_node_or_null("Content/ChallengeButton") == null), "challenge entry missing", _failures)
-	(page.get_node("Content/ChallengeButton") as Button).pressed.emit()
+	_Assert.keep(not (page.get_node_or_null("Content/Stage/MenuScroll/MenuList/ChallengeButton") == null), "challenge entry missing", _failures)
+	(page.get_node("Content/Stage/MenuScroll/MenuList/ChallengeButton") as Button).pressed.emit()
 	_check_arcade_route.call_deferred()
 
 
@@ -317,8 +317,8 @@ func _run_check() -> void:
 			break
 	_Assert.keep(not (current_scene == null or current_scene.name != "StartPage"), "arcade back button did not return to the start page", _failures)
 	if current_scene != null and current_scene.name == "StartPage":
-		var description := current_scene.get_node("Content/Description") as Label
-		_Assert.keep(description.text.contains("历史最高分 %d" % expected_score), "start page arcade summary missing", _failures)
+		var description := current_scene.get_node("Content/Stage/MenuScroll/MenuList/ChallengeButton/Description") as Label
+		_Assert.keep(description.text.contains("上局 0 分"), "start page arcade summary missing", _failures)
 	ArcadeLeaderboard.clear()
 	_finish()
 

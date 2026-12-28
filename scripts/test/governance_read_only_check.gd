@@ -127,7 +127,7 @@ func _resume() -> void:
 	SceneManager.change_scene("start_page")
 	await _frames(8)
 	var screen := current_scene
-	var btn := screen.get_node_or_null("Content/ContinueButton") as Button
+	var btn := screen.get_node_or_null("Content/Stage/MenuScroll/MenuList/ContinueButton") as Button
 	check(btn != null and btn.visible, "重新启动的标题页识别正常存档")
 	if not btn:
 		return
