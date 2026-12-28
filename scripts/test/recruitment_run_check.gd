@@ -158,7 +158,11 @@ func _run_check() -> void:
 		"cleared wave did not offer upgrade after the prompt", _failures)
 	_Assert.keep(hud._overlay.visible and hud._modal_root.visible and not hud._banner_root.visible,
 		"upgrade overlay not shown after the prompt", _failures)
+	_Assert.keep(PlayerInputService.has_open_modal(),
+		"upgrade overlay should block flight input", _failures)
 	_ground._on_upgrade_selected("hull")
+	_Assert.keep(not PlayerInputService.has_open_modal(),
+		"closing upgrade overlay should release modal input", _failures)
 	_Assert.keep(not (player.hp_max != 1590 or int(_ground.get("_wave")) != 2), "upgrade or next wave failed", _failures)
 	for wave in range(2, 6):
 		var track: StringName = [&"battle", &"surge", &"surge", &"boss"][wave - 2]
@@ -195,6 +199,9 @@ func _run_check() -> void:
 		"final victory stats missing", _failures)
 	_Assert.keep(not hud._exit_button.visible and not hud._zoom_button.visible and not hud._top_bar._nav.visible,
 		"result overlay should hide top bar actions", _failures)
+	_Assert.keep(PlayerInputService.has_open_modal()
+		and PlayerInputService.current_mode() == PlayerInputService.InputMode.UI_MODAL,
+		"result overlay should block flight input", _failures)
 	_Assert.keep(AudioManager.music.state == &"victory", "victory cue", _failures)
 	# 冻结后的飞船不能残留在推进声源登记里，也不能被音频服务反复重新分配并重播引擎起音。
 	var world := AudioManager.world
@@ -231,6 +238,26 @@ func _run_check() -> void:
 		"comment was not saved to the leaderboard", _failures)
 	_Assert.keep(hud._record_note.text == "留言已保存 · 新纪录！排行榜第 1 名" and hud._comment_submit.text == "已保存",
 		"comment save feedback missing", _failures)
+	# 触控链路：点入留言框后不该直接弹被遮住的键盘，而是打开顶部编辑条并预填当前留言。
+	PlayerInputService.set_prompt_device(InputPrompt.Device.TOUCH)
+	hud._comment_input.grab_focus()
+	await process_frame
+	await process_frame
+	_Assert.keep(hud._touch_editor.visible and not hud._comment_input.has_focus()
+		and hud._touch_comment_input.text == "五波全清测试留言"
+		and hud._touch_comment_count.text == "8/%d" % ArcadeLeaderboard.MAX_COMMENT_LENGTH,
+		"touch comment editor should open on focus with existing comment and count", _failures)
+	_Assert.keep(hud.comment_text() == "五波全清测试留言", "touch comment editor text not committed to HUD", _failures)
+	hud._touch_comment_input.text = "触控留言测试"
+	hud._on_touch_comment_done()
+	await process_frame
+	records = ArcadeLeaderboard.list_records()
+	_Assert.keep(not hud._touch_editor.visible and not records.is_empty()
+		and String(records[0].get("comment", "")) == "触控留言测试",
+		"touch comment editor did not save and close", _failures)
+	PlayerInputService.set_prompt_device(InputPrompt.Device.KEYBOARD)
+	hud._comment_input.text = "五波全清测试留言"
+	hud._comment_input.text_submitted.emit(hud._comment_input.text)
 	# 再玩一次：留言仍然保留；超时失败也会作为第二局入榜。
 	var previous_id := _ground.get_instance_id()
 	hud.replay_requested.emit()
@@ -243,6 +270,8 @@ func _run_check() -> void:
 	if replayed == null or replayed.get_instance_id() == previous_id or int(replayed.get("_wave")) != 1:
 		_failures.append("replay button did not restart the run")
 	else:
+		_Assert.keep(not PlayerInputService.has_open_modal(),
+			"replay should release the result overlay modal", _failures)
 		replayed.set("_time_left", 0.0)
 		for _i in 5:
 			await process_frame

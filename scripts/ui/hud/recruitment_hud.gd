@@ -4,8 +4,11 @@ extends ShipAmmoHud
 ## 街机 HUD 只负责状态刷新、显隐和动画；所有控件、布局与主题来自 recruitment_hud.tscn、
 ## rpg_top_bar.tscn 与 hud_theme.tres。
 const RpgTopBar := preload("res://scripts/ui/hud/rpg_top_bar.gd")
+const ArcadeLeaderboard := preload("res://scripts/arcade/arcade_leaderboard.gd")
 const MODAL_FADE := 0.18
 const MODAL_POP := 0.24
+## 结算与强化面板存在期间压住飞行输入，隐藏触控摇杆并阻止误触开火。
+const MODAL_ID := &"arcade_overlay"
 
 signal upgrade_selected(upgrade_id: String)
 signal replay_requested
@@ -44,6 +47,11 @@ signal comment_submitted(comment: String)
 @onready var _result_buttons: HBoxContainer = $ModalSafeRoot/Modal/Content/ResultButtons
 @onready var _replay_button: Button = $ModalSafeRoot/Modal/Content/ResultButtons/Replay
 @onready var _home_button: Button = $ModalSafeRoot/Modal/Content/ResultButtons/Home
+@onready var _touch_editor: Control = $TouchCommentEditor
+@onready var _touch_comment_input: LineEdit = $TouchCommentEditor/Panel/Row/CommentEdit
+@onready var _touch_comment_count: Label = $TouchCommentEditor/Panel/Row/CommentCount
+@onready var _touch_cancel: Button = $TouchCommentEditor/Panel/Row/Cancel
+@onready var _touch_done: Button = $TouchCommentEditor/Panel/Row/Done
 
 var _offer_buttons: Array[Button] = []
 var _stat_values: Array[Label] = []
@@ -51,6 +59,7 @@ var _offers: Array[Dictionary] = []
 var _motion: Tween
 var _banner_motion: Tween
 var _record_rank := 0
+var _modal_pushed := false
 
 
 func _ready() -> void:
@@ -66,10 +75,24 @@ func _ready() -> void:
 	_comment_submit.pressed.connect(_submit_comment)
 	_comment_input.text_submitted.connect(func(_text: String) -> void: _submit_comment())
 	_comment_input.text_changed.connect(func(_text: String) -> void: _comment_submit.text = "保存留言")
+	# 触控设备上不直接弹出被键盘遮住的游戏内输入框，统一改为顶部编辑条。
+	_comment_input.virtual_keyboard_show_on_focus = false
+	_comment_input.focus_entered.connect(_on_comment_input_focus_entered)
+	_touch_cancel.pressed.connect(_close_touch_comment_editor)
+	_touch_done.pressed.connect(_on_touch_comment_done)
+	_touch_comment_input.text_changed.connect(_on_touch_comment_changed)
+	_touch_comment_input.text_submitted.connect(func(_text: String) -> void: _on_touch_comment_done())
 	SafeArea.safe_rect_changed.connect(_layout_modal_root)
 	SafeArea.safe_rect_changed.connect(_layout_banner)
+	SafeArea.safe_rect_changed.connect(_layout_touch_editor)
 	_layout_modal_root()
 	_layout_banner()
+	_layout_touch_editor()
+
+
+func _exit_tree() -> void:
+	_close_touch_comment_editor()
+	_pop_modal()
 
 
 func set_run_status(seconds_left: float, wave: int, total_waves: int, enemies_left: int, kills: int, attack_bonus: int) -> void:
@@ -156,6 +179,7 @@ func hide_upgrades() -> void:
 ## record 由 Ground 写入：recorded 是否成功入榜、rank 名次（从 1 开始）、comment 已存留言。
 func show_result(title: String, detail: String, won: bool, stats: Array[Dictionary], record: Dictionary = {}) -> void:
 	_offers.clear()
+	_close_touch_comment_editor()
 	hide_wave_clear()
 	_top_bar.set_nav_visible(false)
 	_exit_button.visible = false
@@ -212,6 +236,8 @@ func show_comment_status(ok: bool, rank: int) -> void:
 
 
 func comment_text() -> String:
+	if _touch_editor != null and _touch_editor.visible and _touch_comment_input != null:
+		return _touch_comment_input.text
 	return _comment_input.text if _comment_input != null else ""
 
 
@@ -233,6 +259,64 @@ func _set_record_note(text: String, danger: bool) -> void:
 
 func _submit_comment() -> void:
 	comment_submitted.emit(_comment_input.text)
+
+
+func _on_comment_input_focus_entered() -> void:
+	if not _comment_input.editable or not _uses_touch_comment_flow():
+		return
+	_open_touch_comment_flow.call_deferred()
+
+
+func _uses_touch_comment_flow() -> bool:
+	return OS.has_feature("mobile") or InputPrompt.last_device == InputPrompt.Device.TOUCH
+
+
+## 触控设备统一用贴在屏幕顶部的编辑条，避开系统键盘并完整显示较长留言。
+func _open_touch_comment_flow() -> void:
+	if not is_inside_tree() or _comment_input == null or not _comment_input.editable:
+		return
+	if _touch_editor.visible:
+		return
+	_comment_input.release_focus()
+	_open_touch_comment_editor()
+
+
+func _open_touch_comment_editor() -> void:
+	_touch_comment_input.text = _comment_input.text
+	_on_touch_comment_changed(_touch_comment_input.text)
+	_touch_editor.visible = true
+	_layout_touch_editor()
+	_touch_comment_input.grab_focus.call_deferred()
+	_place_touch_comment_caret.call_deferred()
+
+
+func _place_touch_comment_caret() -> void:
+	if _touch_editor.visible and _touch_comment_input.has_focus():
+		_touch_comment_input.caret_column = _touch_comment_input.text.length()
+
+
+func _on_touch_comment_changed(text: String) -> void:
+	_touch_comment_count.text = "%d/%d" % [text.length(), ArcadeLeaderboard.MAX_COMMENT_LENGTH]
+
+
+func _on_touch_comment_done() -> void:
+	if not _touch_editor.visible or not _comment_input.editable:
+		return
+	var text := ArcadeLeaderboard.sanitize_comment(_touch_comment_input.text)
+	_close_touch_comment_editor()
+	_comment_input.text = text
+	_comment_submit.text = "保存留言"
+	_submit_comment()
+
+
+func _close_touch_comment_editor() -> void:
+	if not is_instance_valid(_touch_editor) or not _touch_editor.visible:
+		return
+	_touch_editor.visible = false
+	if _touch_comment_input != null:
+		_touch_comment_input.release_focus()
+	if OS.has_feature("mobile"):
+		DisplayServer.virtual_keyboard_hide()
 
 
 func _hide_enemy_indicator() -> void:
@@ -260,6 +344,7 @@ func _set_modal_size(half_width: float, half_height: float) -> void:
 
 
 func _show_overlay() -> void:
+	_push_modal()
 	_overlay.visible = true
 	_modal_root.visible = true
 
@@ -267,11 +352,28 @@ func _show_overlay() -> void:
 func _hide_overlay() -> void:
 	if _motion != null and _motion.is_valid():
 		_motion.kill()
+	_close_touch_comment_editor()
+	_pop_modal()
 	_overlay.visible = false
 	_overlay.modulate.a = 1.0
 	_modal_root.visible = false
 	_modal.modulate.a = 1.0
 	_modal.scale = Vector2.ONE
+
+
+func _push_modal() -> void:
+	if _modal_pushed or PlayerInputService == null:
+		return
+	_modal_pushed = true
+	PlayerInputService.push_modal(MODAL_ID)
+
+
+func _pop_modal() -> void:
+	if not _modal_pushed:
+		return
+	_modal_pushed = false
+	if PlayerInputService != null:
+		PlayerInputService.pop_modal(MODAL_ID)
 
 
 func _animate_modal_in(with_offers: bool) -> void:
@@ -308,6 +410,11 @@ func _animate_modal_in(with_offers: bool) -> void:
 func _layout_modal_root(_rect: Rect2 = Rect2()) -> void:
 	if is_instance_valid(_modal_root):
 		SafeArea.apply_offsets(_modal_root, Vector4.ZERO)
+
+
+func _layout_touch_editor(_rect: Rect2 = Rect2()) -> void:
+	if is_instance_valid(_touch_editor):
+		SafeArea.apply_offsets(_touch_editor, Vector4.ZERO)
 
 
 func _layout_banner(_rect: Rect2 = Rect2()) -> void:
