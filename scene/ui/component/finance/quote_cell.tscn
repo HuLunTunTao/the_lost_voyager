@@ -1,7 +1,0 @@
-[gd_scene load_steps=1 format=3]
-
-
-[node name="QuoteCell" type="Label"]
-size_flags_horizontal = 3
-autowrap_mode = 3
-theme_override_font_sizes/font_size = 19

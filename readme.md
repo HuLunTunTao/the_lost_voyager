@@ -56,10 +56,10 @@
 | [![组织与权力 · 行政概况](docs/images/voyager/tablet-government.webp)](docs/images/voyager/tablet-government.webp) | [![区域治理 · 启明港](docs/images/voyager/tablet-governance.webp)](docs/images/voyager/tablet-governance.webp) |
 | 查看启明星域政府的辖区，以及直属和下属的军事力量。 | 查看税率、公共金库余额和近期税收变化。 |
 
-| 大宗行情 · 各站报价 | 货运航次 · 盈亏明细 |
+| 大宗行情 · 跑商比价 | 货运航次 · 盈亏明细 |
 | :---: | :---: |
-| [![大宗行情 · 各站报价](docs/images/voyager/tablet-commodities.webp)](docs/images/voyager/tablet-commodities.webp) | [![货运航次 · 盈亏明细](docs/images/voyager/tablet-voyages.webp)](docs/images/voyager/tablet-voyages.webp) |
-| 出发前，比较各空间站的买入价、税后卖价和库存。 | 按船名、航线或货物查找航次，核对每趟运输的收入、成本和利润。 |
+| [![大宗行情 · 跑商比价](docs/images/voyager/tablet-commodities.webp)](docs/images/voyager/tablet-commodities.webp) | [![货运航次 · 盈亏明细](docs/images/voyager/tablet-voyages.webp)](docs/images/voyager/tablet-voyages.webp) |
+| 每类商品列出最佳价差路线，可查看选中商品在所有行情站的买入价、税后卖价和库存。 | 按船名、航线或货物查找航次，核对每趟运输的收入、成本和利润。 |
 
 ## RPG 模式 · 太空战斗
 

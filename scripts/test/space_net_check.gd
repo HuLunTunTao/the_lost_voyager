@@ -59,6 +59,70 @@ func _run() -> void:
 		if index == 1:
 			check(panel.eye.chart.company == panel.eye.subject, "中心实体未绑定")
 			await _navigation(panel.eye)
+		if index == 2:
+			var market_ui := panel.market
+			check(market_ui._opportunities.size() > 0 and market_ui._shown.size() > 0, "大宗行情通未列出跑商机会")
+			check(market_ui._shown.size() <= CommodityPage.MAX_OPPORTUNITIES, "跑商机会超出展示上限")
+			check(market_ui._opportunity_cards.size() == market_ui._shown.size(), "跑商机会行数不符")
+			var positive_only := true
+			for opportunity: Dictionary in market_ui._shown:
+				if int(opportunity["spread"]) <= 0:
+					positive_only = false
+			check(positive_only, "跑商机会混入非正价差")
+			var shown_commodities := {}
+			for opportunity: Dictionary in market_ui._shown:
+				shown_commodities[opportunity["commodity"]] = true
+			check(shown_commodities.size() == market_ui._shown.size(), "跑商机会应按商品去重")
+			var default_selected := market_ui._selected
+			market_ui.select_commodity(&"red_iron_ore")
+			var quote_rows := market_ui.get_node("%QuoteRows")
+			var expected_quotes := 0
+			for sid in state.markets:
+				var quote_market := state.market_for(StringName(sid)) as StationMarketState
+				if quote_market != null and quote_market.has_commodity(&"red_iron_ore"):
+					expected_quotes += 1
+			check(default_selected != &"" and quote_rows.get_child_count() == expected_quotes, "选中商品未列全所有挂牌站")
+			check(
+				quote_rows.get_node_or_null("Quote_pier_seven") != null
+				and quote_rows.get_node_or_null("Quote_silver_ring") != null,
+				"非主站市场被漏掉"
+			)
+			var selected_title := market_ui.get_node("%QuoteSelected") as Label
+			check(
+				selected_title.text == state.commodities[&"red_iron_ore"].display_name
+				and market_ui._selected == &"red_iron_ore",
+				"选中商品标题未更新"
+			)
+			check(market_ui._best_route_for(&"red_iron_ore").get("spread", 0) > 0, "选中商品未给出最优路线")
+			await _frames(1)
+			check(panel.page.size.y <= panel.scroller.size.y + 1, "行情页仍有整页纵向滚动")
+			var opportunity_panel := market_ui.get_node("Body/Columns/Opportunities") as Control
+			var quote_panel := market_ui.get_node("Body/Columns/Quotes") as Control
+			var routes_panel := market_ui.get_node("Body/Routes") as Control
+			var fixed_rects := [
+				opportunity_panel.get_rect(),
+				quote_panel.get_rect(),
+				routes_panel.get_rect(),
+				market_ui.get_rect(),
+			]
+			for scroll_name in ["%OpportunityScroll", "%QuoteScroll", "%TrafficScroll"]:
+				check(market_ui.get_node(scroll_name) is ScrollContainer, "内容滚动容器缺失 " + scroll_name)
+			var quote_scroll := market_ui.get_node("%QuoteScroll") as ScrollContainer
+			check(
+				(quote_scroll.get_child(0) as Control).size.y > quote_scroll.size.y,
+				"站点报价内容未在模块内滚动"
+			)
+			market_ui.select_commodity(&"freight_component")
+			await _frames(1)
+			check(
+				[
+					opportunity_panel.get_rect(),
+					quote_panel.get_rect(),
+					routes_panel.get_rect(),
+					market_ui.get_rect(),
+				] == fixed_rects,
+				"切换商品后模块位置或尺寸变化"
+			)
 		state.advance_time(12)
 		await _frames()
 	panel._inspect(&"startup")

@@ -62,6 +62,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 10
 size_flags_horizontal = 3
+size_flags_vertical = 3
 
 [node name="Exchange" parent="Scroll/Pages" instance=ExtResource("2")]
 unique_name_in_owner = true
@@ -75,6 +76,7 @@ visible = false
 [node name="Market" parent="Scroll/Pages" instance=ExtResource("4")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 3
 visible = false
 
 [node name="Ticker" type="Label" parent="."]
