@@ -5,6 +5,8 @@ signal navigate(request: TabletOpenRequest)
 signal notice(text: String)
 signal jump_requested(target: StringName)
 
+const _Defense := preload("res://scripts/rpg/rpg_defense.gd")
+
 ## 设备安装的应用，顺序决定新会话的桌面初始排列。
 @export var installed: Array[TabletAppDefinition] = []
 var definitions: Dictionary = {}
@@ -24,6 +26,7 @@ func setup(s: UniverseState, parent: PanelContainer, opts: Dictionary) -> void:
 	state = s
 	session = s.tablet
 	definitions[&"organization"] = preload("res://resource/ui/tablet/apps/organization.tres")
+	definitions[&"defense"] = preload("res://resource/ui/tablet/apps/defense.tres")
 	host = parent
 	options = opts
 	for definition in installed:
@@ -121,6 +124,8 @@ func open(req: TabletOpenRequest) -> void:
 		view.open_request(req)
 	if id == &"codex" and (not req.subject.is_empty() or req.page != &""):
 		view.apply_request(req)
+	if id == &"defense" and (not req.subject.is_empty() or not req.page.is_empty() or not req.well_id.is_empty()):
+		view.open_request(req)
 	if not req.subject.is_empty():
 		match id:
 			&"organization":
@@ -181,6 +186,11 @@ func _create(id: StringName) -> Control:
 			view.visuals = _visual_service()
 			view.state = state
 			view.navigate.connect(navigate.emit)
+		&"defense":
+			# 绑定世界运行时注入的权威 defense；未注入时才回退 RpgDefense.of 的 meta/临时实例。
+			view.bind(state, _Defense.of(state))
+			view.navigate.connect(navigate.emit)
+			view.notice.connect(notice.emit)
 		&"profile", &"quest":
 			view._state = state
 			view.navigate.connect(navigate.emit)

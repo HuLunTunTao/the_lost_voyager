@@ -13,6 +13,8 @@ func _run() -> void:
 		var id := StringName("freight%d" % i)
 		fleet.add(s, id, str(id), &"qiming_commerce", &"qiming_hub", 10)
 		var c: ConvoyState = fleet.ships[id]
+		# 真实跨井航次夹具：从赤铁矿带驶入启明港；仅设合法起讫井，保留无分站字段的旧表现路径。
+		c.origin = &"red_iron_belt"
 		c.destination = c.well
 		c.phase = ConvoyState.Phase.INBOUND
 		c.remaining = ConvoyState.LEG

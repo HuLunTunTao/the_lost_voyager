@@ -424,11 +424,16 @@ func _return_home() -> void:
 		await get_tree().process_frame
 	else:
 		await RenderingServer.frame_post_draw
-	var result := RpgSession.autosave("返回标题前自动保存", false)
-	if result.ok:
-		await RpgSession.capture_autosave_thumbnail(String(result.slot_id))
-	else:
-		push_warning("返回标题前自动存档失败：" + result.reason)
+	# 返回标题前退出任何 RPG 多人房间（房主停服并断开客户端；客户端断开并清理只读视图）。
+	RpgSession.leave_net_room("return_to_home")
+	var had_state := RpgSession.state != null
+	var result := {"ok": false}
+	if had_state:
+		result = RpgSession.autosave("返回标题前自动保存", false)
+		if bool(result.get("ok", false)):
+			await RpgSession.capture_autosave_thumbnail(String(result.get("slot_id", "")))
+		else:
+			push_warning("返回标题前自动存档失败：" + String(result.get("reason", "")))
 	var changed := SceneManager.change_scene("start_page")
 	if changed != OK:
 		_busy = false
@@ -439,7 +444,7 @@ func _return_home() -> void:
 	_scene_replaced = true
 	close_panel()
 	get_tree().paused = false
-	if not result.ok:
+	if had_state and not bool(result.get("ok", false)):
 		NotificationService.show("自动存档失败；本次未保存进度未写入磁盘", "", 4.5, NotificationHud.Style.NEUTRAL)
 
 func _close() -> void:

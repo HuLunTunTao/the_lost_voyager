@@ -5,6 +5,7 @@ extends "res://scripts/test/automated_check_tree.gd"
 ## 3 重力井跃迁、动态库存定价、WeaponSlot 跨类型与规格拒装、换舰、NpcEscort 僚机护航与干净退出。
 
 const _Assert := preload("res://scripts/test/check_assert.gd")
+const _BattleScope := preload("res://scripts/entity/battle_scope.gd")
 
 var _failures: PackedStringArray = []
 
@@ -272,7 +273,24 @@ func _run_all() -> void:
 	var equip_heavy := state.buy_and_equip_weapon(&"heavy_railgun", 3)
 	_Assert.keep(bool(equip_heavy.get("ok", false)), "battlecruiser should accept HEAVY railgun", _failures)
 
-	# 7. 跃迁到碎星边缘 -> 检验巡洋舰 + 僚机 + 3 海盗生成及赏金结算
+	# 7. 跃迁到碎星边缘 -> 检验巡洋舰 + 僚机；海盗只来自防务预先建档（不再进井现刷），赏金按真实受击归因。
+	# 进井前在未观测的碎星边缘预置 3 艘防务海盗舰（2 个海盗团 + 1 艘同团增援），并把血量提高避免站炮在断言前抢杀。
+	var defense: RpgDefense = state.defense
+	var crew_a: Dictionary = defense.register_pirate(state, &"recruit", &"shattered_rim")
+	_Assert.keep(bool(crew_a.get("ok", false)), "failed to pre-register defense pirate crew in shattered_rim", _failures)
+	var pirate_org: StringName = StringName(crew_a.get("org_id", &""))
+	# 同团增援到 3 艘（首次建档后区域进入整备冷却，不能同 tick 再建第二团）。
+	for extra in [&"pirate_ship_extra_1", &"pirate_ship_extra_2"]:
+		defense.register_ship(state, extra, {"org": pirate_org, "name": "海盗团增援艇", "class": &"fighter",
+			"armed": true, "hp": 3000, "max_hp": 3000, "well": &"shattered_rim", "station": &"", "state": &"station"})
+	var expected_pirate_keys: Array[StringName] = []
+	for sid in defense.org_ships(pirate_org):
+		defense.set_ship_state(state, sid, &"station", {"hp": 3000, "max_hp": 3000})
+		expected_pirate_keys.append(sid)
+	_Assert.keep(expected_pirate_keys.size() == 3, "expected 3 pre-registered pirate ships, got %d" % expected_pirate_keys.size(), _failures)
+	# 旧危险度仍被拉高，仅用于确认进井逻辑不再读取它现刷海盗。
+	state.set_danger(&"shattered_rim", 7)
+	var credits_before_pirates := state.credits
 	RpgSession.enter_gravity_well(&"shattered_rim", &"jump_gate")
 	var rim_ground := await _wait_for_scene("GravityWellGround") as GravityWellGround
 	_Assert.keep(rim_ground != null and state.current_well_id == &"shattered_rim", "failed to jump to shattered_rim", _failures)
@@ -282,17 +300,27 @@ func _run_all() -> void:
 	_check_nebula(rim_ground, state.current_well())
 	_Assert.keep(rim_player is BattlecruiserShip, "player did not spawn as BattlecruiserShip after buying it", _failures)
 	_Assert.keep(rim_ground.get_wingmates().size() == 1, "wingmate did not follow to shattered_rim", _failures)
-	_Assert.keep(rim_ground.get_pirates().size() == 3, "expected 3 pirates in shattered_rim, got %d" % rim_ground.get_pirates().size(), _failures)
-
-	# 模拟击毁 3 艘海盗，触发任务完成并结清赏金
 	var pirates := rim_ground.get_pirates().duplicate()
+	_Assert.keep(pirates.size() == expected_pirate_keys.size() and not expected_pirate_keys.is_empty(),
+		"expected %d pre-registered defense pirates in shattered_rim, got %d" % [expected_pirate_keys.size(), pirates.size()], _failures)
+	var spawned_keys: Array[StringName] = []
+	for pirate in pirates:
+		if is_instance_valid(pirate):
+			spawned_keys.append(_BattleScope.entity_id_of(pirate))
+	for key in expected_pirate_keys:
+		_Assert.keep(spawned_keys.has(key), "pre-registered pirate %s not materialized in well" % String(key), _failures)
+
+	# 玩家真实受击归因击毁 3 艘海盗：任务完成，信用点只在交付赏金时增加 1400（无每艘 65 直接发奖）。
 	for pirate in pirates:
 		if is_instance_valid(pirate) and not pirate.is_dead:
-			CombatDamage.apply_to(pirate, 999999.0, CombatDamage.Type.UNTYPED)
+			CombatDamage.apply_to(pirate, 999999.0, CombatDamage.Type.KINETIC,
+				_BattleScope.make_source(&"projectile", rim_player, 0, {"attacker_key": &"player", "weapon": &"测试"}))
 	await process_frame
-	_Assert.keep(state.quest_for(&"quest_rim_pirates").status == RpgQuestState.Status.READY_TO_TURN_IN, "pirate bounty quest should be ready after 3 kills", _failures)
+	_Assert.keep(state.credits == credits_before_pirates, "pirate kills must not grant direct salvage credits: %d -> %d" % [credits_before_pirates, state.credits], _failures)
+	_Assert.keep(state.quest_for(&"quest_rim_pirates").status == RpgQuestState.Status.READY_TO_TURN_IN, "pirate bounty quest should be ready after 3 attributed kills", _failures)
 	var bounty_res := state.turn_in_quest(&"quest_rim_pirates")
 	_Assert.keep(bool(bounty_res.get("ok", false)), "failed to turn in quest_rim_pirates", _failures)
+	_Assert.keep(state.credits == credits_before_pirates + 1400, "pirate bounty payout should be exactly quest reward 1400: got %d" % (state.credits - credits_before_pirates), _failures)
 
 	_finish()
 

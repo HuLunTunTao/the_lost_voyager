@@ -6,6 +6,8 @@ extends Node
 var state: UniverseState = null:
 	set(value):
 		if state == value: return
+		if _net_runtime != null and is_instance_valid(_net_runtime) and _net_runtime.is_room_active():
+			_net_runtime.leave_room("state_replaced")
 		if state: reset_debug_time_scale()
 		if state and state.tablet.messages.posted.is_connected(_on_message_posted):
 			state.tablet.messages.posted.disconnect(_on_message_posted)
@@ -24,6 +26,11 @@ var _debug_previous_scale := 1.0
 var _debug_step_frame := -1
 var _debug_step_active := false
 var _thumbnail_requests: Dictionary = {}
+## 正常 RPG 多人房间运行时（按需创建为子节点；不加入 project.godot 自动加载表）。
+const NetRuntimeScript := preload("res://scripts/net/rpg_net_runtime.gd")
+var _net_runtime: Node = null
+## 入房客户端标记：RpgSession._process 不再推进本地世界（客户端不持有/不推进权威世界）。
+var net_client_active: bool = false
 
 
 func visual_service() -> WellVisualService:
@@ -68,6 +75,34 @@ func _on_message_posted(row: Dictionary) -> void:
 	NotificationService.show(row.text, "", 4.5 if was_pending else 3.2, style, false, request, still_applies, row)
 
 
+func net_runtime() -> Node:
+	if _net_runtime == null or not is_instance_valid(_net_runtime):
+		_net_runtime = NetRuntimeScript.new()
+		_net_runtime.name = "NetRuntime"
+		add_child(_net_runtime)
+	return _net_runtime
+
+## 仅在房间处于开启/已加入状态时返回运行时，否则返回 null（单机调用方据此走进程内命令接口）。
+func net_runtime_or_null() -> Node:
+	if _net_runtime != null and is_instance_valid(_net_runtime) and _net_runtime.is_room_active():
+		return _net_runtime
+	return null
+
+func net_mode() -> StringName:
+	if _net_runtime != null and is_instance_valid(_net_runtime):
+		return _net_runtime.mode
+	return &"off"
+
+func host_net_room(opts: Dictionary = {}) -> Dictionary:
+	return net_runtime().host_room(opts)
+
+func join_net_room(address: String, port_number: int, operator: String, token: String = "", opts: Dictionary = {}) -> Dictionary:
+	return net_runtime().join_room(address, port_number, operator, token, opts)
+
+func leave_net_room(reason: String = "user") -> void:
+	if _net_runtime != null and is_instance_valid(_net_runtime):
+		_net_runtime.leave_room(reason)
+
 func _exit_tree() -> void:
 	reset()
 
@@ -79,6 +114,7 @@ func ensure_state() -> UniverseState:
 
 
 func reset() -> void:
+	leave_net_room("reset")
 	reset_debug_time_scale()
 	state = null
 
@@ -198,6 +234,8 @@ func load_slot(slot_id: String) -> Dictionary:
 func _enter_loaded_state(result: Dictionary) -> Dictionary:
 	if not result.ok: return result
 	var next: UniverseState = result.state
+	if next.world != null and next.world.has_method("enable_convoy_authority"):
+		next.world.enable_convoy_authority(true)
 	var dock := next.get_station(next.docked_station_id)
 	var previous_state := state
 	state = next
@@ -221,6 +259,8 @@ func start_new_session(start_docked: bool = true) -> void:
 	# 先把黑幕交到屏幕上，新局的商品、市场和配装构建才不会卡在开始页。
 	SceneManager.begin_presented_change()
 	var next := UniverseState.create_new()
+	if next.world != null and next.world.has_method("enable_convoy_authority"):
+		next.world.enable_convoy_authority(true)
 	var result := SceneManager.change_scene("station_interior") if start_docked else SceneManager.change_world_scene(next.current_well_id,next)
 	if result != OK:
 		SceneManager.cancel_presented_change()
@@ -382,6 +422,9 @@ func _process(delta: float) -> void:
 		reset_debug_time_scale()
 		return # Discard this frame's already scaled delta.
 	if state == null or get_tree().paused or _debug_step_active or _debug_step_frame==Engine.get_process_frames():
+		return
+	# 入房客户端只接收权威端下发的快照；本地不推进任何世界时钟/服务/经济。
+	if net_client_active:
 		return
 	var scene := get_tree().current_scene
 	if scene is GravityWellGround or scene is StationInterior:

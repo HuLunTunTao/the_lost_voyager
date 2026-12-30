@@ -60,6 +60,8 @@ const _Roster := preload("res://scripts/ground/combat_roster.gd")
 
 var _hostile_candidates: Array[Ship] = []
 var _hostile_tick: int = -1
+## 多井宿主手动步计数：不依赖全局 Engine.get_physics_frames()，否则同一引擎帧内多次宿主步不会刷新目标。
+var _battle_step: int = 0
 var _station_extent: float = -1.0
 var _max_engage: float = -1.0
 var _roster = null
@@ -131,7 +133,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not auto_restore or restore_interval <= 0.0:
+	if BattleScope.is_manual(self) or not auto_restore or restore_interval <= 0.0:
 		return
 	_restore_acc += delta
 	if _restore_acc < restore_interval:
@@ -141,7 +143,19 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if BattleScope.is_manual(self):
+		return
 	_refresh_hostile_if_due()
+
+
+## 多井宿主固定步：刷新敌舰缓存后推进本站每座炮台。
+func step_battle(delta: float) -> void:
+	if BattleScope.is_manual(self):
+		_battle_step += 1
+	_refresh_hostile_if_due()
+	for child in get_children():
+		if child is StationTurret:
+			(child as StationTurret).step_battle(delta)
 
 
 func try_auto_restore() -> bool:
@@ -193,7 +207,7 @@ func nearest_hostile_for(turret: StationTurret) -> Ship:
 
 
 func _refresh_hostile_if_due() -> void:
-	var tick := Engine.get_physics_frames()
+	var tick := _battle_step if BattleScope.is_manual(self) else Engine.get_physics_frames()
 	if _hostile_tick >= 0 and tick - _hostile_tick < HOSTILE_REFRESH_EVERY:
 		return
 	_refresh_hostile_candidates()

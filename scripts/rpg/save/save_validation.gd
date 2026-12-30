@@ -11,6 +11,19 @@ static func check(s: UniverseState) -> String:
 		return "时钟"
 	if not is_finite(s.camera_zoom) or s.camera_zoom<CameraZoom.MIN or s.camera_zoom>CameraZoom.MAX:
 		return "镜头缩放"
+	if s.trade_policy==null or s.defense==null or s.world==null:
+		return "脚本服务缺失"
+	if s.trade_policy.tick()<0 or s.defense.tick<0 or int(s.world.last_tick())<0:
+		return "脚本服务时钟"
+	if s.host_session == null or not s.host_session.has_method("validate_state"):
+		return "房主会话快照缺失"
+	var host_issue: String = s.host_session.validate_state(s)
+	if not host_issue.is_empty():
+		return "房主会话快照"
+	for region_id in s.governance.regions:
+		var policy_region := s.governance.regions[region_id] as RegionalState
+		if policy_region!=null and not (policy_region.protect_trade is bool):
+			return "保护贸易政策"
 	if not s.get_well(s.current_well_id) or not s.active_loadout():
 		return "当前位置或舰船"
 	if not s.docked_station_id.is_empty():

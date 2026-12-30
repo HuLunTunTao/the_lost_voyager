@@ -1,9 +1,25 @@
 extends "res://scripts/test/automated_check_tree.gd"
 
+const _Scope := preload("res://scripts/entity/battle_scope.gd")
 var failures := 0
 
 func _initialize() -> void:
 	_run.call_deferred()
+
+## 从当前前景宿主与 WorldRuntime 查询真实受管商船实体（不再读旧 ConvoyTraffic.live 装饰表）。
+func _host_convoy(ground: GravityWellGround, id: StringName) -> Ship:
+	if ground == null or not is_instance_valid(ground):
+		return null
+	var host: Variant = ground.battle_host()
+	if host == null:
+		return null
+	for item in host.ships():
+		if not is_instance_valid(item):
+			continue
+		var ship := item as Ship
+		if ship != null and not ship.is_dead and _Scope.entity_id_of(ship) == id:
+			return ship
+	return null
 
 func check(ok: bool, message: String) -> void:
 	if not ok:
@@ -184,8 +200,14 @@ func _run() -> void:
 	state.advance_time(12)
 	await _frames()
 	var c: ConvoyState = state.economy.fleet.ships.express1
-	check(c.physical, "未物化")
-	var ship: Ship = ground._traffic.live.express1
+	var info: Dictionary = state.world.ship_info_for("convoy:express1")
+	var ship: Ship = _host_convoy(ground, c.id)
+	check(c.physical and ship != null, "未物化")
+	check(String(info.get("location", "")) == "flying"
+		and int(info.get("well", 0)) == state.world.well_native_id(&"qiming_hub"), "原生世界未记录井内飞行")
+	if ship == null:
+		finish_check(1)
+		return
 	ground.open_tablet(&"finance")
 	await _frames()
 	ground.get_player_ship().hit(1)
@@ -193,14 +215,33 @@ func _run() -> void:
 	ship.hit(25)
 	await _frames()
 	var hp := ship.hp
+	check(c.hp == hp, "受击未同步到商船权威状态")
 	RpgSession.enter_gravity_well(&"red_iron_belt")
 	await _frames()
-	check(not c.physical and c.hp == hp and c.airborne(), "离井丢失船体状态")
+	ground = current_scene as GravityWellGround
+	var leave_info: Dictionary = state.world.ship_info_for("convoy:express1")
+	var leave_pos := Vector2(float(leave_info.get("x", 0.0)), float(leave_info.get("y", 0.0)))
+	check(_host_convoy(ground, c.id) == null and c.hp == hp and c.airborne(), "离井丢失船体状态")
+	check(String(leave_info.get("location", "")) == "flying"
+		and int(leave_info.get("well", 0)) == state.world.well_native_id(&"qiming_hub"), "离井后原生世界未继续推进")
+	for i in 6:
+		await process_frame
+	var later_info: Dictionary = state.world.ship_info_for("convoy:express1")
+	var later_loc := String(later_info.get("location", ""))
+	var later_pos := Vector2(float(later_info.get("x", 0.0)), float(later_info.get("y", 0.0)))
+	check(later_loc in ["flying", "transit"] and c.hp == hp and c.airborne()
+		and (later_loc == "transit" or later_pos.distance_to(leave_pos) > 0.01), "离井后商船未继续演化")
 	RpgSession.enter_gravity_well(&"qiming_hub")
 	await _frames()
 	ground = current_scene as GravityWellGround
-	ship = ground._traffic.live.express1
-	check(ship.hp == hp and ship.team_id == 0, "回井状态错误")
+	ship = _host_convoy(ground, c.id)
+	var return_info: Dictionary = state.world.ship_info_for("convoy:express1")
+	check(ship != null and ship.hp == hp and ship.team_id == 0, "回井状态错误")
+	check(String(return_info.get("location", "")) == "flying"
+		and int(return_info.get("well", 0)) == state.world.well_native_id(&"qiming_hub"), "折返未找到同一持久商船")
+	if ship == null:
+		finish_check(1)
+		return
 	ground.get_player_ship().position = ship.position + Vector2(0, 200)
 	ground._traffic.raid(c.id, ground.get_player_ship())
 	check(c.targeted and ship.team_id == 2, "未选中商船")
@@ -221,7 +262,9 @@ func _run() -> void:
 	var deadline := state.clock.seconds + 30
 	while c.physical and state.clock.seconds < deadline:
 		await process_frame
-	check(c.phase == ConvoyState.Phase.JUMPING and not c.physical, "商船未能自行驶入星门")
+	var gate_info: Dictionary = state.world.ship_info_for("convoy:express1")
+	check(c.phase == ConvoyState.Phase.JUMPING and not c.physical
+		and String(gate_info.get("location", "")) == "transit", "商船未能自行驶入星门")
 	print("space_net_check failures=", failures, " muted=", AudioServer.is_bus_mute(0))
 	finish_check(1 if failures else 0)
 

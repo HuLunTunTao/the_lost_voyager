@@ -49,14 +49,25 @@ func _layout_width() -> void:
 
 func refresh(state: UniverseState, location: String) -> void:
 	_state = state
-	_location_label.text = location
-	_ship_label.text = String(state.active_ship_info().get("name", "战机"))
+	if _location_label.text != location:
+		_location_label.text = location
+	var ship_name := String(state.active_ship_info().get("name", "战机"))
+	if _ship_label.text != ship_name:
+		_ship_label.text = ship_name
 	_refresh_calendar()
-	_credits_label.text = str(state.credits)
-	_cargo_label.text = "%d / %d" % [state.used_cargo(), state.cargo_capacity()]
-	_fleet_label.text = str(state.recruited_wingmates.size())
-	_quest_label.text = state.active_quest_summary()
-	_quest_label.tooltip_text = _quest_label.text
+	var credits_text := str(state.credits)
+	if _credits_label.text != credits_text:
+		_credits_label.text = credits_text
+	var cargo_text := "%d / %d" % [state.used_cargo(), state.cargo_capacity()]
+	if _cargo_label.text != cargo_text:
+		_cargo_label.text = cargo_text
+	var fleet_text := str(state.recruited_wingmates.size())
+	if _fleet_label.text != fleet_text:
+		_fleet_label.text = fleet_text
+	var quest_text := state.active_quest_summary()
+	if _quest_label.text != quest_text:
+		_quest_label.text = quest_text
+		_quest_label.tooltip_text = quest_text
 
 
 ## 复用顶栏外观给非 RPG 玩法：替换各栏目标题，不改默认布局与主题。

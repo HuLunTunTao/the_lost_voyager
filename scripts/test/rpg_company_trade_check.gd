@@ -1,5 +1,22 @@
 extends "res://scripts/test/enterprise_checks.gd"
 
+const _Scope := preload("res://scripts/entity/battle_scope.gd")
+
+## 从当前前景宿主查询受管商船的真实持久实体（按 entity_id=ConvoyState.id），不再依赖旧 ConvoyTraffic.live。
+func _host_convoy(ground: GravityWellGround, id: StringName) -> Ship:
+	if ground == null or not is_instance_valid(ground):
+		return null
+	var host: Variant = ground.battle_host()
+	if host == null:
+		return null
+	for item in host.ships():
+		if not is_instance_valid(item):
+			continue
+		var ship := item as Ship
+		if ship != null and not ship.is_dead and _Scope.entity_id_of(ship) == id:
+			return ship
+	return null
+
 func _run() -> void:
 	var s := UniverseState.create_new(47,false)
 	var ids := setup_firms(s)
@@ -80,39 +97,50 @@ func _physical() -> void:
 	for i in 7:
 		await process_frame
 	var ground := current_scene as GravityWellGround
-	# 启明港共用接驳口，前船驶离后才会放行同批的下一艘。
-	for frame in 600:
-		if ground._traffic.live.has(ship.id):
+	var node: Ship = null
+	var info: Dictionary = {}
+	# 真实世界权威推进出港：在宿主中按持久 ID 找到真实商船实体（不再由旧 ConvoyTraffic.live 装饰船体承载）。
+	for frame in 900:
+		info = s.world.ship_info_for("convoy:%s" % String(ship.id))
+		node = _host_convoy(ground, ship.id)
+		if node != null and String(info.get("location", "")) == "flying":
 			break
-		await physics_frame
-	check(ground._traffic.live.has(ship.id) and ship.physical,"出港物化")
-	if not ground._traffic.live.has(ship.id):
+		s.advance_time(1.0 / 60.0)
+		await process_frame
+	check(node != null and ship.physical and String(info.get("location", "")) == "flying"
+		and int(info.get("well", 0)) == s.world.well_native_id(&"qiming_hub"), "出港物化")
+	if node == null:
 		return
-	var node: Ship = ground._traffic.live[ship.id]
-	check(node.get_node("Manifest").text.contains(ship.title),"新船挂牌")
+	check(_Scope.entity_id_of(node) == ship.id and StringName(node.get_meta(&"battle_role", &"")) == &"convoy"
+		and node.get_parent() == ground.battle_host().entities_root, "持久实体键/角色错误")
 	RpgSession.dock_station("qiming_station")
 	for i in 7:
 		await process_frame
-	check(not ship.physical and ship.trip==trip,"卸载不结算")
+	check(ship.trip == trip and ship.history.is_empty() and ship.phase == ConvoyState.Phase.OUTBOUND, "卸载不结算")
 	RpgSession.undock_to_well()
 	for i in 7:
 		await process_frame
 	ground = current_scene as GravityWellGround
-	check(ship.physical and ship.trip==trip and ground._traffic.live.has(ship.id),"重入")
-	node = ground._traffic.live[ship.id]
-	node.position = node.get_node("Pilot").waypoint
-	ground._traffic._process(0.0)
-	check(ship.phase==ConvoyState.Phase.JUMPING and ship.history.is_empty(),"物化出港")
-	s.advance_time(6.0)
-	RpgSession.enter_gravity_well(ship.destination)
-	for i in 7:
+	node = _host_convoy(ground, ship.id)
+	info = s.world.ship_info_for("convoy:%s" % String(ship.id))
+	check(ship.trip == trip and ship.phase == ConvoyState.Phase.OUTBOUND
+		and (node != null or String(info.get("location", "")) == "transit"), "重入")
+	# 真实推进至出港跃迁（OUTBOUND → JUMPING），航次未结算。
+	for frame in 1800:
+		if ship.phase == ConvoyState.Phase.JUMPING:
+			break
+		s.advance_time(1.0 / 60.0)
 		await process_frame
-	ground = current_scene as GravityWellGround
-	check(ground._traffic.live.has(ship.id) and ship.trip==trip,"跨井同一航次")
-	node = ground._traffic.live[ship.id]
-	node.position = node.get_node("Pilot").waypoint
-	ground._traffic._process(0.0)
-	check(ship.phase==ConvoyState.Phase.DOCKED and ship.history.size()==1 and ship.history[0].sale>0,"物化结算")
-	s.advance_time(6.0)
+	check(ship.phase == ConvoyState.Phase.JUMPING and ship.history.is_empty() and ship.trip == trip, "物化出港")
+	# 真实跨井航行/抵达/靠泊结算（由原生事件驱动，不再手工把船移到航点触发旧 _traffic._process）。
+	var dest: StringName = ship.destination
+	var deadline := 0
+	while ship.trip == trip and ship.history.is_empty() and deadline < 7200:
+		s.advance_time(1.0 / 60.0)
+		deadline += 1
+	check(ship.phase == ConvoyState.Phase.DOCKED and ship.history.size() == 1 and ship.history[0].sale > 0
+		and ship.well == dest, "物化结算")
+	# 真实跨井航行耗时随物理航程变化：推进完整一个周期，保证交付进入下一次周期简报。
+	s.advance_time(12.0)
 	var posts := s.news_feed.filter(func(row): return row.has("voyages") and row.company == ship.company)
-	check(posts.size()==1 and posts[0].amount==ship.history[0].net,"真实交付未进周期简报")
+	check(posts.size() == 1 and posts[0].amount == ship.history[0].net, "真实交付未进周期简报")

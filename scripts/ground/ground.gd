@@ -53,6 +53,9 @@ func _apply_nebula() -> void:
 
 
 func _process(delta: float) -> void:
+	# 多井前景宿主接管本场景时，弹池/名册由 BattlefieldHost 固定步推进，场景不再额外 tick。
+	if BattleScope.is_manual(self):
+		return
 	if not _Replay.uses_fixed_tick:
 		_tick_projectiles(delta)
 
@@ -63,6 +66,8 @@ func _tick_projectiles(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if BattleScope.is_manual(self):
+		return
 	_Replay.advance_physics()
 	if combat_roster == null:
 		combat_roster = _Roster.new()

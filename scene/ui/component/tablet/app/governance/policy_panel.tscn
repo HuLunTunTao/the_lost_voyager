@@ -1,0 +1,259 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/policy_panel.gd" id="script"]
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
+bg_color = Color(0.0706, 0.1529, 0.1882, 1)
+border_width_bottom = 1
+border_color = Color(0.1412, 0.2627, 0.3020, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_left = 12
+corner_radius_bottom_right = 12
+
+[node name="PolicyPanel" type="VBoxContainer"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+script = ExtResource("script")
+
+[node name="Header" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Header"]
+layout_mode = 2
+text = "政府政策"
+theme_override_font_sizes/font_size = 27
+theme_override_colors/font_color = Color(0.9176, 0.8667, 0.7490, 1)
+
+[node name="GovernmentOption" type="OptionButton" parent="Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 42)
+layout_mode = 2
+
+[node name="ScopeLabel" type="Label" parent="Header"]
+layout_mode = 2
+text = "范围"
+theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(0.6863, 0.7725, 0.7843, 1)
+
+[node name="ScopeOption" type="OptionButton" parent="Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(190, 42)
+layout_mode = 2
+
+[node name="Search" type="LineEdit" parent="Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "搜索政策"
+clear_button_enabled = true
+
+[node name="CloseButton" type="Button" parent="Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 42)
+layout_mode = 2
+text = "〈 返回"
+
+[node name="HistoryBanner" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.98, 0.79, 0.45, 1)
+autowrap_mode = 3
+
+[node name="MultiScope" type="HFlowContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 14
+
+[node name="Tabs" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TabCurrent" type="Button" parent="Tabs"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "现行政策"
+toggle_mode = true
+
+[node name="TabDraft" type="Button" parent="Tabs"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "我的草案 0"
+toggle_mode = true
+
+[node name="TabPending" type="Button" parent="Tabs"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "待生效 0"
+toggle_mode = true
+
+[node name="TabHistory" type="Button" parent="Tabs"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "变更历史"
+toggle_mode = true
+
+[node name="Body" type="HBoxContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="Left" type="PanelContainer" parent="Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.35
+theme_override_styles/panel = SubResource("panel")
+
+[node name="LeftRows" type="VBoxContainer" parent="Body/Left"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CategoryBar" type="HFlowContainer" parent="Body/Left/LeftRows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+
+[node name="ListScroll" type="ScrollContainer" parent="Body/Left/LeftRows"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="PolicyList" type="VBoxContainer" parent="Body/Left/LeftRows/ListScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="BottomBar" type="HBoxContainer" parent="Body/Left/LeftRows"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="DraftSummary" type="Label" parent="Body/Left/LeftRows/BottomBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "选择政策查看现行值与影响"
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.6863, 0.7725, 0.7843, 1)
+autowrap_mode = 3
+
+[node name="DiscardDraft" type="Button" parent="Body/Left/LeftRows/BottomBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 42)
+layout_mode = 2
+text = "放弃草案"
+
+[node name="PreviewButton" type="Button" parent="Body/Left/LeftRows/BottomBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 42)
+layout_mode = 2
+text = "预览并提交"
+
+[node name="PreviewConfirm" type="Button" parent="Body/Left/LeftRows/BottomBar"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+text = "确认提交批次"
+
+[node name="Right" type="PanelContainer" parent="Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("panel")
+
+[node name="DetailScroll" type="ScrollContainer" parent="Body/Right"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Detail" type="VBoxContainer" parent="Body/Right/DetailScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="DetailTitle" type="Label" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_color = Color(0.9176, 0.8667, 0.7490, 1)
+autowrap_mode = 3
+
+[node name="DetailMeta" type="Label" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.5294, 0.6667, 0.7059, 1)
+autowrap_mode = 3
+
+[node name="DetailDescription" type="Label" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+
+[node name="CurrentValues" type="VBoxContainer" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ReadOnlyNote" type="Label" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "公开档案：可查阅现行政策、待生效批次与变更历史，不能发布政策，也不显示内部兵力与预算细目。"
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.98, 0.79, 0.45, 1)
+autowrap_mode = 3
+
+[node name="EditTitle" type="Label" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "设为新值"
+theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(0.5608, 0.8588, 0.8, 1)
+
+[node name="ValueEditor" type="HBoxContainer" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TargetWells" type="VBoxContainer" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="AddDraft" type="Button" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "加入草案"
+
+[node name="ImpactPreview" type="Label" parent="Body/Right/DetailScroll/Detail"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.6863, 0.7725, 0.7843, 1)
+autowrap_mode = 3
+
+[node name="Feedback" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(0.56, 0.86, 0.8, 1)
+autowrap_mode = 3

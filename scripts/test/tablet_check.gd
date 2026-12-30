@@ -58,13 +58,15 @@ func _run() -> void:
 	check(shell.overlay_clip.get_global_rect().is_equal_approx(shell.screen.get_global_rect()), "平板弹层裁切跟随屏幕")
 	check(shell.overlay_clip.theme == shell.theme, "平板弹层沿用平板主题")
 	check(
-		shell.desktop.get_node("Grid").get_child_count() == 7
+		shell.desktop.get_node("Grid").get_child_count() == 8
 		and shell.manager.definitions.has(&"codex")
+		and shell.manager.definitions.has(&"defense")
 		and shell.manager.definitions.has(&"governance")
 		and shell.manager.definitions.has(&"funds")
 		and s.tablet.desktop.has(&"organization")
+		and s.tablet.desktop.has(&"defense")
 		and s.tablet.desktop.has(&"funds"),
-		"默认图标去重且组织、权力与资金有入口"
+		"默认图标去重且组织、权力、资金与军事指挥有入口"
 	)
 	check(
 		shell.dock.get_child(0).name == "Anchored"

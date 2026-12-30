@@ -5,6 +5,7 @@
 #include "godot/projectile/projectile_simulation.h"
 #include "godot/shared/combat_hull.h"
 #include "godot/shared/interface_names.h"
+#include "godot/world/native_world_simulation.h"
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
@@ -18,6 +19,7 @@ static void initialize_combat(godot::ModuleInitializationLevel level) {
 		GDREGISTER_CLASS(ProjectileSimulation);
 		GDREGISTER_CLASS(CombatCandidateQuery);
 		GDREGISTER_CLASS(NpcController);
+		GDREGISTER_CLASS(NativeWorldSimulation);
 	}
 }
 

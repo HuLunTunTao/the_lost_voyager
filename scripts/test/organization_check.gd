@@ -89,7 +89,11 @@ func _run() -> void:
 	check(page.get_node("%Cabinet").visible,"复用内阁")
 	page._select("行政概况")
 	check(not page.get_node("%Side").visible and page.get_node("%Government").visible,"政府通栏布局")
-	check(page.get_node("%Tabs").get_child_count() == 4,"行政、内阁、军事和投资四个页签")
+	var government_tabs: Array[String] = []
+	for button: Button in page.get_node("%Tabs").get_children():
+		government_tabs.append(button.text)
+	check(government_tabs == ["行政概况", "政府内阁", "政府政策", "军事力量", "政府投资"],
+		"政府组织页签包含统一政策入口")
 	page._toggle_regions()
 	var grid := page.get_node("%Rows").find_children("*","GridContainer",true,false)[0] as GridContainer
 	var direct_regions := 0

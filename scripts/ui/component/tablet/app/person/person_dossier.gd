@@ -2,6 +2,8 @@ class_name PersonDossier
 extends VBoxContainer
 
 signal back_requested
+## 人物档案内信誉案件展开状态变化；Contacts/Social 据此保存快照并从历史法规返回同一案情。
+signal case_changed(case_id: int)
 
 const INFO := preload("res://scene/ui/component/tablet/app/info.tscn")
 const ROW := preload("res://scene/ui/component/tablet/app/row.tscn")
@@ -13,9 +15,11 @@ const PALE := Color("#b4ced6")
 const MUTED := Color("#88a8b0")
 const CARD := Color("#122631")
 const LINE := Color("#335462")
+const PersonWhereaboutsScript := preload("res://scripts/rpg/person_whereabouts.gd")
 
 var state: UniverseState
 var person_id := ""
+var open_case_id := -1
 var _rendered_id := ""
 
 func _ready() -> void:
@@ -28,10 +32,29 @@ func _notification(what: int) -> void:
 func bind(s: UniverseState, id: String, with_back: bool = false, preserve_view: bool = false) -> void:
 	state = s
 	var keep_view := preserve_view and id == _rendered_id
+	var previous_person := person_id
 	person_id = id
+	if id != previous_person:
+		open_case_id = -1
 	%Back.visible = with_back
 	_render(keep_view)
 	_rendered_id = id
+
+## 恢复已展开的信誉案件（跨历史法规导航返回同一案情）；无案件时收起。
+func restore_open_case(case_id: int) -> void:
+	open_case_id = case_id
+	var sheet := find_child("Reputation", true, false) as ReputationSheet
+	if sheet == null:
+		return
+	if case_id > 0:
+		if not sheet.open_case(case_id):
+			open_case_id = -1
+	else:
+		sheet.close_case()
+
+func _on_reputation_case_changed(case_id: int) -> void:
+	open_case_id = case_id
+	case_changed.emit(case_id)
 
 
 func focus_back() -> void:
@@ -84,6 +107,21 @@ func _render(keep_view: bool = false) -> void:
 		var vessel: ConvoyState = state.economy.fleet.ships[person.vessel]
 		_info(identity, "所在船只", "%s · %s" % [vessel.title, vessel.route(state)])
 
+	_section(body, "实时位置与活动")
+	var whereabouts := _card(body)
+	(whereabouts.get_parent() as Control).name = "WhereaboutsCard"
+	var live: Dictionary = state.person_whereabouts(person_id)
+	if bool(live.get("ok", false)):
+		_info(whereabouts, "实时位置", String(live.get("location_text", "暂无权威实时定位")))
+		_info(whereabouts, "当前活动", String(live.get("activity", "未知")))
+		_info(whereabouts, "活动类型", PersonWhereaboutsScript.activity_chip(live))
+		if not String(live.get("threat", "")).is_empty():
+			_info(whereabouts, "威胁", String(live.get("threat", "")))
+		_info(whereabouts, "观测时刻与来源", "tick %d  ·  %s" % [int(live.get("observed_tick", 0)), String(live.get("source_label", "原生世界模拟"))])
+	else:
+		_info(whereabouts, "实时位置", "暂无权威实时定位")
+		_info(whereabouts, "说明", String(live.get("summary", "不以任职地或旧航线推断实时位置")))
+
 	_section(body, "能力与倾向")
 	var skills := _card(body)
 	_label(skills, "政务   军事 %d   经济 %d   行政 %d" % [
@@ -91,7 +129,10 @@ func _render(keep_view: bool = false) -> void:
 	_label(skills, "性格   雄心 %d   风险 %d   社交 %d" % [
 		person.ambition, person.risk, person.social], PALE, 20)
 
-	ReputationSheet.append_to(body,state,StringName(person_id))
+	var reputation_sheet := ReputationSheet.append_to(body,state,StringName(person_id))
+	reputation_sheet.case_changed.connect(_on_reputation_case_changed)
+	if open_case_id > 0:
+		reputation_sheet.open_case(open_case_id)
 
 	var roles := PersonProfile.roles(state, person_id)
 	_section(body, "组织任职与持股")

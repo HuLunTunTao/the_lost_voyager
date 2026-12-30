@@ -678,31 +678,51 @@ func _occupied_lanes(s: UniverseState) -> Dictionary:
 			occupied[FreightRoutes.lane_key(ship.well, ship.planned_destination)] = true
 	return occupied
 
-func review(s: UniverseState) -> void:
+func review(s: UniverseState, reserved: Variant = null) -> void:
 	if pending() and s.clock.cycle >= offer.until:
 		_close_offer(s,"已过期")
 	var ids := s.equity.companies.keys()
 	ids.sort()
-	var groups := _group_fleet(s)
-	var occupied := _occupied_lanes(s)
-	var scan := {}
-	var cursors := {}
-	var changed := false
+	# 先做不依赖全船队扫描的资格预筛：没有任何可扩张/自动派息企业时无需重建 4000 船分组与占用航道。
+	var eligible: Array = []
+	var need_resize := false
 	for id in ids:
 		var co := company(s,id)
 		if not co:
 			continue
+		var cash := s.ledger.cash(id)
+		var dividend := auto_dividend_enabled(co) and _dividend_due(s,co) and mini(co.realized-co.paid,cash-800) >= 4
+		var may_resize := co.manager not in ["","player"] and cash >= PRICE + 800 and co.expansion and co.last_expansion != s.clock.cycle
+		if not dividend and not may_resize:
+			continue
+		eligible.append([id, co, cash, dividend, may_resize])
+		if may_resize:
+			need_resize = true
+	if eligible.is_empty():
+		return
+	var groups := _group_fleet(s)
+	var occupied := _occupied_lanes(s) if need_resize else {}
+	var scan := {}
+	var cursors := {}
+	var changed := false
+	var reservations: Variant = reserved
+	for entry: Array in eligible:
+		var id: Variant = entry[0]
+		var co: CompanyState = entry[1]
+		var cash: int = entry[2]
+		var dividend: bool = entry[3]
+		var may_resize: bool = entry[4]
 		var fleet: Array[ConvoyState] = []
 		if groups.has(String(id)):
 			fleet = groups[String(id)]
-		var cash := s.ledger.cash(id)
-		var resize := co.manager not in ["","player"] and cash >= PRICE + 800 and _can_expand(co,fleet,s.clock.cycle)
-		var dividend := auto_dividend_enabled(co) and _dividend_due(s,co) and mini(co.realized-co.paid,cash-800) >= 4
+		var resize: bool = may_resize and _can_expand(co,fleet,s.clock.cycle)
 		if not resize and not dividend:
 			continue
 		# 审议期间市场不变; 仅为有资格行动的方针求值，每档每次至多一次。
 		if not scan.has(co.policy):
-			scan[co.policy] = FreightRoutes.lanes(s, RISKS[co.policy])
+			if reservations == null:
+				reservations = FreightRoutes.material_reservations(s)
+			scan[co.policy] = FreightRoutes.lanes(s, RISKS[co.policy], reservations)
 		var candidates: Array[Dictionary] = scan[co.policy]
 		var working := maxi(800, int(candidates[0].cost) + FARE) if not candidates.is_empty() else 800
 		var held_cash := _reserve(co.policy, working, fleet)
@@ -752,11 +772,15 @@ func alerts(s: UniverseState, limit: int = 6) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if limit <= 0:
 		return result
-	var groups := _group_fleet(s)
 	var access := OrganizationAccess.new(s)
+	var allowed: Array = []
 	for id in s.equity.companies:
-		if not authorized(s, id, access):
-			continue
+		if authorized(s, id, access):
+			allowed.append(id)
+	if allowed.is_empty():
+		return result
+	var groups := _group_fleet(s)
+	for id in allowed:
 		var co := company(s, id)
 		for vessel: ConvoyState in groups.get(String(id), []):
 			if not vessel.waiting_repair and vessel.status not in ["缺周转金", "结算失败", "经理缺位"]:

@@ -43,10 +43,16 @@ func is_combat_dead() -> bool:
 func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:
 	if is_destroyed or invincible:
 		return
-	hp = maxi(0, hp - CombatDamage.mitigated(float(value), damage_type, armor))
+	var source: Variant = BattleScope.current_damage_source()
+	var hp_before := hp
+	var mitigated := CombatDamage.mitigated(float(value), damage_type, armor)
+	hp = maxi(0, hp - mitigated)
 	_flash()
 	if hp <= 0:
 		_destroy()
+	if hp_before > hp:
+		BattleScope.record_damage(self, source, float(value), mitigated, 0.0, hp_before - hp,
+			hp_before, hp, 0.0, 0.0, int(damage_type), hp <= 0)
 
 
 func _has_collision_shapes() -> bool:
@@ -85,6 +91,8 @@ func _build_blocks_from_rects(rects: Array[Rect2]) -> void:
 func _flash() -> void:
 	if _flash_tween != null and _flash_tween.is_valid():
 		_flash_tween.kill()
+	if BattleScope.is_muted(self):
+		return
 	modulate = Color(1.0, 0.55, 0.55, 1.0)
 	_flash_tween = create_tween()
 	_flash_tween.tween_property(self, "modulate", Color.WHITE, 0.18)
@@ -121,27 +129,29 @@ func _eject_overlapping_ships() -> void:
 		if ship.is_dead:
 			continue
 		var inflate := ship.hull_radius()
-		var worst_sdf := 0.0
-		var best_q: Dictionary = {}
-		for item in shapes:
-			var q: Dictionary = NpcHull.query_shape(item.shape, item.xf, ship.global_position, inflate)
-			var sdf := float(q.get("sdf", 0.0))
-			if sdf < worst_sdf:
-				worst_sdf = sdf
-				best_q = q
-		if worst_sdf >= 0.0 or best_q.is_empty():
-			continue
-		var closest: Vector2 = best_q.get("closest", ship.global_position)
-		var normal: Vector2 = best_q.get("normal", Vector2.ZERO)
-		if normal.length_squared() < 0.0001:
-			normal = ship.global_position - global_position
-		if normal.length_squared() < 0.0001:
-			normal = Vector2.RIGHT
-		else:
-			normal = normal.normalized()
-		ship.global_position = closest + normal * margin
-		if ship.velocity.dot(normal) < 0.0:
-			ship.velocity = ship.velocity.slide(normal)
+		# 站体由多块重叠凸包拼成：单次推出可能落进另一块；逐次取最深穿透块推出直到舰船完全在外。
+		for _attempt in 8:
+			var worst_sdf := 0.0
+			var best_q: Dictionary = {}
+			for item in shapes:
+				var q: Dictionary = NpcHull.query_shape(item.shape, item.xf, ship.global_position, inflate)
+				var sdf := float(q.get("sdf", 0.0))
+				if sdf < worst_sdf:
+					worst_sdf = sdf
+					best_q = q
+			if worst_sdf >= 0.0 or best_q.is_empty():
+				break
+			var closest: Vector2 = best_q.get("closest", ship.global_position)
+			var normal: Vector2 = best_q.get("normal", Vector2.ZERO)
+			if normal.length_squared() < 0.0001:
+				normal = ship.global_position - global_position
+			if normal.length_squared() < 0.0001:
+				normal = Vector2.RIGHT
+			else:
+				normal = normal.normalized()
+			ship.global_position = closest + normal * margin
+			if ship.velocity.dot(normal) < 0.0:
+				ship.velocity = ship.velocity.slide(normal)
 
 
 func _collect_live_collision_shapes(n: Node, out: Array[Dictionary]) -> void:

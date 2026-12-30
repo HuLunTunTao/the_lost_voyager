@@ -15,6 +15,11 @@ const UI_FONT: Font = preload("res://resource/font/fusion-pixel-12px-monospaced-
 const DeveloperTools := preload("res://scripts/debug/rpg_developer_tools.gd")
 const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
 const FlightCameraZoom := preload("res://scripts/camera/flight_camera_zoom.gd")
+const _BattleService := preload("res://scripts/ground/rpg_battle_service.gd")
+const _DefenseBridge := preload("res://scripts/ground/rpg_battle_defense_bridge.gd")
+const _Scope := preload("res://scripts/entity/battle_scope.gd")
+const PLAYER_ENTITY_ID := &"player"
+const PLAYER_OBSERVER_ID := &"space:player"
 
 const STATION_POSITION: Vector2 = Vector2(-360.0, 0.0)
 const JUMP_GATE_POSITION: Vector2 = Vector2(1760.0, 0.0)
@@ -71,6 +76,13 @@ var _enclave_marker: EnclaveRosterMarker
 var _enclave_button: Button
 var _camera_zoom := FlightCameraZoom.new()
 var _camera_zoom_initialized: bool = false
+## 多井真实物理战场：前景观察宿主、防务桥梁与读档检查点（由 saved_flight["battle"] 携带）。
+var _battle_service
+var _battle_host
+var _battle_bridge
+var _host_fresh: bool = true
+var _pending_battle_snapshot: Dictionary = {}
+var _observer_id: StringName = &""
 
 
 ## 入树前由 SceneManager 注入本次切换的会话与目标井；不改会话、不连信号、不生成实体。
@@ -104,6 +116,7 @@ func _enter_tree() -> void:
 		_well = null
 		process_mode = Node.PROCESS_MODE_DISABLED
 		return
+	_prepare_battle_host()
 	for node: Node in $WorldObjects.get_children():
 		if node is SpaceStation:
 			var station := _state.station_in(_well.well_id,node.entity_id)
@@ -114,8 +127,48 @@ func _enter_tree() -> void:
 				_prepare_station(node,station)
 
 
+## 入树即接入会话唯一的 RpgBattleService：取/建本井前景宿主，把本场景的名册/弹池/激光批次与站体/防务桥接对齐。
+## 同一井在 L1 保留期内折返时复用同一宿主与玩家舰；切入别的井时旧宿主自动收回自己的后台 SubViewport。
+func _prepare_battle_host() -> void:
+	_battle_service = _BattleService.of(_state)
+	if _battle_service == null:
+		return
+	_battle_host = _battle_service.ensure_foreground_host(_well.well_id)
+	if _battle_host == null:
+		return
+	# 世界桥在原生 L2/L3 交接后重建的物理海盗舰也要接回场景的任务击毁归因入口。
+	_battle_host.set_meta(&"ground_scene", weakref(self))
+	_battle_host.adopt_scene_root(self)
+	combat_roster = _battle_host.roster
+	projectile_pool = _battle_host.projectile_pool
+	laser_vfx_batch = _battle_host.laser_vfx_batch
+	_Scope.bind_tree(self, _battle_host)
+	# 同一宿主重复进井时 attach 复用既有胶水与防务适配器；不会重复订阅或重复上报事件。
+	_battle_bridge = _DefenseBridge.attach(_state, _battle_host, {"player_key": PLAYER_ENTITY_ID})
+	# 每个场景实例用独立观察者 ID：新旧场景短暂并存时，旧场景离场不会把新场景的订阅一并移除。
+	_observer_id = StringName("space:%s:%d" % [String(_well.well_id), get_instance_id()])
+
+
+func battle_host() -> BattlefieldHost:
+	return _battle_host
+
+
+func battle_service():
+	return _battle_service
+
+
 func _ready() -> void:
 	if not _well: return
+	if _battle_host != null:
+		# 场景的 Ships 节点只作占位；本井舰船统一由前景宿主的 entities_root 持有（一船一宿主）。
+		_ships_root = _battle_host.entities_root
+	# 读档/新局检查点先暂存：等玩家舰与常驻巡逻舰按持久键重建后再恢复到宿主。
+	# 若世界存档已在 from_snapshot 恢复全部活动井检查点（battle_service），本井由宿主 pending 行按持久键补写，不再二次恢复。
+	var saved := _state.saved_flight
+	var service_restored: bool = _battle_service != null and _battle_service.has_method(&"was_restored") \
+		and bool(_battle_service.was_restored(_well.well_id))
+	if not service_restored and not saved.is_empty() and saved.get("well", &"") == _well.well_id and saved.get("battle") is Dictionary:
+		_pending_battle_snapshot = (saved["battle"] as Dictionary).duplicate(true)
 	_rng.randomize()
 	# 调试面板只修改本次进入的副本，避免将临时配色写回区域目录。
 	nebula = _well.nebula.duplicate() as NebulaSettings if _well.nebula != null else NebulaSettings.new()
@@ -146,10 +199,16 @@ func _ready() -> void:
 		add_child(_developer_tools)
 	_spawn_wingmates()
 	_spawn_ambient_fleets()
+	_apply_pending_battle_snapshot()
+	if _battle_host != null:
+		_battle_host.enter_observer(_observer_id)
+		if _battle_bridge != null and _battle_bridge.has_method(&"sync_adapter_observers"):
+			_battle_bridge.sync_adapter_observers()
 	_traffic = ConvoyTraffic.new()
 	_traffic.state = _state
 	_traffic.well = _well.well_id
 	_traffic.root = _ships_root
+	_traffic.host = _battle_host
 	_traffic.station = _station
 	_traffic.station_nodes = _station_nodes
 	_traffic.gate = _well.jump_gate_position
@@ -184,6 +243,20 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _battle_host != null and is_instance_valid(_battle_host):
+		# 玩家靠泊/跃迁/切场景：玩家舰与僚机随玩家撤离本井，旧井 L1 只保留 NPC/巡逻/飞行物继续推进，
+		# 避免同一艘玩家舰在两个井同时存在；再次进井按 UniverseState 的舰况在入口重建玩家舰。
+		if _player != null and is_instance_valid(_player):
+			_sync_ship_state_to_universe()
+			_battle_host.remove_ship(_player, true)
+			_player = null
+		for wing in _wingmates:
+			if wing != null and is_instance_valid(wing):
+				_battle_host.remove_ship(wing, true)
+		_wingmates.clear()
+		if not _observer_id.is_empty():
+			# 玩家离开本井太空：移出观察者；最后一人离场即转 L1（保留 1800 步 + 静音），宿主由服务时钟继续推进。
+			_battle_host.leave_observer(_observer_id)
 	if _state:
 		if _camera_zoom_initialized:
 			_state.camera_zoom = _camera_zoom.target()
@@ -224,6 +297,18 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if _battle_host != null and _state != null and _battle_service != null:
+		# 正常游戏跟随会话唯一权威时钟（UniverseState.absolute_tick）。只有测试/外部明确停用 RpgSession 时钟
+		# 冻结经济时，才用物理 delta 的固定步兜底推进战场，否则航线/镜头等纯场景测试会冻住。
+		if _state.has_method(&"absolute_tick") and RpgSession.state == _state and RpgSession.is_processing():
+			_battle_service.advance_clock(_state, int(_state.absolute_tick()))
+		else:
+			# 当前 RpgSession 时钟停用（隔离场景测试/暂停）：原生层可能停在旧状态，不经过世界桥覆盖井层/姿态，
+			# 仅把前景观察宿主按固定物理步兜底推进。
+			if _battle_host.layer == BattlefieldHost.Layer.L3:
+				_battle_host.set_bridge_layer(BattlefieldHost.Layer.L0)
+			var next_tick: int = maxi(int(_battle_service.now_tick), _battle_host.world_tick) + 1
+			_battle_service.advance_hosts_to(next_tick)
 	_contain_in_well(_player)
 	# 父节点先于子船执行，记录本次移动前的位置，供相机在两个物理帧之间插值。
 	if is_instance_valid(_player):
@@ -451,6 +536,15 @@ func get_wingmates() -> Array[Ship]:
 
 
 func get_pirates() -> Array[Ship]:
+	# 以宿主当前实际海盗实体为准（世界桥可能在原生 L2/L3 交接时重建/回收实体），避免返回已释放引用。
+	if _battle_host != null and is_instance_valid(_battle_host):
+		var live: Array[Ship] = []
+		for item in _battle_host.ships():
+			if is_instance_valid(item):
+				var ship := item as Ship
+				if ship != null and not ship.is_dead and StringName(ship.get_meta(&"battle_role", &"")) == &"pirate":
+					live.append(ship)
+		return live
 	return _pirates
 
 
@@ -508,7 +602,13 @@ func _spawn_celestials() -> void:
 func _spawn_station_and_gate() -> void:
 	for node: Node in _world_objects.get_children():
 		if node is SpaceStation:
-			_bind_station(node,_state.station_in(_well.well_id,node.entity_id))
+			var station_def := _state.station_in(_well.well_id, node.entity_id)
+			if _battle_host != null:
+				if station_def != null and _Scope.entity_id_of(node).is_empty():
+					_Scope.set_entity_id(node, station_def.station_id)
+				_Scope.bind_tree(node, _battle_host)
+				_battle_host.adopt_scene_station(node as SpaceStation, self)
+			_bind_station(node, station_def)
 		elif node is JumpGate:
 			_jump_gate = node
 	for station: WellStationDef in _well.stations:
@@ -547,7 +647,13 @@ func _spawn_station(station: WellStationDef) -> void:
 		return
 	entity.name = "MainSpaceStation" if station.station_id == _well.primary_station_id else "Station_%s" % station.station_id
 	_prepare_station(entity,station)
+	if _battle_host != null:
+		# 站体与炮台保留在场景主视口世界（标签/传送门/接驳区照旧），但注册进前景宿主名册并由宿主固定步推进炮台。
+		_Scope.set_entity_id(entity, station.station_id)
+		entity.set_meta(_Scope.META_HOST, _battle_host)
 	_world_objects.add_child(entity)
+	if _battle_host != null:
+		_battle_host.adopt_scene_station(entity, self)
 	_bind_station(entity,station)
 
 
@@ -607,39 +713,76 @@ func _on_well_changed(wid: StringName, flags: int) -> void:
 	queue_redraw()
 
 
+func _find_host_ship(entity_id: StringName, role: StringName = &"") -> Ship:
+	if _battle_host == null:
+		return null
+	for ship in _battle_host.ships():
+		if not is_instance_valid(ship) or ship.is_dead:
+			continue
+		if not entity_id.is_empty() and _Scope.entity_id_of(ship) == entity_id:
+			return ship
+		if entity_id.is_empty() and not role.is_empty() and StringName(ship.get_meta(&"battle_role", &"")) == role:
+			return ship
+	return null
+
+
 func _spawn_player_ship() -> void:
-	var info := _state.active_ship_info()
-	var scene_path := String(info.get("scene_path", RpgCatalog.SHIP_FIGHTER_SCENE_PATH))
-	var packed := load(scene_path) as PackedScene
-	_player = packed.instantiate() as Ship
-	_player.name = "PlayerShip"
-	_player.team_id = 0
-	_player.use_player_pilot = true
-	_player.weapons_armed = _state.weapons_armed
-	var loadout := _state.active_loadout()
-	if loadout != null:
-		_player.loadout = loadout.duplicate(true) as ShipLoadout
-	if _state.last_well_entry_mode == &"jump_gate":
-		_player.position = _well.jump_gate_position + Vector2(-280.0, 0.0)
-	else:
-		var origin: SpaceStation = _station_nodes.get(_state.last_station_id, _station)
-		var spawn := origin.get_node_or_null("Portal/PlayerSpawn") as Marker2D if origin else null
-		if spawn:
-			_player.position = _ships_root.to_local(spawn.global_position)
-		else:
-			_player.position = origin.position + Vector2(430, 0) if origin else _well.jump_gate_position + Vector2(-280, 0)
-	_player.died.connect(_on_player_died)
-	_player.took_hit.connect(_on_player_hit)
-	_ships_root.add_child(_player)
-	if _state.active_ship_hp > 0:
-		_player.hp = clampi(_state.active_ship_hp, 1, _player.hp_max)
-	_player.apply_weapon_ammo(_state.active_ship_weapon_ammo)
 	var pose := _state.saved_flight
-	_state.saved_flight = {}
-	if pose.get("well",&"")==_well.well_id:
-		_player.position = pose.position
-		_player.velocity = pose.velocity
-		_player.rotation = pose.rotation
+	# battle_only 占位（停靠站存档携带后台井战斗检查点）不包含玩家航行姿态，不能当作进井出生坐标。
+	var saved_pose: Dictionary = pose if not pose.is_empty() and pose.get("well", &"") == _well.well_id \
+		and not bool(pose.get("battle_only", false)) else {}
+	# 快速折返：L1 保留期内同一井复用前景宿主里的原玩家舰（位置/速度/护盾/弹药/冷却连续，不重建 AI 或武器）。
+	_player = _find_host_ship(PLAYER_ENTITY_ID)
+	_host_fresh = _player == null
+	if not _host_fresh:
+		_state.saved_flight = {}
+		if _player.get_node_or_null("Pilot") is NpcPilot or not _player.use_player_pilot:
+			_player.set_player_controlled(true)
+	else:
+		var info := _state.active_ship_info()
+		var scene_path := String(info.get("scene_path", RpgCatalog.SHIP_FIGHTER_SCENE_PATH))
+		var packed := load(scene_path) as PackedScene
+		var ship := packed.instantiate() as Ship
+		ship.name = "PlayerShip"
+		ship.team_id = 0
+		ship.use_player_pilot = true
+		ship.weapons_armed = _state.weapons_armed
+		var loadout := _state.active_loadout()
+		if loadout != null:
+			ship.loadout = loadout.duplicate(true) as ShipLoadout
+		var spawn_pos: Vector2
+		if _state.last_well_entry_mode == &"jump_gate":
+			spawn_pos = _well.jump_gate_position + Vector2(-280.0, 0.0)
+		else:
+			var origin: SpaceStation = _station_nodes.get(_state.last_station_id, _station)
+			var marker := origin.get_node_or_null("Portal/PlayerSpawn") as Marker2D if origin else null
+			if marker:
+				spawn_pos = _ships_root.to_local(marker.global_position) if _ships_root != null else marker.global_position
+			else:
+				spawn_pos = origin.position + Vector2(430, 0) if origin else _well.jump_gate_position + Vector2(-280, 0)
+		ship.position = spawn_pos
+		if _battle_host != null:
+			_player = _battle_host.spawn_ship(ship, {
+				"name": "PlayerShip", "team": 0, "position": spawn_pos, "player": true,
+				"entity_id": PLAYER_ENTITY_ID, "role": &"player", "weapons_armed": _state.weapons_armed,
+			})
+		else:
+			_player = ship
+			_ships_root.add_child(_player)
+		if _state.active_ship_hp > 0:
+			_player.hp = clampi(_state.active_ship_hp, 1, _player.hp_max)
+		_player.apply_weapon_ammo(_state.active_ship_weapon_ammo)
+		if not saved_pose.is_empty():
+			_player.position = saved_pose.position
+			_player.velocity = saved_pose.velocity
+			_player.rotation = saved_pose.rotation
+		_state.saved_flight = {}
+	if _player == null:
+		return
+	if not _player.died.is_connected(_on_player_died):
+		_player.died.connect(_on_player_died)
+	if not _player.took_hit.is_connected(_on_player_hit):
+		_player.took_hit.connect(_on_player_hit)
 	bind_player_hud_to(_player)
 
 
@@ -664,27 +807,37 @@ func _spawn_wingmates() -> void:
 	for i in _state.recruited_wingmates.size():
 		var wid: StringName = _state.recruited_wingmates[i]
 		var winfo: Dictionary = _state.wingmate_catalog.get(wid, {})
-		var ship := ENEMY_SHIP_SCENE.instantiate() as Ship
-		ship.name = "Wingmate_%s" % String(wid)
-		ship.team_id = 0
-		ship.use_player_pilot = false
-		ship.npc_profile = guard_prof
-		ship.overheat_disabled = true
-		ship.infinite_ammo = true
-		ship.hull_tint = winfo.get("tint", Color(0.65, 0.9, 1.0, 1.0))
-		var w_loadout := ShipLoadout.make_default()
-		w_loadout.hp_max = 650
-		w_loadout.shield_max = 160.0
-		ship.loadout = w_loadout
-		var offset := Vector2(-110.0, 95.0 * (1.0 if i % 2 == 0 else -1.0))
-		var spawn := _player.global_position + offset
-		if _station:
-			var outward := spawn - _station.global_position
-			var safe := _station.guard_spawn_point(outward, ship.hull_radius() + 90.0)
-			if outward.length_squared() < safe.distance_squared_to(_station.global_position):
-				spawn = safe
-		ship.position = _ships_root.to_local(spawn)
-		_ships_root.add_child(ship)
+		var wing_key := StringName("wingmate_%s" % String(wid))
+		var ship := _find_host_ship(wing_key)
+		if ship == null:
+			ship = ENEMY_SHIP_SCENE.instantiate() as Ship
+			ship.name = "Wingmate_%s" % String(wid)
+			ship.team_id = 0
+			ship.use_player_pilot = false
+			ship.npc_profile = guard_prof
+			ship.overheat_disabled = true
+			ship.infinite_ammo = true
+			ship.hull_tint = winfo.get("tint", Color(0.65, 0.9, 1.0, 1.0))
+			var w_loadout := ShipLoadout.make_default()
+			w_loadout.hp_max = 650
+			w_loadout.shield_max = 160.0
+			ship.loadout = w_loadout
+			var offset := Vector2(-110.0, 95.0 * (1.0 if i % 2 == 0 else -1.0))
+			var spawn := _player.global_position + offset
+			if _station:
+				var outward := spawn - _station.global_position
+				var safe := _station.guard_spawn_point(outward, ship.hull_radius() + 90.0)
+				if outward.length_squared() < safe.distance_squared_to(_station.global_position):
+					spawn = safe
+			if _battle_host != null:
+				ship = _battle_host.spawn_ship(ship, {
+					"name": ship.name, "team": 0, "position": spawn, "profile": guard_prof,
+					"entity_id": wing_key, "role": &"wingmate", "overheat_disabled": true, "infinite_ammo": true,
+					"hull_tint": winfo.get("tint", Color(0.65, 0.9, 1.0, 1.0)), "loadout": ship.loadout,
+				})
+			else:
+				ship.position = _ships_root.to_local(spawn)
+				_ships_root.add_child(ship)
 		_wingmates.append(ship)
 		escort_members.append(_escort.get_path_to(ship))
 
@@ -700,36 +853,75 @@ func _spawn_ambient_fleets() -> void:
 		patrol_prof.engage_radius = 850.0
 		patrol_prof.leash_radius = 650.0
 		for i in _well.patrol_count:
-			var patrol := ENEMY_SHIP_SCENE.instantiate() as Ship
-			patrol.name = "PatrolShip%d" % i
-			patrol.team_id = 0
-			patrol.use_player_pilot = false
-			patrol.npc_profile = patrol_prof
-			patrol.overheat_disabled = true
-			patrol.infinite_ammo = true
-			patrol.hull_tint = Color(0.62, 0.86, 1.0, 1.0)
-			var p_loadout := ShipLoadout.make_default()
-			p_loadout.hp_max = 420
-			patrol.loadout = p_loadout
-			var ang := TAU * float(i) / float(maxi(1, _well.patrol_count)) + 0.6
-			var clearance := patrol.hull_radius() + patrol_prof.guard_offset
-			patrol.position = _ships_root.to_local(_station.guard_spawn_point(Vector2.from_angle(ang), clearance))
-			_ships_root.add_child(patrol)
-			var pilot := patrol.get_node_or_null("Pilot")
-			if pilot != null and pilot.has_method("set_guard_target"):
-				pilot.set_guard_target(_station)
+			var patrol_key := StringName("patrol_%d" % i)
+			var patrol := _find_host_ship(patrol_key) if _battle_host != null else null
+			if patrol == null:
+				patrol = ENEMY_SHIP_SCENE.instantiate() as Ship
+				patrol.name = "PatrolShip%d" % i
+				patrol.team_id = 0
+				patrol.use_player_pilot = false
+				patrol.npc_profile = patrol_prof
+				patrol.overheat_disabled = true
+				patrol.infinite_ammo = true
+				patrol.hull_tint = Color(0.62, 0.86, 1.0, 1.0)
+				var p_loadout := ShipLoadout.make_default()
+				p_loadout.hp_max = 420
+				patrol.loadout = p_loadout
+				var ang := TAU * float(i) / float(maxi(1, _well.patrol_count)) + 0.6
+				var clearance := patrol.hull_radius() + patrol_prof.guard_offset
+				var patrol_pos := _station.guard_spawn_point(Vector2.from_angle(ang), clearance)
+				if _battle_host != null:
+					patrol = _battle_host.spawn_ship(patrol, {
+						"name": "PatrolShip%d" % i, "team": 0, "position": patrol_pos, "profile": patrol_prof,
+						"entity_id": patrol_key, "role": &"patrol", "overheat_disabled": true, "infinite_ammo": true,
+						"hull_tint": Color(0.62, 0.86, 1.0, 1.0), "loadout": p_loadout,
+					})
+				else:
+					patrol.position = _ships_root.to_local(patrol_pos)
+					_ships_root.add_child(patrol)
+			var patrol_pilot := patrol.get_node_or_null("Pilot")
+			if patrol_pilot != null and patrol_pilot.has_method("set_guard_target"):
+				patrol_pilot.set_guard_target(_station)
+	# 不再按 get_well_pirate_count 在玩家进井时刷海盗；只把防务系统已建档的活跃海盗团实体化到本井。
+	_materialize_defense_pirates()
+	if _battle_host != null:
+		for ship in _battle_host.ships():
+			if is_instance_valid(ship) and not ship.is_dead and StringName(ship.get_meta(&"battle_role", &"")) == &"pirate":
+				if not _pirates.has(ship):
+					_pirates.append(ship)
 
-	var initial_pirates := _state.get_well_pirate_count(_well.well_id)
-	if initial_pirates > 0:
-		var pirate_prof := AGGRESSIVE_PROFILE.duplicate(true) as NpcProfile
-		pirate_prof.personality = NpcProfile.Personality.AGGRESSIVE
-		pirate_prof.attack_style = NpcProfile.AttackStyle.NORMAL
-		pirate_prof.duty = NpcProfile.Duty.FREE
-		pirate_prof.flee_hp_ratio = 0.0
-		pirate_prof.engage_radius = 1250.0
-		for i in initial_pirates:
+
+## 将 RpgDefense 已建档且位于本井的活跃海盗团舰船放入战场（持久 ID = 防务舰船 ID），而不是进井现刷。
+func _materialize_defense_pirates() -> void:
+	var defense: Variant = _state.defense if _state != null else null
+	if defense == null or _battle_host == null:
+		return
+	var pirate_prof := AGGRESSIVE_PROFILE.duplicate(true) as NpcProfile
+	pirate_prof.personality = NpcProfile.Personality.AGGRESSIVE
+	pirate_prof.attack_style = NpcProfile.AttackStyle.NORMAL
+	pirate_prof.duty = NpcProfile.Duty.FREE
+	pirate_prof.flee_hp_ratio = 0.0
+	pirate_prof.engage_radius = 1250.0
+	var org_ids: Array = defense.orgs.keys()
+	for org_id in org_ids:
+		var org: Dictionary = defense.orgs[org_id]
+		if StringName(org.get("kind", &"")) != &"pirate" or StringName(org.get("status", &"active")) in [&"defeated", &"collapsed", &"disbanded"]:
+			continue
+		if StringName(org.get("stronghold", &"")) != _well.well_id and StringName(org.get("home_well", &"")) != _well.well_id:
+			continue
+		var index := 0
+		for sid in defense.org_ships(org_id):
+			var vessel: Dictionary = defense.ship(sid)
+			var state_name := StringName(vessel.get("state", &"station"))
+			if StringName(vessel.get("well", &"")) != _well.well_id or state_name in [&"lost", &"destroyed", &"surrender", &"disabled"]:
+				index += 1
+				continue
+			var key := StringName(String(sid))
+			if _find_host_ship(key) != null:
+				index += 1
+				continue
 			var pirate := ENEMY_SHIP_SCENE.instantiate() as Ship
-			pirate.name = "PirateShip%d" % i
+			pirate.name = "PirateShip%d" % index
 			pirate.team_id = 1
 			pirate.use_player_pilot = false
 			pirate.npc_profile = pirate_prof
@@ -737,7 +929,7 @@ func _spawn_ambient_fleets() -> void:
 			pirate.infinite_ammo = true
 			pirate.hull_tint = Color(1.0, 0.45, 0.5, 1.0)
 			var e_loadout := ShipLoadout.make_default()
-			e_loadout.hp_max = 175
+			e_loadout.hp_max = int(vessel.get("max_hp", 175))
 			e_loadout.shield_max = 35.0
 			for w in e_loadout.weapons:
 				if w == null:
@@ -745,12 +937,24 @@ func _spawn_ambient_fleets() -> void:
 				w.damage = maxi(6, int(round(float(w.damage) * 0.25)))
 				w.cooldown *= 1.65
 			pirate.loadout = e_loadout
-			var ang := -0.85 + 0.55 * float(i)
-			var dist := 980.0 + float(i) * 160.0
-			pirate.position = Vector2(650.0, 0.0) + Vector2.from_angle(ang) * dist * 0.55
-			pirate.died.connect(_on_pirate_died.bind(pirate))
-			_ships_root.add_child(pirate)
-			_pirates.append(pirate)
+			var ang := -0.85 + 0.55 * float(index)
+			var dist := 980.0 + float(index) * 160.0
+			var spawn_pos := Vector2(650.0, 0.0) + Vector2.from_angle(ang) * dist * 0.55
+			pirate = _battle_host.spawn_ship(pirate, {
+				"name": "PirateShip%d" % index, "team": 1, "position": spawn_pos, "profile": pirate_prof,
+				"entity_id": key, "role": &"pirate", "meta": {"pirate_org": org_id},
+				"overheat_disabled": true, "infinite_ammo": true, "loadout": e_loadout,
+				"hull_tint": Color(1.0, 0.45, 0.5, 1.0),
+			})
+			if pirate != null:
+				if int(vessel.get("hp", 0)) > 0:
+					pirate.hp = clampi(int(vessel.get("hp", pirate.hp)), 1, pirate.hp_max)
+				if not pirate.died.is_connected(_on_pirate_died):
+					pirate.died.connect(_on_pirate_died.bind(pirate))
+				if StringName(vessel.get("state", &"")) != &"space":
+					defense.set_ship_state(_state, key, &"space", {"well": _well.well_id, "hp": pirate.hp})
+				_pirates.append(pirate)
+			index += 1
 
 
 func _build_overlay_ui() -> void:
@@ -879,8 +1083,33 @@ func capture_save_position() -> Dictionary:
 	if not is_instance_valid(_player) or _player.is_dead:
 		return {}
 	_sync_ship_state_to_universe()
-	return {"well":_well.well_id,"position":_player.position,
+	var pose := {"well":_well.well_id,"position":_player.position,
 		"velocity":_player.velocity,"rotation":_player.rotation}
+	if _battle_host != null:
+		# 活动战场检查点（含在途动能弹、在途导弹、激光剩余、NPC 弹药/冷却）随本井存档位置一起写入存档。
+		pose["battle"] = _battle_host.snapshot_state()
+	return pose
+
+
+## 新局/读档：玩家舰与常驻舰船按持久键重建后，把 saved_flight["battle"] 检查点写回前景宿主。
+func _apply_pending_battle_snapshot() -> void:
+	if _pending_battle_snapshot.is_empty():
+		return
+	var snapshot := _pending_battle_snapshot
+	_pending_battle_snapshot = {}
+	if _battle_host == null or not _host_fresh:
+		return
+	if String(snapshot.get("well_id", "")) != String(_well.well_id):
+		return
+	if _battle_host.restore_state(snapshot):
+		# 旧存档检查点中的观察者 ID 在当前进程无效；清空后由 _ready 末尾 enter_observer 重新登记当前场景。
+		_battle_host.subscribers.clear()
+		if _battle_service != null:
+			_battle_service.sync_clock_to_hosts()
+		if _player != null and is_instance_valid(_player):
+			if player_hud is ShipAmmoHud:
+				(player_hud as ShipAmmoHud).refresh()
+		_refresh_overlay_text()
 
 
 func _resume_saved_terminal(id: StringName) -> void:
@@ -964,14 +1193,27 @@ func _on_starmap_jump_requested(target_well_id: StringName) -> void:
 	# 成功时旧平板随旧场景自动脱树并还原时间；失败时保留原平板。
 
 
-func _on_pirate_died(_pirate: Ship) -> void:
-	_state.ledger.external("player", PIRATE_SALVAGE_CREDITS, "战利品", "", _state.actor_context("player", "战斗缴获"))
-	_state.record_pirate_kill(_well.well_id)
-	_refresh_overlay_text()
-	if _well.well_id == &"shattered_rim" and not _state.equity.revealed:
-		_state.reveal_intel(0)
+## 海盗击毁只按真实受击归因结算：不再由场景直接发信用点或靠进井刷怪；防务案件/清剿由桥接处理。
+func _on_pirate_died(pirate: Ship) -> void:
+	if not is_instance_valid(pirate):
 		return
-	_show_toast("击毁海盗！回收残骸 +%d 信用点" % PIRATE_SALVAGE_CREDITS,4)
+	var credited_player := false
+	if _battle_host != null:
+		var events: Array = _battle_host.get_damage_events()
+		for i in range(events.size() - 1, -1, -1):
+			var event: Dictionary = events[i]
+			if int(event["target_id"]) != pirate.get_instance_id():
+				continue
+			if bool(event.get("lethal", false)) and StringName(event.get("attacker_key", &"")) == PLAYER_ENTITY_ID:
+				credited_player = true
+			break
+	if credited_player:
+		_state.record_pirate_kill(_well.well_id)
+		_refresh_overlay_text()
+		if _well.well_id == &"shattered_rim" and not _state.equity.revealed:
+			_state.reveal_intel(0)
+			return
+		_show_toast("击毁海盗 · 战果已按受击归因记录", 4)
 
 
 func _on_player_hit() -> void:

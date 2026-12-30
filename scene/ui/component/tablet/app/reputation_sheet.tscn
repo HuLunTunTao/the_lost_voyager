@@ -1,6 +1,17 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/reputation_sheet.gd" id="1"]
+[sub_resource type="StyleBoxFlat" id="case_panel"]
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(0.075, 0.16, 0.19, 1)
+border_width_left = 3
+border_color = Color(0.94, 0.78, 0.45, 1)
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+
 [sub_resource type="StyleBoxFlat" id="panel"]
 content_margin_left = 16.0
 content_margin_right = 16.0
@@ -38,6 +49,12 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "无公开记录（不是负面评价）"
 
+[node name="CaseLinks" type="HFlowContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+
 [node name="Ratings" type="VBoxContainer" parent="Body"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -45,3 +62,54 @@ layout_mode = 2
 [node name="Events" type="VBoxContainer" parent="Body"]
 unique_name_in_owner = true
 layout_mode = 2
+
+[node name="CaseBox" type="PanelContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("case_panel")
+
+[node name="Rows" type="VBoxContainer" parent="Body/CaseBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CaseTitle" type="Label" parent="Body/CaseBox/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.94, 0.83, 0.56, 1)
+autowrap_mode = 3
+
+[node name="CaseSummary" type="Label" parent="Body/CaseBox/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="CaseEvents" type="Label" parent="Body/CaseBox/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+
+[node name="CasePolicyNote" type="Label" parent="Body/CaseBox/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.56, 0.67, 0.71, 1)
+autowrap_mode = 3
+
+[node name="CaseActions" type="HBoxContainer" parent="Body/CaseBox/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CasePolicy" type="Button" parent="Body/CaseBox/Rows/CaseActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "事发时法规  〉"
+
+[node name="CaseClose" type="Button" parent="Body/CaseBox/Rows/CaseActions"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "关闭案件"

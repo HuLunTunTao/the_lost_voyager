@@ -1,0 +1,51 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ground/rpg_guest_well.gd" id="1_script"]
+[ext_resource type="Shader" path="res://resource/shader/space/space_background.gdshader" id="2_space"]
+[ext_resource type="Script" path="res://scripts/vfx/space_background.gd" id="3_bg_script"]
+
+[sub_resource type="ShaderMaterial" id="SpaceMaterial"]
+shader = ExtResource("2_space")
+shader_parameter/bg_color = Color(0.012, 0.024, 0.062, 1)
+shader_parameter/offset = Vector2(0, 0)
+shader_parameter/bigStarSlow = 2.0
+shader_parameter/smallStarAmount = 0.002
+shader_parameter/mediumStarAmount = 0.01
+shader_parameter/bigStarAmount = 0.02
+
+[node name="RpgGuestWell" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="BackgroundLayer" type="CanvasLayer" parent="."]
+layer = -100
+
+[node name="SpaceBackground" type="ColorRect" parent="BackgroundLayer"]
+material = SubResource("SpaceMaterial")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_bg_script")
+
+[node name="CelestialLayer" type="Node2D" parent="."]
+z_index = -12
+
+[node name="PlanetParallax" type="Parallax2D" parent="CelestialLayer"]
+scroll_scale = Vector2(0.14, 0.14)
+scroll_offset = Vector2(-1050, 760)
+
+[node name="StarParallax" type="Parallax2D" parent="CelestialLayer"]
+scroll_scale = Vector2(0.03, 0.03)
+scroll_offset = Vector2(2600, -1000)
+
+[node name="WorldObjects" type="Node2D" parent="."]
+
+[node name="Ships" type="Node2D" parent="."]
+
+[node name="Camera2D" type="Camera2D" parent="."]
+zoom = Vector2(1, 1)
+
+[node name="OverlayLayer" type="CanvasLayer" parent="."]
+layer = 25

@@ -22,12 +22,12 @@ func configure(s: UniverseState) -> void:
 	if target and not target.has_commodity(FEED):
 		target.configure_entry(FEED,s.commodities[FEED].base_price,0,20,1.52)
 
-func advance(s: UniverseState, cycle: int) -> void:
+func advance(s: UniverseState, cycle: int, reserved: Variant = null) -> void:
 	if cycle<=last_cycle: return
 	last_cycle = cycle
 	var source := s.market_for(SOURCE)
 	if source and source.has_commodity(FEED):
-		var qty := source.release_from_reserve(FEED,reserve,mini(RATE,FreightRoutes.material_room(s,source,FEED)))
+		var qty := source.release_from_reserve(FEED,reserve,mini(RATE,FreightRoutes.material_room(s,source,FEED,reserved)))
 		reclaimed += qty
 		reserve -= qty
 	batch.advance_repeating_stock(s.market_for(DEST), cycle)

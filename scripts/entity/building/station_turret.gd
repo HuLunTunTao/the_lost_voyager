@@ -62,10 +62,16 @@ func is_combat_dead() -> bool:
 func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:
 	if is_destroyed or invincible:
 		return
-	hp = maxi(0, hp - CombatDamage.mitigated(float(value), damage_type, armor))
+	var source: Variant = BattleScope.current_damage_source()
+	var hp_before := hp
+	var mitigated := CombatDamage.mitigated(float(value), damage_type, armor)
+	hp = maxi(0, hp - mitigated)
 	_flash()
 	if hp <= 0:
 		wreck()
+	if hp_before > hp:
+		BattleScope.record_damage(self, source, float(value), mitigated, 0.0, hp_before - hp,
+			hp_before, hp, 0.0, 0.0, int(damage_type), hp <= 0)
 
 
 func wreck() -> void:
@@ -119,6 +125,8 @@ func _flash() -> void:
 	if is_destroyed:
 		return
 	took_hit.emit()
+	if BattleScope.is_muted(self):
+		return
 	if _flash_tween != null and _flash_tween.is_valid():
 		_flash_tween.kill()
 	modulate = Color(1.0, 0.55, 0.55, 1.0)
@@ -167,6 +175,20 @@ func _setup_slots() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if BattleScope.is_manual(self):
+		return
+	_step_battle(delta)
+
+
+## 多井宿主固定步：炮台转向/选敌/开火后，按树序推进本炮台武器（冷却、光束）。
+func step_battle(delta: float) -> void:
+	_step_battle(delta)
+	for slot in weapon_slots:
+		if is_instance_valid(slot) and is_instance_valid(slot.weapon):
+			slot.weapon.step_battle(delta)
+
+
+func _step_battle(delta: float) -> void:
 	if is_destroyed or rotation_node == null:
 		return
 	if player_controlled:

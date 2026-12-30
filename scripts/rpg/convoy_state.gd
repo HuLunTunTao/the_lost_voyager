@@ -24,6 +24,8 @@ var remaining := 0.0
 var trip := 0
 var hp := HP
 var physical := false
+## 原生镜像已销毁/待重建（不持久化；由 RpgWorldRuntime 维护，用于全量同步快速跳过已失舰）。
+var native_gone := false
 var targeted := false
 var attacked := false
 var location := Vector2.INF

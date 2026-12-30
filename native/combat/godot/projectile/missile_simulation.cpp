@@ -10,6 +10,9 @@
 using namespace godot;
 
 void MissileSimulation::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("step_missiles", "delta"), &MissileSimulation::step_missiles);
+	ClassDB::bind_method(D_METHOD("last_volley"), &MissileSimulation::last_volley);
+	ClassDB::bind_method(D_METHOD("detonating_volley"), &MissileSimulation::detonating_volley);
 	ClassDB::bind_method(D_METHOD("configure_draw", "meshes"), &MissileSimulation::configure_draw);
 	ClassDB::bind_method(
 		D_METHOD("launch_volley", "origin", "velocity", "source", "target", "proximity", "team", "damage", "type"),
@@ -49,10 +52,11 @@ bool MissileSimulation::launch_volley(Vector2 origin, Vector2 velocity, Object *
 	exclude.push_back(body->get_rid());
 	ray->set_exclude(exclude);
 	ray->set_collision_mask(6);
+	++_last_volley;
 	for (int i = 0; i < count; ++i) {
 		const double angle = (i - 2.5) * Math::PI / 6.0;
 		_live.push_back(
-			{origin, velocity.rotated(npc::to_real(angle)), npc::id(target), 0, proximity, team, damage, type, ray});
+			{origin, velocity.rotated(npc::to_real(angle)), npc::id(target), _last_volley, 0, proximity, team, damage, type, ray});
 	}
 	_launched += count;
 	_peak = std::max(_peak, get_live_count());
@@ -106,6 +110,7 @@ void MissileSimulation::_physics_process(double delta) {
 			continue;
 		}
 		++_detonated;
+		_detonating_volley = m.volley;
 		emit_signal("detonated", m.position, m.team, m.damage, m.type);
 		if (npc::resolve(self) != this || !is_inside_tree() || is_queued_for_deletion() || _live.size() < count)
 			return;

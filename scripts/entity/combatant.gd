@@ -53,10 +53,15 @@ func notify_transform_changed() -> void:
 		_combat_roster.mark_transform_dirty(self)
 
 
-## 组内首个 Ground 的名册：未绑定时的兜底，保持“组内首个”语义（不缓存、不查全树）。
+## 优先沿父链找所属战场的名册（多井宿主），找不到才退回组内首个 Ground（街机旧场景）。
 func _first_ground_roster():
 	if not is_inside_tree():
 		return null
+	var walk: Node = self
+	while walk != null:
+		if walk.is_in_group("ground") and walk.get("combat_roster") != null:
+			return walk.get("combat_roster")
+		walk = walk.get_parent()
 	var ground := get_tree().get_first_node_in_group("ground")
 	return ground.get("combat_roster") if ground != null else null
 

@@ -25,7 +25,7 @@ if sanitizers:
                LINKFLAGS=["-fsanitize=" + sanitizers], CPPDEFINES=["NPC_SANITIZED", "ASAN_ENABLED", "UBSAN_ENABLED"])
 # 只枚举约定的模块；实验入口显式列出，避免临时目录被递归编进运行库。
 source_dirs = ["core", "godot", "godot/shared", "godot/candidate", "godot/projectile", "godot/npc",
-               ]
+               "godot/world"]
 sources = sorted((source for folder in source_dirs for source in Glob(folder + "/*.cpp")), key=str)
 objects = []
 for source in sources:

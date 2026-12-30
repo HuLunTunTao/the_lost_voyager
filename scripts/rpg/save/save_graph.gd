@@ -6,8 +6,12 @@ const CivilFields := preload("res://scripts/rpg/save/civil_field_contract.gd")
 const MARK := &"@voyager.object"
 const MAX_DEPTH := 48
 const MAX_VALUES := 2200000
+const RpgWorldRuntimeScript := preload("res://scripts/rpg/world_runtime.gd")
+## 这三个脚本服务以 snapshot()/restore(s,data) 为权威边界：编码时按字段表从 snapshot() 取值，
+## 解码时先只建对象并暂存字段，等民事/世界记录恢复后再由 UniverseState.restore_pending_services 调用 restore。
+const SERVICE_RECORDS := ["trade_policy", "defense", "world"]
 var SCHEMA := {
-	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply forge_commerce forge_refit refinery fabrication provisioning civic_affairs public_security enclave_watch facility_relief equity exchange venture feed net_tab last_station_id saved_flight"],
+	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply forge_commerce forge_refit refinery fabrication provisioning civic_affairs public_security enclave_watch facility_relief equity exchange venture feed net_tab last_station_id saved_flight defense trade_policy world"],
 	"ledger": [AccountLedger,CivilFields.PERSISTED.ledger],
 	"journal": [FundsJournal,CivilFields.PERSISTED.journal],
 	"clock": [GameClock,CivilFields.PERSISTED.clock],
@@ -58,6 +62,9 @@ var SCHEMA := {
 	"facility_title": [FacilityTitle,CivilFields.PERSISTED.facility_title],
 	"facility_offer": [FacilityOffer,CivilFields.PERSISTED.facility_offer],
 	"request": [TabletOpenRequest,CivilFields.PERSISTED.request],
+	"trade_policy": [RpgPolicyBook,"next_batch_id batches history next_history_seq version_log sources extras receipts patrol_demands events next_event_seq tick"],
+	"defense": [RpgDefense,"tick serial orgs ships squads contracts observers relations orders garrison attacks pirates criminals"],
+	"world": [RpgWorldRuntimeScript,"version seed available last_tick convoy_authority well_ids station_ids gate_ids ship_ids pilot_ids person_ids person_owner defense_rows native"],
 }
 
 var error := ""
@@ -110,6 +117,13 @@ func encode(value: Variant, depth := 0) -> Variant:
 		if key.is_empty():
 			return _bad("存在不支持的运行时对象")
 		var fields := {}
+		if key in SERVICE_RECORDS:
+			var blob: Variant = value.call("snapshot")
+			if not blob is Dictionary:
+				return _bad("服务快照无效：" + key)
+			for field in String(SCHEMA[key][1]).split(" "):
+				fields[field] = encode((blob as Dictionary).get(field),depth+1)
+			return {MARK: key,"fields": fields}
 		for field in String(SCHEMA[key][1]).split(" "):
 			fields[field] = encode(value.get(field),depth+1)
 		if key == "government":
@@ -159,6 +173,17 @@ func _object(row: Dictionary, state: UniverseState, depth: int) -> Variant:
 	var expected := String(SCHEMA[key][1]).split(" ")
 	if fields.size() != expected.size() + CivilFields.extra_wire_count(key):
 		return _bad("存档记录字段数不符：" + key)
+	if key in SERVICE_RECORDS:
+		for field in expected:
+			if not fields.has(field):
+				return _bad("缺少存档字段：" + key + "/" + field)
+		if state == null or not state.has_method("stage_service_record"):
+			return _bad("服务记录缺少宿主：" + key)
+		var service: Variant = (SCHEMA[key][0] as Script).new()
+		if service == null:
+			return _bad("无法创建服务对象：" + key)
+		state.call("stage_service_record", key, fields.duplicate(true))
+		return service
 	var object := _make(key,fields,state,depth)
 	if not object:
 		return _bad("存档的配置或引用无效：" + key)

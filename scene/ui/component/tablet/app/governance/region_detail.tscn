@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/region_detail.gd" id="script"]
 
@@ -27,6 +27,8 @@
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/public_security_desk.tscn" id="security_desk"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/facility_relief_desk.tscn" id="relief_desk"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/public_forge_refit_desk.tscn" id="forge_rack"]
+
+[ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/policy_panel.tscn" id="policy_panel"]
 
 [sub_resource type="StyleBoxFlat" id="card"]
 content_margin_left = 18.0
@@ -775,3 +777,9 @@ layout_mode = 2
 text = "〈 返回概览"
 custom_minimum_size = Vector2(0, 42)
 visible = false
+
+
+[node name="PolicyPanel" parent="." instance=ExtResource("policy_panel")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2

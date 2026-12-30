@@ -3,6 +3,7 @@ extends Node
 
 signal notice(message: String)
 const HULL := preload("res://scene/entity/ship/ship.tscn")
+const _Scope := preload("res://scripts/entity/battle_scope.gd")
 var state: UniverseState
 var well: StringName
 var root: Node2D
@@ -10,16 +11,52 @@ var live: Dictionary = {}
 var station: SpaceStation
 var station_nodes: Dictionary = {}
 var gate: Vector2
+## 多井前景宿主（可选）：设置后商船由宿主生成与固定步推进，持久键=ConvoyState.id 供防务归因。
+var host = null
 var _routes: Dictionary = {}
 var _waiting: Dictionary = {}
+## 上次全量扫描时的舰队规模：原生接管且 live 为空时，仅规模变化（新增/清空未登记船）才重扫一次。
+var _fleet_seen_count: int = -1
+var _fleet_unmanaged: bool = false
+
+func _world_manages_convoys() -> bool:
+	var world: Variant = state.world if state != null else null
+	return world != null and world is Object and is_instance_valid(world) \
+		and world.has_method("convoy_authority_enabled") and world.has_method("native_available") \
+		and bool(world.convoy_authority_enabled()) and bool(world.native_available())
+
 
 func _process(_delta: float) -> void:
+	# 原生世界接管商船且本井没有旧路径装饰船时，不为全世界 4000 商船逐艘调用 manages_convoy/ship_info；
+	# 发现未登记旧路径船（或舰队规模变化）时恢复逐艘检查，仍可为未托管商船生成船体。
+	var managed_mode := _world_manages_convoys()
+	if managed_mode and live.is_empty():
+		var count := state.economy.fleet.ships.size()
+		if count != _fleet_seen_count:
+			_fleet_seen_count = count
+			_fleet_unmanaged = false
+		elif not _fleet_unmanaged:
+			return
 	for c: ConvoyState in state.economy.fleet.ships.values():
+		# 世界运行时接管的商船：由 BattlefieldHost 在 L0/L1/L2 以真实舰船物理推进（原生 L3 航迹），
+		# 场景不再生成任何装饰船体，也不触发旧到达/抽签结算（arrive/destroy 由世界运行时事件与桥接唯一提交）。
+		if managed_mode and bool(state.world.manages_convoy(c.id)):
+			if live.has(c.id):
+				var stale: Ship = live[c.id]
+				live.erase(c.id)
+				if is_instance_valid(stale) and not stale.is_queued_for_deletion():
+					stale.queue_free()
+				c.physical = false
+			continue
+		if managed_mode and not bool(state.world.manages_convoy(c.id)):
+			_fleet_unmanaged = true
 		if not c.airborne() or c.well != well or CivilianOreLift.waiting_for_market(c):
 			continue
 		var port := endpoint(c)
 		if not is_instance_valid(port) or port.is_destroyed:
 			continue
+		if live.has(c.id) and not is_instance_valid(live[c.id]):
+			live.erase(c.id)
 		if not live.has(c.id) and not _spawn(c,port):
 			continue
 		var ship: Ship = live[c.id]
@@ -57,6 +94,9 @@ func release_ships() -> void:
 	# 子节点退出顺序不保证船体仍存活，使用最后一次同步的数值。
 	for id in live:
 		state.economy.fleet.ships[id].physical = false
+		# 宿主舰船不随场景自动释放：离井时归还 L4，由下次进井按 ConvoyState 进度重建。
+		if host != null and is_instance_valid(live[id]) and not live[id].is_queued_for_deletion():
+			live[id].queue_free()
 	live.clear()
 
 
@@ -135,7 +175,13 @@ func _spawn(c: ConvoyState, port: SpaceStation) -> bool:
 	ship.loadout.shield_max = 0
 	ship.position = spawn
 	ship.velocity = c.velocity
-	root.add_child(ship)
+	if host != null and is_instance_valid(host):
+		ship = host.spawn_ship(ship, {
+			"name": ship.name, "team": ship.team_id, "position": spawn, "entity_id": c.id, "role": &"convoy",
+			"overheat_disabled": true, "weapons_armed": false, "loadout": ship.loadout,
+		})
+	else:
+		root.add_child(ship)
 	ship.hp = c.hp
 	c.physical = true
 	live[c.id] = ship
@@ -169,22 +215,74 @@ func _destroy(c: ConvoyState, trip: int, phase: int, vessel: Ship) -> void:
 	var loot := state.economy.fleet.destroy(state, c, trip, phase)
 	notice.emit("%s 被毁 · 回收 %d 件货物" % [c.title, loot])
 
+## 宿主内由世界桥物理推进的受管商船（entity_id = ConvoyState.id）。
+func managed_ship(id: StringName) -> Ship:
+	if host == null or not is_instance_valid(host):
+		return null
+	for item in host.ships():
+		if not is_instance_valid(item):
+			continue
+		var ship := item as Ship
+		if ship == null or ship.is_dead:
+			continue
+		if StringName(ship.get_meta(&"battle_role", &"")) == &"convoy" and _Scope.entity_id_of(ship) == id:
+			return ship
+	return null
+
 func nearest(player: Ship) -> StringName:
 	var best := 600.0
 	var result: StringName = &""
 	for id in live:
+		if not is_instance_valid(live[id]):
+			continue
 		var distance := player.position.distance_to(live[id].position)
 		if distance < best and not state.economy.fleet.ships[id].targeted:
 			result = id
 			best = distance
+	# 原生世界接管商船：本井物理层商船都已在宿主名册内，只扫描宿主实际商船，不全世界逐艘 managed_ship 查找。
+	if _world_manages_convoys() and host != null and is_instance_valid(host):
+		for item in host.ships():
+			if not is_instance_valid(item):
+				continue
+			var ship := item as Ship
+			if ship == null or ship.is_dead:
+				continue
+			if StringName(ship.get_meta(&"battle_role", &"")) != &"convoy":
+				continue
+			var cid := _Scope.entity_id_of(ship)
+			if cid.is_empty() or live.has(cid):
+				continue
+			var c := state.economy.fleet.ships.get(cid) as ConvoyState
+			if c == null or c.targeted:
+				continue
+			var distance2 := player.position.distance_to(ship.position)
+			if distance2 < best:
+				result = cid
+				best = distance2
+		return result
+	for raw_id in state.economy.fleet.ships.keys():
+		var cid := StringName(String(raw_id))
+		var c := state.economy.fleet.ships[raw_id] as ConvoyState
+		if c == null or c.targeted or live.has(cid):
+			continue
+		var vessel := managed_ship(cid)
+		if vessel == null:
+			continue
+		var distance2 := player.position.distance_to(vessel.position)
+		if distance2 < best:
+			result = cid
+			best = distance2
 	return result
 
 func raid(id: StringName, player: Ship) -> void:
-	if not live.has(id) or nearest(player) != id:
+	if nearest(player) != id:
 		return
-	var ship: Ship = live[id]
+	var ship: Ship = live.get(id) as Ship if live.has(id) else managed_ship(id)
+	if ship == null or not is_instance_valid(ship):
+		return
 	var c: ConvoyState = state.economy.fleet.ships[id]
 	c.targeted = true
 	ship.team_id = 2
-	ship.get_node("Manifest").modulate = Color.SALMON
+	if ship.get_node_or_null("Manifest") != null:
+		(ship.get_node("Manifest") as Label).modulate = Color.SALMON
 	notice.emit("已选定劫掠目标 · " + c.title)

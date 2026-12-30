@@ -22,7 +22,7 @@ const PERSISTED := {
 	"person": "id title ambition risk social military_skill economy_skill administration_skill health_of_relation known willing job employer can_manage_enterprise vessel next_review decisions",
 	"governance": "regions governments _request_id _quotes influence_points tax_enabled",
 	"government": "leader capital default_service offices",
-	"region": "well treasury holder kind authority_source recognized issuer start deadline term tax_bps share_bps service version pending reservation administrator assigning_manager mandate strategy strong weak improvement procurement_deliveries handover_service_remaining handover_service_periods handover_service_reference note periods terms activity",
+	"region": "well treasury holder kind authority_source recognized issuer start deadline term tax_bps share_bps service version pending reservation administrator assigning_manager mandate strategy strong weak improvement procurement_deliveries handover_service_remaining handover_service_periods handover_service_reference note periods terms activity protect_trade",
 	"supply": "deposit mined plant yard commissioned commissioned_for trace trace_seq extraction hull_serial delivered_hull procurement deadline procurement_seller procurement_term shipment_ref procurement_receipt last_cycle",
 	"forge_commerce": "phase batch due input_cost owned_inputs owned_output earned_total reinvested_total last_input last_sale",
 	"forge_refit": "phase serial term title_revision filed review_at expires finish_at material_bill reserve_at_signing held custody receipt completed_at last_reason",
@@ -54,6 +54,7 @@ const PERSISTED := {
 const OTHER_RECORDS := [
 	"universe", "organization", "public_security", "public_security_crew",
 	"enclave_watch", "peer_service", "rack_liaison", "peer_claim",
+	"trade_policy", "defense", "world",
 ]
 
 const PROFILE_WIRE_KEY := "profile_id"

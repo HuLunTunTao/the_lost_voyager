@@ -2,6 +2,7 @@ class_name GovernanceService
 extends RefCounted
 
 const SETUP: RegionalSetup = preload("res://resource/rpg/regional_setup.tres")
+const PolicyBook := preload("res://scripts/rpg/rpg_policy_book.gd")
 const RIM := &"shattered_rim"
 const FALLBACK := &"shattered_freeport"
 const INITIAL_TERM := 30
@@ -490,11 +491,15 @@ func _transition(s: UniverseState, r: RegionalState, to: StringName, as_company:
 	r.start = s.clock.cycle
 	r.deadline = s.clock.cycle + TERM_LENGTH if as_company and origin != &"conquest" else -1
 	r.share_bps = SHARE if as_company else 0
+	_clear_region_pending(s, r, "治权交接，待生效批次失效")
+	if as_company:
+		r.protect_trade = false
 	r.pending = {}
 	r.reservation = {}
 	r.administrator = &""
 	r.assigning_manager = &""
 	r.note = "强制接管；延续已生效政策" if origin == &"conquest" else "任期交接；延续已生效政策"
+	PolicyBook.for_state(s).record_holder_change(s, r, previous, origin)
 	# 与所有权和主站公司完全独立。旧持有者也收到回收提示。
 	_notice(s,r,"区域已交接",previous,r.term-1)
 	s.well_changed.emit(r.well,UniverseState.Change.INFO)
@@ -553,6 +558,7 @@ func assign(s: UniverseState, id: StringName, term: int, representative: StringN
 	r.strategy = strategy
 	r.mandate += 1
 	r.version += 1
+	_clear_region_pending(s, r, "企业治权委派变化，待生效批次失效")
 	r.pending = {}
 	r.note = "恢复企业亲管" if representative.is_empty() else "已委派 · 等待首轮营业数据"
 	_notice(s,r,r.note,r.holder,r.term)
@@ -566,10 +572,12 @@ func manager_changed(s: UniverseState, id: StringName) -> void:
 			r.assigning_manager = &""
 			r.version += 1
 			r.mandate += 1
+			_clear_region_pending(s, r, "经理变更，待生效批次失效")
 			r.pending = {}
 			r.note = "经理变更，旧授权及草案已撤销"
 			_notice(s,r,r.note,id,r.term)
 
+## 兼容旧编辑器与调用方的增量入口：只提交与现行值不同的税率/服务项，走统一批次预检与排程。
 func policy(s: UniverseState, id: StringName, actor: StringName, term: int, version: int, bps: int, budget: int) -> Dictionary:
 	var r := region(id)
 	if not r or not can_manage(s,r,actor) or r.term != term or r.version != version:
@@ -578,12 +586,99 @@ func policy(s: UniverseState, id: StringName, actor: StringName, term: int, vers
 		return _failure("本任期已没有可生效周期")
 	if bps < 0 or bps > TAX_LIMIT or bps % 100 != 0 or budget < 0 or budget >= COST.size():
 		return _failure("政策范围无效")
-	if not r.pending.is_empty() and r.pending.actor != actor:
-		return _failure("已有另一名获权人提交的待生效政策")
-	r.version += 1
-	r.pending = {"actor":actor,"rate":bps,"service":budget,"cycle":s.clock.cycle+1,
-		"term":r.term,"mandate":r.mandate}
-	return _success("政策已排程，星历 %s 生效" % GameCalendar.short_label(s.clock.cycle+1))
+	var changes: Array[Dictionary] = []
+	if bps != r.tax_bps:
+		changes.append({"well": r.well, "policy_id": PolicyBook.TAX, "value": bps, "old": r.tax_bps})
+	if budget != r.service:
+		changes.append({"well": r.well, "policy_id": PolicyBook.SERVICE, "value": budget, "old": r.service})
+	if changes.is_empty():
+		return _success("现行政策已满足方针，无需排程")
+	var result := submit_policy_batch(s, r.holder, actor, changes, {
+		"term": term, "strict_version": true, "version": version,
+		"effective_cycle": s.clock.cycle + 1, "source": "legacy_policy",
+	})
+	if not bool(result.get("ok", false)):
+		return _failure(String(result.get("reason", "政策排程失败")))
+	return _success(String(result.get("reason", "政策已排程")))
+
+func policy_book(s: UniverseState) -> RpgPolicyBook:
+	return PolicyBook.for_state(s)
+
+## 统一政策查询：面板、财政复核与模拟执行器都经这里读取现行政策与登记定义。
+func policy_definitions(s: UniverseState) -> Array:
+	return policy_book(s).definitions()
+
+func policy_value(s: UniverseState, well_id: StringName, policy_id: StringName) -> Variant:
+	return policy_book(s).effective(well_id, policy_id)
+
+func protects_trade(s: UniverseState, well_id: StringName) -> bool:
+	return policy_book(s).protects(well_id)
+
+func policy_snapshot_at(s: UniverseState, well_id: StringName, cycle: int, policy_id: StringName = &"") -> Dictionary:
+	return policy_book(s).policy_snapshot_at(well_id, cycle, policy_id)
+
+func pending_policies(s: UniverseState, government_id: StringName = &"", well_id: StringName = &"") -> Array[Dictionary]:
+	return policy_book(s).pending_policies(government_id, well_id)
+
+func policy_batches(s: UniverseState, government_id: StringName = &"", status: String = "") -> Array[Dictionary]:
+	return policy_book(s).policy_batches(government_id, status)
+
+func policy_history(s: UniverseState, government_id: StringName = &"", filters: Dictionary = {}) -> Array[Dictionary]:
+	return policy_book(s).policy_history(government_id, filters)
+
+func preview_policy_batch(s: UniverseState, government_id: StringName, actor: StringName, changes: Variant,
+		options: Dictionary = {}) -> Dictionary:
+	return policy_book(s).preview_batch(s, government_id, actor, changes, options)
+
+func submit_policy_batch(s: UniverseState, government_id: StringName, actor: StringName, changes: Variant,
+		options: Dictionary = {}) -> Dictionary:
+	return policy_book(s).submit_batch(s, government_id, actor, changes, options)
+
+func withdraw_policy_batch(s: UniverseState, government_id: StringName, actor: StringName, batch_id: int,
+		reason: String = "") -> Dictionary:
+	var batch := policy_book(s).find_batch(batch_id)
+	if batch.is_empty() or batch.government != government_id:
+		return _failure("政策批次不存在")
+	return policy_book(s).withdraw_batch(s, batch_id, actor, reason)
+
+## 当前政府直属辖区（只含正式政府治权，不把企业治权计入政府辖区）。
+func government_wells(s: UniverseState, government_id: StringName) -> Array[StringName]:
+	var wells: Array[StringName] = []
+	for r: RegionalState in regions.values():
+		if r.kind == RegionalState.Authority.GOVERNMENT and r.holder == government_id:
+			wells.append(r.well)
+	wells.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	return wells
+
+## 当前操作者对某政府政策面板的权限：辖区治权与专项立法权分别判断，指挥军事组织不授予立法权。
+func policy_permissions(s: UniverseState, government_id: StringName, actor: StringName = &"player") -> Dictionary:
+	var government: GovernmentState = governments.get(government_id)
+	if not government:
+		return {"ok": false, "can_view": false, "can_legislate": false, "government": government_id,
+			"wells": [], "reason": "政府不存在"}
+	var wells := government_wells(s, government_id)
+	var legislature := not actor.is_empty() and actor == government.leader
+	return {
+		"ok": true,
+		"can_view": true,
+		"can_legislate": legislature,
+		"government": government_id,
+		"leader": government.leader,
+		"wells": wells,
+		"reason": "政府首脑：可提出、撤回政策批次" if legislature else "公开档案：可查阅现行政策、待生效批次与历史，不能发布",
+	}
+
+## 防务可响应兵力查询：优先读取协调端注入的 defense.policy_readiness(government_id, well_id)，未接入时只报站点数。
+func policy_readiness(s: UniverseState, government_id: StringName, well_id: StringName) -> Dictionary:
+	return policy_book(s).readiness_for(s, government_id, well_id)
+
+func _clear_region_pending(s: UniverseState, r: RegionalState, reason: String) -> void:
+	if r == null:
+		return
+	var items: Variant = r.pending.get("items", {})
+	if items is Dictionary and not (items as Dictionary).is_empty():
+		PolicyBook.for_state(s).void_pending_for_region(s, r.well, reason)
+	r.pending = {}
 
 func _notice(s: UniverseState, r: RegionalState, title: String, company: StringName, requested_term: int) -> void:
 	s.tablet.messages.region_event(s.clock.cycle,r.well,company,requested_term,title)
@@ -617,6 +712,7 @@ func begin_period(s: UniverseState) -> void:
 	for r: RegionalState in regions.values():
 		r.open_period(cycle,s.ledger.cash(r.treasury))
 	_pay_offices(s)
+	# 先处理治权、任期与委派变化，再统一复核全部待生效批次；整批通过才一次提交全部值与版本。
 	for r: RegionalState in regions.values():
 		if r.deadline == cycle:
 			_transition(s,r,r.reservation.get("company",FALLBACK),true)
@@ -624,14 +720,9 @@ func begin_period(s: UniverseState) -> void:
 			_notice(s,r,"下一任企业治权开放申请",r.holder,r.term)
 		if r.administrator != &"" and not director_valid(s,r):
 			manager_changed(s,r.holder)
-		if not r.pending.is_empty() and r.pending.cycle <= cycle:
-			var next := r.pending
-			r.pending = {}
-			if next.term == r.term and next.mandate == r.mandate and can_manage(s,r,next.actor):
-				r.tax_bps = next.rate
-				r.service = next.service
-				r.version += 1
-				_notice(s,r,"区域政策已生效",r.holder,r.term)
+	PolicyBook.for_state(s).on_cycle_started(s)
+	for r: RegionalState in regions.values():
+		r.sync_pending_view()
 		r.sync_period_policy()
 		if cycle % 5 == 0 and r.administrator != &"" and director_valid(s,r):
 			_review(s,r)
@@ -656,8 +747,36 @@ func _review(s: UniverseState, r: RegionalState) -> void:
 	if target == r.tax_bps and next == r.service:
 		r.note = "现行税率与服务水平满足方针"
 		return
-	var result := policy(s,r.well,r.administrator,r.term,r.version,target,next)
-	r.note = "近五期公共留存 %d Cr；已按方针排程" % income if result.ok else result.reason
+	# 自动财政复核只提交有差异的增量项，不重写其他待生效项（如玩家提交的保护贸易）。
+	var changes: Array[Dictionary] = []
+	if target != r.tax_bps:
+		changes.append({"well": r.well, "policy_id": PolicyBook.TAX, "value": target, "old": r.tax_bps})
+	if next != r.service:
+		changes.append({"well": r.well, "policy_id": PolicyBook.SERVICE, "value": next, "old": r.service})
+	if changes.is_empty():
+		r.note = "现行税率与服务水平满足方针"
+		return
+	var options := {"term": r.term, "effective_cycle": s.clock.cycle + 1, "source": "fiscal_review"}
+	var result := submit_policy_batch(s, r.holder, r.administrator, changes, options)
+	var deferred := ""
+	if not bool(result.get("ok", false)) and changes.size() > 1:
+		# 某一项已被其他获权人占用时，其余互不相干的项仍可单独提交，绝不覆盖同项。
+		var accepted := 0
+		var reasons: Array[String] = []
+		for change: Dictionary in changes:
+			var single := submit_policy_batch(s, r.holder, r.administrator, [change], options)
+			if bool(single.get("ok", false)):
+				accepted += 1
+				changes = [change]
+			else:
+				reasons.append(String(single.get("reason", "排程失败")))
+		if accepted > 0:
+			result = _success("部分排程")
+			deferred = "；另有 %d 项暂缓：%s" % [reasons.size(), "；".join(reasons)]
+	if bool(result.get("ok", false)):
+		r.note = "近五期公共留存 %d Cr；已按方针排程%s" % [income, deferred]
+	else:
+		r.note = "自动复核暂缓：%s" % String(result.get("reason", "排程失败"))
 
 func transactions(s: UniverseState, r: RegionalState, offset: int, kind: int = 0) -> Array:
 	if not can_manage(s,r):

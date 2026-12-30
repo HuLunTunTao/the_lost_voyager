@@ -4,6 +4,7 @@
 namespace npc {
 // 只缓存不可变接口名称；对象类型、属性值与脚本继承链仍在原调用点读取。
 struct Symbols {
+	const godot::StringName battle_entity_id{"battle_entity_id"};
 	const godot::StringName type_building{"Building"};
 	const godot::StringName type_battlecruiser{"BattlecruiserShip"};
 	const godot::StringName is_destroyed{"is_destroyed"};

@@ -21,7 +21,7 @@ func _decision_context(s: UniverseState, co: CompanyState, decision: String = "�
 		return s.actor_context(co.manager, decision, "经理")
 	return s.actor_context("", "系统自动结算")
 
-func dispatch(s: UniverseState, c: ConvoyState) -> void:
+func dispatch(s: UniverseState, c: ConvoyState, reserved: Variant = null) -> void:
 	if c.phase != ConvoyState.Phase.DOCKED or c.ready_cycle > s.clock.cycle or s.civil_ops.excluded(c.id):
 		return
 	var market := s.market_for(c.station)
@@ -37,6 +37,7 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	var cash := s.ledger.cash(c.company)
 	var risk := int(EnterpriseService.RISKS[co.policy])
 	var route := {}
+	var reservations: Variant = reserved
 	var planned := not c.planned_destination.is_empty()
 	var same_well_order := planned and c.planned_destination == c.well
 	if same_well_order:
@@ -56,25 +57,37 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 		# 同井转泊只付一次航费，不产生跨井贸易、采购或销售。
 		route = {"dest":c.well,"from_station":c.station,"to_station":target,"qty":0,"cost":0,"cid":&""}
 	elif planned:
-		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,c.planned_destination,c.station,c.planned_station,c.company)
+		if reservations == null:
+			reservations = FreightRoutes.material_reservations(s)
+		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,c.planned_destination,c.station,c.planned_station,c.company,reservations)
 		c.planned_destination = &""
 		c.planned_station = &""
 	if route.is_empty() and not same_well_order:
-		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,&"",c.station,&"",c.company)
+		if reservations == null:
+			reservations = FreightRoutes.material_reservations(s)
+		route = FreightRoutes.best(s,c.well,c.capacity,cash,risk,false,&"",c.station,&"",c.company,reservations)
 	# 显式既有航次优先；现有公共采购比日常通勤优先。
 	if not planned and String(route.get("contract","")).is_empty() and CivilianOreLift.entitled(s,c,co):
 		var feeder_offer: Dictionary = CivilianOreLift.propose(s,c,co).leg
 		if not feeder_offer.is_empty(): route = feeder_offer
 	if route.is_empty():
 		var high := EnterpriseService.FARE
+		if reservations == null:
+			reservations = FreightRoutes.material_reservations(s)
 		# 从真实装货站空载前往下一井的下一条盈利航线起点。
 		for dest in s.wells[c.well].connected_wells:
-			var onward := FreightRoutes.best(s,dest,c.capacity,cash-EnterpriseService.FARE,risk,false,&"",&"",&"",c.company)
+			var onward := FreightRoutes.best(s,dest,c.capacity,cash-EnterpriseService.FARE,risk,false,&"",&"",&"",c.company,reservations)
 			if not onward.is_empty() and onward.score > high:
 				high = onward.score
 				route = {"dest":dest,"from_station":c.station,"to_station":onward.from_station,"qty":0,"cost":0,"cid":&""}
 	if route.is_empty():
-		c.status = "缺周转金" if cash < EnterpriseService.FARE or not FreightRoutes.best(s,c.well,c.capacity,AccountLedger.LIMIT,risk,false,&"",c.station).is_empty() else "无盈利航线"
+		if reservations == null:
+			reservations = FreightRoutes.material_reservations(s)
+		c.status = "缺周转金" if cash < EnterpriseService.FARE or not FreightRoutes.best(s,c.well,c.capacity,AccountLedger.LIMIT,risk,false,&"",c.station,&"",&"",reservations).is_empty() else "无盈利航线"
+		return
+	# 船长在站内休息/不在驾驶席时不允许派单（不扣航费、不占航次）。
+	if s.world != null and s.world.has_method("can_dispatch_convoy") and not bool(s.world.can_dispatch_convoy(s, c)):
+		c.status = "船长不在岗"
 		return
 	var ref := "%s/%d" % [c.id, c.trip + 1]
 	var feeder: StringName = route.get("civil_lift",&"")
@@ -116,13 +129,29 @@ func dispatch(s: UniverseState, c: ConvoyState) -> void:
 	c.trip += 1
 	c.attacked = false
 	c.targeted = false
+	if reservations is Dictionary and c.quantity > 0 and FreightRoutes.bounded_material(c.commodity):
+		FreightRoutes.add_material_reservation(reservations, c.destination_station, c.commodity, c.quantity)
+	# 交接到世界运行时：只登记目的站/航次并下发调船订单；出港、航线、跃迁、靠泊与损失由原生世界提交。
+	if s.world != null and s.world.has_method("on_convoy_dispatched"):
+		s.world.on_convoy_dispatched(s, c)
 	if c.id == &"trial" and c.quantity > 0:
 		s.feed.post(s, EconomyEvent.new(&"venture", c.company, 0, "请求护航 · " + c.route(s)))
 
 func step(s: UniverseState, rng: RandomNumberGenerator) -> void:
+	var world: Variant = s.world
+	var fast_managed: bool = world != null and world.has_method("managed_convoy_ids")
+	var managed_ids: Dictionary = world.managed_convoy_ids() if fast_managed else {}
+	var legacy_managed: bool = not fast_managed and world != null and world.has_method("manages_convoy")
 	for c: ConvoyState in ships.values():
 		if c.physical or c.phase == ConvoyState.Phase.DOCKED:
 			continue
+		# 原生世界运行时接管商船后，离港/航行/跃迁/靠泊/损失都由真实世界步提交；旧计时与危险度抽签不再参与。
+		# 仅重建（REBUILD）仍走旧维修计时，完成后由运行时重新登记泊位船。
+		if c.phase != ConvoyState.Phase.REBUILD:
+			if fast_managed and managed_ids.has(c.id):
+				continue
+			if legacy_managed and bool(world.manages_convoy(c.id)):
+				continue
 		if CivilianOreLift.waiting_for_market(c):
 			c.remaining -= 1.0
 			if c.remaining<=0: arrive(s,c,c.trip,ConvoyState.Phase.INBOUND)
@@ -146,11 +175,8 @@ func step(s: UniverseState, rng: RandomNumberGenerator) -> void:
 				c.phase = ConvoyState.Phase.INBOUND
 				c.remaining = ConvoyState.LEG
 		elif c.remaining <= 0:
-			var risk := float(maxi(0, s.get_well_danger(c.well))) * 0.055
-			if rng.randf() < risk:
-				destroy(s, c, c.trip)
-			else:
-				arrive(s, c, c.trip)
+			# 不再按井危险度随机抽签损毁；未由原生世界接管的商船仅按旧航段计时抵达。
+			arrive(s, c, c.trip)
 
 func _release(c: ConvoyState) -> void:
 	c.physical = false

@@ -26,12 +26,15 @@ var native_last_error: String = ""
 var native_failure_count: int = 0
 static var native_created: int = 0
 static var native_errors: int = 0
+## 最近一次原生控制器选中的目标被宿主交战规则闸门拒绝（停战/互保等）时置真，供测试/诊断与射击抑制。
+var target_gate_denied: bool = false
+var target_gate_denied_ticks: int = 0
 
 
 func _ready() -> void:
 	if profile == null:
 		profile = NpcProfile.new()
-	_rng = _Rng.stream("npc_phase:%s" % str(get_parent().name if get_parent() else name))
+	_rng = _Rng.stream(_stream_name())
 	if _Platform.missing_native(&"NpcController"):
 		_native_failure("NpcController unavailable")
 		return
@@ -48,6 +51,15 @@ func _ready() -> void:
 	_connect_host_hit()
 
 
+## 多井宿主里的同名舰必须各自拥有独立随机流；随机流名带井 ID，避免两井共享 RNG 状态。
+func _stream_name() -> String:
+	var ship_name := str(get_parent().name if get_parent() else name)
+	var host := BattleScope.host_of(self)
+	if host != null:
+		return "npc_phase:%s:%s" % [str(host.get("well_id")), ship_name]
+	return "npc_phase:%s" % ship_name
+
+
 func active_decision_backend() -> String:
 	if _native_quarantined:
 		return "disabled"
@@ -56,6 +68,76 @@ func active_decision_backend() -> String:
 
 func native_inspect() -> Dictionary:
 	return _native_controller.inspect() if _native_controller != null else {}
+
+
+## 原生 NpcController 检查点：控制器内部状态由原生 snapshot_state() 输出（对象引用为持久实体键），
+## 再附 NpcPilot 上下文里的场景引用（guard_target/formation/escort，同样只写持久键）。
+func native_checkpoint() -> Dictionary:
+	if _native_controller == null:
+		return {}
+	var state: Variant = _native_controller.call(&"snapshot_state")
+	if not (state is Dictionary) or (state as Dictionary).is_empty():
+		return {}
+	var out := (state as Dictionary).duplicate(true)
+	out["npc_context"] = {
+		"guard_target_key": _persistent_key(guard_target),
+		"formation_key": _persistent_key(formation),
+		"escort_key": _persistent_key(escort),
+		"formation_slot": formation_slot,
+		"escort_slot": escort_slot,
+	}
+	return out
+
+
+## 读档/恢复：按持久实体键解析上下文引用并写回原生控制器；不存在/死亡目标由原生校验清理。
+func native_restore_checkpoint(state: Dictionary, ship: Node2D, refs: Dictionary) -> bool:
+	if _native_controller == null or state.is_empty() or ship == null or not is_instance_valid(ship):
+		return false
+	var context: Variant = state.get("npc_context", {})
+	if context is Dictionary:
+		var ctx := context as Dictionary
+		formation_slot = int(ctx.get("formation_slot", formation_slot))
+		escort_slot = int(ctx.get("escort_slot", escort_slot))
+		guard_target = _resolve_context_ref(ctx.get("guard_target_key", ""), refs) as Node2D
+		formation = _resolve_context_ref(ctx.get("formation_key", ""), refs)
+		escort = _resolve_context_ref(ctx.get("escort_key", ""), refs)
+	var ok: bool = bool(_native_controller.call(&"restore_state", state, ship, refs))
+	if not ok:
+		return false
+	if state.get("home", null) is Vector2:
+		home_position = state["home"]
+	low_cooling = bool(state.get("low_cooling", low_cooling))
+	full_poll_count = int(state.get("full_polls", full_poll_count))
+	return true
+
+
+func _persistent_key(node: Variant) -> String:
+	if node == null or not is_instance_valid(node) or not (node is Node):
+		return ""
+	var key := String(BattleScope.entity_id_of(node as Node))
+	if key.is_empty():
+		key = String((node as Node).name)
+	return key
+
+
+func _resolve_context_ref(key: Variant, refs: Dictionary) -> Node:
+	var ref_key := String(key)
+	if ref_key.is_empty():
+		return null
+	var node: Variant = null
+	if refs.has(ref_key):
+		node = refs[ref_key]
+	elif refs.has(StringName(ref_key)):
+		node = refs[StringName(ref_key)]
+	else:
+		return null
+	if node == null or not is_instance_valid(node) or not (node is Node):
+		return null
+	if node is Ship and (node as Ship).is_dead:
+		return null
+	if node is Combatant and (node as Combatant).is_combat_dead():
+		return null
+	return node as Node
 
 
 func set_formation(new_formation, slot: int) -> void:
@@ -111,14 +193,59 @@ func poll_command(ship: Node2D) -> ShipCommand:
 		return _neutral_command()
 	var started := _Probe.begin() if _Probe.enabled else 0
 	# 录制时驾驶员随物理帧运行；渲染 delta 会让高刷新率下的决策时钟变慢。
-	var delta := get_physics_process_delta_time() if CombatReplay.uses_fixed_tick else get_process_delta_time()
+	# 多井宿主总是按绝对 60Hz 固定步推进，不使用节点自身的引擎 delta（节点可能不参与引擎进程）。
+	var delta := 1.0 / 60.0
+	var battle_host := BattleScope.host_of(self)
+	if battle_host != null:
+		delta = float(battle_host.call("step_delta"))
+	elif CombatReplay.uses_fixed_tick:
+		delta = get_physics_process_delta_time()
+	else:
+		delta = get_process_delta_time()
 	if not _native_controller.poll(ship, self, command, delta, Weapon.block_laser_and_melee):
 		_native_failure("NpcController poll failed: " + _native_controller.get_last_error())
+	_enforce_target_gate(ship)
 	# 返航时船头转向中心，持续倒车会把舰船推向场外。
 	command.brake_only = command.brake_strength > 0 and profile != null and profile.arena_radii.z > 0 and current_mode_name() == "RETURN"
 	if _Probe.enabled:
 		_Probe.end(&"NpcPilot.poll_command", started)
 	return command
+
+
+## 已锁定目标闸门：原生控制器在感知冷却/2 秒锁定期内可能继续保留刚刚被停战或互保禁止的目标。
+## 这里在发出 ShipCommand 前复核宿主 target_gate：拒绝时清除本步射击、停止光束并解除导弹锁定，
+## 下一 tick 允许后由原生控制器重新开火。
+func _enforce_target_gate(ship: Node2D) -> void:
+	target_gate_denied = false
+	var battle_host := BattleScope.host_of(self)
+	if battle_host == null or _native_controller == null or not (ship is Combatant):
+		return
+	var gate: Variant = battle_host.get("target_gate")
+	if not (gate is Callable) or not (gate as Callable).is_valid():
+		return
+	var info: Dictionary = _native_controller.inspect()
+	if info.is_empty():
+		return
+	var target_id := int(info.get("primary_target_id", 0))
+	if target_id == 0:
+		target_id = int(info.get("target_id", 0))
+	if target_id == 0:
+		return
+	var target: Variant = instance_from_id(target_id)
+	if not (target is Combatant) or not bool(battle_host.call("allows_target", ship as Combatant, target as Combatant)):
+		target_gate_denied = true
+		target_gate_denied_ticks += 1
+		for i in mini(4, command.fire_slots.size()):
+			command.fire_slots[i] = false
+			command.fire_held[i] = false
+		var owner_ship := ship as Ship
+		for slot in owner_ship.weapon_slots:
+			if not is_instance_valid(slot) or not is_instance_valid(slot.weapon):
+				continue
+			if slot.weapon is LaserWeapon:
+				(slot.weapon as LaserWeapon).stop_casting()
+			elif slot.weapon is MissileWeapon:
+				(slot.weapon as MissileWeapon).cancel_lock()
 
 
 func _connect_host_hit() -> void:
@@ -165,4 +292,10 @@ func _native_failure(message: String) -> void:
 
 
 func _exit_tree() -> void:
+	# 多井宿主在主视口与后台 SubViewport 之间迁移物理根时会短暂离树；此时保留原生控制器与目标锁定。
+	var battle_host := BattleScope.host_of(self)
+	if battle_host != null and is_instance_valid(battle_host):
+		var root: Variant = battle_host.get("well_root")
+		if root != null and is_instance_valid(root) and (root as Node).has_meta(&"battle_reparenting"):
+			return
 	_native_controller = null

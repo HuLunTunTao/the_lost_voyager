@@ -96,19 +96,45 @@ func try_fire(ship: Node, direction: Vector2, team: int) -> bool:
 
 
 func _do_fire(ship: Node, direction: Vector2, team: int) -> void:
-	var host := get_tree().current_scene
-	if host == null:
-		host = get_tree().root
-	var batch := host.get_node_or_null("MissileBatch") as MissileSimulation
+	var battle_host := BattleScope.host_of(self)
+	var batch: Variant = null
+	if battle_host != null:
+		# 多井宿主：每井一个导弹批次，落在本井 SubViewport 的 World2D 内。
+		batch = battle_host.get("missile_batch")
+	else:
+		var host := get_tree().current_scene
+		if host == null:
+			host = get_tree().root
+		batch = host.get_node_or_null("MissileBatch") as MissileSimulation
+		if batch == null:
+			batch = Batch.new()
+			batch.name = "MissileBatch"
+			host.add_child(batch)
 	if batch == null:
-		batch = Batch.new()
-		batch.name = "MissileBatch"
-		host.add_child(batch)
+		push_error("MissileWeapon: missing MissileBatch")
+		cancel_lock()
+		return
 	var proximity := 28.0
 	if lock_target is Ship:
 		proximity += lock_target.hull_radius()
-	if not batch.launch_volley(ship.global_position, direction * speed, ship, lock_target, proximity, team, damage, damage_type):
-		push_error("MissileSimulation rejected volley")
+	var source := build_damage_source(ship, &"missile", team, {"volley": 6})
+	if BattleScope.is_manual(self) and batch.has_method("battle_launch_volley"):
+		# 多井宿主：齐射交给可快照的宿主导弹层（同一追踪/扫线/近炸规则），在途弹随检查点存取。
+		var battle_volley := int(batch.call("battle_launch_volley", ship.global_position, direction * speed,
+			ship, lock_target, proximity, team, damage, int(damage_type)))
+		if battle_volley <= 0:
+			push_error("BattleMissile rejected volley")
+		else:
+			source["volley_id"] = battle_volley
+			batch.call("battle_note_volley_source", battle_volley, source, team, damage, int(damage_type))
+			if not BattleScope.is_muted(self):
+				JetAudio.event(&"missile", global_position, ship is Ship and ship.use_player_pilot)
 	else:
-		JetAudio.event(&"missile", global_position, ship is Ship and ship.use_player_pilot)
+		if not batch.launch_volley(ship.global_position, direction * speed, ship, lock_target, proximity, team, damage, damage_type):
+			push_error("MissileSimulation rejected volley")
+		else:
+			if batch.has_method("note_volley_source"):
+				batch.call("note_volley_source", source)
+			if not BattleScope.is_muted(self):
+				JetAudio.event(&"missile", global_position, ship is Ship and ship.use_player_pilot)
 	cancel_lock()

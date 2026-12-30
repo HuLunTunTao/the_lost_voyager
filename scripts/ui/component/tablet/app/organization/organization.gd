@@ -26,7 +26,12 @@ var _kind := ""
 const Activity := preload("res://scripts/rpg/company_activity.gd")
 var _activity: Activity
 var _refresh_pending := false
+var _policy_focus: Dictionary = {}
+var _policy_return_section := "行政概况"
+## 当前展开的信誉案件编号（由 ReputationSheet 同步，随组织页快照保存以支持从历史法规返回案情）。
+var open_case_id := -1
 const CompanyLine := preload("res://scripts/ui/component/tablet/app/company_line.gd")
+const PolicyBook := preload("res://scripts/rpg/rpg_policy_book.gd")
 
 func _ready() -> void:
 	%Browse.get_node("Investments").pressed.connect(_select.bind("个人投资"))
@@ -40,6 +45,7 @@ func _ready() -> void:
 	state.market_changed.connect(_company_changed)
 	%Pie.equity_mode = true
 	%Pie.sample_changed.connect(_sample)
+	%PolicyPanel.close_requested.connect(_close_policy_panel)
 	refresh()
 
 func _well_changed(_well: StringName, flags: int) -> void:
@@ -67,6 +73,7 @@ func _refresh_activity() -> void:
 func open_subject(key: String) -> void:
 	subject = key
 	section = ""
+	open_case_id = -1
 	%Side.get_node("Scroll").scroll_vertical = 0
 	%Content.scroll_vertical = 0
 	refresh()
@@ -77,6 +84,8 @@ func _go(key: String) -> void:
 func _select(tab: String) -> void:
 	if tab != section:
 		_expanded = false
+		if tab == "政府政策" and _kind == "faction" and section in ["行政概况","政府内阁","军事力量"]:
+			_policy_return_section = section
 	section = tab
 	%Content.scroll_vertical = 0
 	_render()
@@ -134,7 +143,7 @@ func refresh() -> void:
 			%Nation.tooltip_text = gov.profile.summary
 			%Leader.text = "政府首脑    " + OrganizationAccess.title(state,gov.leader)
 			%Capital.text = "首府        " + (state.get_well(gov.capital).display_name if not gov.capital.is_empty() else "未设首府")
-			tabs = ["行政概况","政府内阁","军事力量","政府投资"]
+			tabs = ["行政概况","政府内阁","政府政策","军事力量","政府投资"]
 		"company":
 			%Subtitle.text = "企业  /  " + _role(_id)
 			_equity()
@@ -207,15 +216,19 @@ func _render() -> void:
 		for stake in _portfolio:
 			if stake.kind != 2:
 				_controlled[stake.id] = stake
-	%Columns.visible = section != "政府内阁"
+	%Columns.visible = section not in ["政府内阁","政府政策"]
 	%Cabinet.visible = section == "政府内阁"
+	%PolicyPanel.visible = section == "政府政策" and _kind == "faction"
 	match section:
 		"行政概况":
 			_government_overview()
 		"军事力量":
 			_military_group(false)
+			_military_policy_hook()
 		"政府内阁":
 			%Cabinet.bind(state,_id)
+		"政府政策":
+			_bind_policy_panel()
 		"指挥关系":
 			_commands()
 		"职务一览":
@@ -234,6 +247,25 @@ func _render() -> void:
 			_card("星查查","查看股权穿透与交叉持股",_eye)
 		_:
 			_overview()
+	_restore_open_case()
+
+func _reputation_sheet() -> ReputationSheet:
+	var sheet := ReputationSheet.append_to(%Rows,state,_id)
+	sheet.navigate_requested.connect(func(request: TabletOpenRequest) -> void: navigate.emit(request))
+	sheet.case_changed.connect(_on_reputation_case_changed)
+	return sheet
+
+func _on_reputation_case_changed(case_id: int) -> void:
+	open_case_id = case_id
+
+func _restore_open_case() -> void:
+	if open_case_id <= 0 or not _kind in ["company","faction"] or section not in ["概况","行政概况"]:
+		return
+	var sheet := %Rows.find_child("Reputation", true, false) as ReputationSheet
+	if sheet == null:
+		return
+	if not sheet.open_case(open_case_id):
+		open_case_id = -1
 
 func _label(host: Control, message: String, color: Color = PALE, pixels: int = 18) -> Label:
 	var label := Label.new()
@@ -424,6 +456,7 @@ func _overview() -> void:
 			_card(unit.office,OrganizationAccess.title(state,unit.commander))
 			if _access.commands(unit):
 				_label(%Rows,"你担任指挥职务" if unit.commander == &"player" else "你通过上级组织行使控制权",MINT)
+			_military_policy_entry(unit)
 			return
 		"company":
 			var holder := state.equity.majority_holder(_id)
@@ -441,7 +474,7 @@ func _company() -> void:
 		_card(co.title,"已并入 " + state.equity.title(heir) + "。原始登记、账户与历史流水保留，不再持有货船、治权或站务。")
 		return
 	OperatingFacts.mount(%Rows,state,_id)
-	ReputationSheet.append_to(%Rows,state,_id)
+	_reputation_sheet()
 	var fleet := _activity.fleet
 	if not _activity.direct.is_empty() or not _activity.indirect.is_empty():
 		_heading("区域治权    直接 %d  ·  间接 %d" % [_activity.direct.size(),_activity.indirect.size()])
@@ -624,7 +657,7 @@ func _region_tile(grid: GridContainer, region: RegionalState, note: String) -> v
 		visuals.request_icon(region.well)
 
 func _government_overview() -> void:
-	ReputationSheet.append_to(%Rows,state,_id)
+	_reputation_sheet()
 	var gov: GovernmentState = state.governance.governments[_id]
 	var regions: Array[RegionalState] = []
 	var charters: Array[RegionalState] = []
@@ -739,3 +772,88 @@ func _unit_tile(grid: GridContainer, unit: MilitaryOrganization, note: String, t
 	var badge := icon.get_node("Badge")
 	badge.show()
 	badge.reveal(tint,3 if not unit.superior.is_empty() else 1)
+
+## 统一政府政策面板入口：供组织页政府页签、军事组织页与未来驻防页带入政府、井与政策。
+func open_policy_tab(government_id: StringName, well_id: StringName = &"", policy_id: StringName = &"") -> void:
+	if not state.governance.governments.has(government_id):
+		return
+	var key := OrganizationAccess.key(state,government_id)
+	if key.is_empty():
+		return
+	if subject != key:
+		subject = key
+	if section != "政府政策":
+		_policy_return_section = section if section in ["军事力量","政府内阁","政府政策"] else "行政概况"
+	_policy_focus = {"well": well_id, "policy": policy_id}
+	section = "政府政策"
+	%Side.get_node("Scroll").scroll_vertical = 0
+	%Content.scroll_vertical = 0
+	refresh()
+
+func _bind_policy_panel() -> void:
+	if _kind != "faction":
+		return
+	var focus := _policy_focus
+	_policy_focus = {}
+	%PolicyPanel.bind(state,_id,focus.get("well",&""),focus.get("policy",&""),-1)
+
+func _close_policy_panel() -> void:
+	var target := _policy_return_section if _policy_return_section in ["行政概况","政府内阁","军事力量"] else "行政概况"
+	_select(target)
+
+## 军事力量页的「查看保护贸易」接入点：带入当前政府辖区与保护贸易政策。
+func _military_policy_hook() -> void:
+	if _kind != "faction" or not state.governance.governments.has(_id):
+		return
+	var focus := _policy_focus_well(_id)
+	var line := HBoxContainer.new()
+	%Rows.add_child(line)
+	_label(line,"保护贸易与驻防调度",PALE,18)
+	var button := Button.new()
+	button.name = "MilitaryProtectTrade"
+	button.flat = true
+	button.text = "查看保护贸易  〉"
+	button.pressed.connect(open_policy_tab.bind(_id,focus,PolicyBook.PROTECT_TRADE))
+	line.add_child(button)
+	# 防务线入口：从政府「军事力量」带入当前政府与井，进入军事指挥的驻防页。
+	var defend := Button.new()
+	defend.name = "MilitaryDefense"
+	defend.flat = true
+	defend.text = "军事指挥 · 驻防与军令  〉"
+	defend.pressed.connect(open_defense_tab.bind(_id, focus, &"garrison"))
+	line.add_child(defend)
+
+func _military_policy_entry(unit: MilitaryOrganization) -> void:
+	if unit.superior.is_empty() or not state.governance.governments.has(unit.superior):
+		_pass_defense_entry(unit)
+		return
+	var focus := _policy_focus_well(unit.superior)
+	_card("上级政府政策 · 保护贸易","查看辖区开关、可用巡逻力量与历史；调舰与军令仍在军事组织页执行。",
+		open_policy_tab.bind(unit.superior,focus,PolicyBook.PROTECT_TRADE))
+	_pass_defense_entry(unit)
+
+## 防务线入口：军事组织概况页的「军事指挥」卡片（按实际操作者权限显示公开档案或指挥官操作）。
+func _pass_defense_entry(unit: MilitaryOrganization) -> void:
+	_card("军事指挥 · 舰队与军令","按权限调舰、守站/护航/巡逻/增援/进攻/返航、任务队列与历史；无权者仅见公开档案。",
+		open_defense_tab.bind(unit.id, &"", &"fleet"))
+
+## 军事指挥入口：带入组织/政府、当前井与页签，由平板打开 defense 应用（权威 RpgDefense 由 AppManager 绑定）。
+func open_defense_tab(org_id: StringName, well_id: StringName = &"", tab: StringName = &"fleet") -> void:
+	var request := TabletOpenRequest.new(&"defense", &"link", "")
+	if state.governance.governments.has(org_id):
+		request.subject = KnowledgeRef.key("faction", org_id)
+	elif state.military.has(org_id):
+		request.subject = KnowledgeRef.key("military", org_id)
+	elif state.equity.companies.has(org_id) or state.people.has(String(org_id)):
+		request.subject = OrganizationAccess.key(state, org_id)
+	request.well_id = well_id
+	request.page = tab
+	navigate.emit(request)
+
+func _policy_focus_well(government_id: StringName) -> StringName:
+	var wells := state.governance.government_wells(state,government_id)
+	if wells.has(state.current_well_id):
+		return state.current_well_id
+	if not wells.is_empty():
+		return wells[0]
+	return state.governance.governments[government_id].capital

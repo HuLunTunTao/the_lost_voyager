@@ -1,10 +1,12 @@
-[gd_scene format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/company_tags.tscn" id="tags"]
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/organization/organization.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/governance/influence_pie.gd" id="2"]
 [ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/government_cabinet.tscn" id="4"]
+
+[ext_resource type="PackedScene" path="res://scene/ui/component/tablet/app/governance/policy_panel.tscn" id="policy_panel"]
 
 [ext_resource type="Script" path="res://scripts/ui/component/tablet/app/organization/command_badge.gd" id="badge"]
 
@@ -171,3 +173,10 @@ size_flags_vertical = 3
 [node name="Metrics" type="VBoxContainer" parent="Columns/Side/Scroll/Summary"]
 unique_name_in_owner = true
 theme_override_constants/separation = 10
+
+
+[node name="PolicyPanel" parent="." instance=ExtResource("policy_panel")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3

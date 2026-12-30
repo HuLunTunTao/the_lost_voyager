@@ -1,6 +1,7 @@
 extends "res://scripts/test/governance_test_kit.gd"
 
 const Rules := preload("res://scripts/test/civil_economic_invariants.gd")
+const _Scope := preload("res://scripts/entity/battle_scope.gd")
 const W := CivilianSupply.YARD_WELL
 const M := CivilianSupply.MINE
 const P := CivilianSupply.PLANT
@@ -235,6 +236,20 @@ func _npc_loop() -> void:
 	check(s.supply.procurement_seller==ship.company and tr.procurement_deliveries==1
 		and s.ledger.cash(CivilianSupply.CONTRACT_ACCOUNT)==0 and same_accounts(s),"NPC 航次实际履约，金库和服务指标闭环")
 
+func _host_convoy(ground: GravityWellGround, id: StringName) -> Ship:
+	if ground == null or not is_instance_valid(ground):
+		return null
+	var host: Variant = ground.battle_host()
+	if host == null:
+		return null
+	for item in host.ships():
+		if not is_instance_valid(item):
+			continue
+		var ship := item as Ship
+		if ship != null and not ship.is_dead and _Scope.entity_id_of(ship) == id:
+			return ship
+	return null
+
 func _secondary_scene() -> void:
 	RpgSession.start_new_session()
 	for frame in 8:
@@ -259,8 +274,13 @@ func _secondary_scene() -> void:
 		check(false,"烬门正式场景未加载")
 		return
 	var port := ground._traffic.endpoint(ship)
+	var node := _host_convoy(ground, ship.id)
+	var info: Dictionary = s.world.ship_info_for("convoy:%s" % String(ship.id))
 	check(port != null and port.entity_id == M and port != ground._station
-		and ground._traffic.live.has(ship.id) and ship.physical,"NPC 船体从主站以外的灰烬泊位物化")
+		and node != null and ship.physical
+		and String(info.get("location", "")) == "flying"
+		and int(info.get("well", 0)) == s.world.well_native_id(&"ember_gate"),
+		"NPC 船体从主站以外的灰烬泊位物化")
 	if not port:
 		return
 	ground._player.global_position = port.global_position + Vector2(260,0)

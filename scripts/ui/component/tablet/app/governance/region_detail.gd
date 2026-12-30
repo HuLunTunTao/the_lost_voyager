@@ -25,6 +25,10 @@ var _ledger_page := 0
 var _treasury_cache := ""
 var _director: StringName
 var _strategy := 1
+var _policy_active := false
+var _policy_saved: Dictionary = {}
+## 由其它页面经平板请求进入政策面板时为 true：返回键交还平板历史，回到来源页（如信誉案件）。
+var _policy_request_nav := false
 
 func setup(s: UniverseState, images: WellVisualService) -> void:
 	state = s
@@ -39,6 +43,8 @@ func _ready() -> void:
 	%ShowInfluence.pressed.connect(_show.bind(&"influence"))
 	%ShowOverview.pressed.connect(_show.bind(&""))
 	(%Policy as RegionalPolicyEditor).apply_requested.connect(_save_policy)
+	(%Policy as RegionalPolicyEditor).open_panel_requested.connect(_open_policy_panel_for_region)
+	%PolicyPanel.close_requested.connect(_on_policy_close_requested)
 	(%Chart as FiscalChart).sample_changed.connect(_sample)
 	%Charter.get_node("Offer").pressed.connect(_quote)
 	%Charter.get_node("Register").pressed.connect(_register)
@@ -77,6 +83,15 @@ func _layout() -> void:
 		(%Portrait as FieldDiagram).configure(state,KnowledgeRef.key("well",well_id),visuals)
 
 func open_request(req: TabletOpenRequest) -> void:
+	if req.page in [&"policy", &"policy_history"]:
+		_open_policy_request(req)
+		return
+	if _policy_active:
+		# 其它通知或深链到达时先收起政策面板，再按普通区域请求刷新。
+		_policy_active = false
+		_policy_request_nav = false
+		_policy_saved = {}
+		_apply_policy_visibility(false)
 	if _region_browser_open:
 		_close_region_browser()
 	var next := req.well_id if not req.well_id.is_empty() else StringName(req.subject)
@@ -131,6 +146,8 @@ func _archive_text() -> String:
 
 func refresh() -> void:
 	if not is_inside_tree() or not is_visible_in_tree():
+		return
+	if _policy_active:
 		return
 	var well := state.get_well(well_id)
 	if not well:
@@ -413,6 +430,11 @@ func _reveal_sheet() -> void:
 	%Scroll.ensure_control_visible(%Sheet)
 
 func panel_back() -> bool:
+	if _policy_active:
+		var pop_history := _policy_request_nav
+		_close_policy_panel()
+		# 外部来源（信誉案件/通知）进入的政策页交给平板历史返回来源页并恢复案情。
+		return not pop_history
 	if _region_browser_open:
 		_close_region_browser()
 		return true
@@ -564,12 +586,119 @@ func _confirm() -> void:
 	_show(&"" if result.ok else &"charter")
 
 func _save_policy(term: int, version: int, bps: int, budget: int) -> void:
-	if _is_historical_entry(): return
-	var result := state.governance.policy(state,well_id,&"player",term,version,bps,budget)
-	%Feedback.text = result.reason
-	if result.ok:
+	if _is_historical_entry() or _policy_active: return
+	var region := state.governance.region(well_id)
+	if region == null:
+		return
+	# 原快捷入口改为增量批次提交：只改有差异的税率/服务项，保护贸易等其他待生效项不受影响。
+	var changes: Array[Dictionary] = []
+	if bps != region.tax_bps:
+		changes.append({"well": well_id, "policy_id": &"tax_rate", "value": bps, "old": region.tax_bps})
+	if budget != region.service:
+		changes.append({"well": well_id, "policy_id": &"service_level", "value": budget, "old": region.service})
+	if changes.is_empty():
+		%Feedback.text = "与现行政策相同，无需提交变更。"
+		return
+	var result := state.governance.submit_policy_batch(state, region.holder, &"player", changes, {
+		"term": term, "strict_version": true, "version": version,
+		"effective_cycle": state.clock.cycle + 1, "source": "region_editor",
+	})
+	%Feedback.text = String(result.get("reason", "政策排程失败"))
+	if bool(result.get("ok", false)):
 		(%Policy as RegionalPolicyEditor).accepted()
 		refresh()
+
+func _save_policy_context() -> Dictionary:
+	return {
+		"well_id": well_id, "pane": pane, "_focused_term": _focused_term, "_focused_case": _focused_case,
+		"_show_stale": _show_stale, "_candidate_company": _candidate_company, "_company_query": _company_query,
+		"_ledger_page": _ledger_page, "_offer": _offer.duplicate(true), "_treasury_cache": _treasury_cache,
+		"_ledger_filter": %LedgerFilter.selected,
+	}
+
+func _apply_policy_visibility(active: bool) -> void:
+	%Navigation.visible = not active
+	%Scroll.visible = not active
+	%Bottom.visible = not active
+	if active:
+		%RegionBrowser.visible = false
+	%PolicyPanel.visible = active
+
+func _open_policy_request(req: TabletOpenRequest) -> void:
+	if not _policy_active:
+		if _region_browser_open:
+			_close_region_browser()
+		_policy_saved = _save_policy_context()
+		_policy_active = true
+	_policy_request_nav = true
+	var panel := %PolicyPanel
+	var government_id: StringName = StringName(req.subject)
+	if req.page == &"policy_history":
+		var cycle := maxi(0, req.term_id)
+		var focus_well: StringName = req.well_id
+		if government_id.is_empty() and not focus_well.is_empty():
+			government_id = StringName(String(state.governance.policy_snapshot_at(state, focus_well, cycle).get("government", &"")))
+		panel.bind(state, government_id, focus_well, req.filter_id, cycle)
+	else:
+		if not state.governance.governments.has(government_id) and not req.well_id.is_empty():
+			var region := state.governance.region(req.well_id)
+			if region != null and region.kind == RegionalState.Authority.GOVERNMENT:
+				government_id = region.holder
+		panel.bind(state, government_id, req.well_id, req.filter_id, -1)
+	_apply_policy_visibility(true)
+
+func _open_policy_panel_for_region(well: StringName) -> void:
+	if not _policy_active:
+		if _region_browser_open:
+			_close_region_browser()
+		_policy_saved = _save_policy_context()
+		_policy_active = true
+	_policy_request_nav = false
+	var region := state.governance.region(well)
+	var government_id: StringName = &""
+	if region != null and region.kind == RegionalState.Authority.GOVERNMENT:
+		government_id = region.holder
+	%PolicyPanel.bind(state, government_id, well, &"", -1)
+	_apply_policy_visibility(true)
+
+func _on_policy_close_requested() -> void:
+	if _policy_active and _policy_request_nav:
+		var shell := _tablet_shell()
+		if shell != null:
+			# 走平板返回：panel_back 关闭面板并交还历史，恢复到来源页与来源案情。
+			shell.go_back()
+			return
+	_close_policy_panel()
+
+func _tablet_shell() -> TabletShell:
+	var node := get_parent()
+	while node != null:
+		if node is TabletShell:
+			return node as TabletShell
+		node = node.get_parent()
+	return null
+
+func _close_policy_panel() -> void:
+	if not _policy_active:
+		return
+	_policy_active = false
+	_policy_request_nav = false
+	_apply_policy_visibility(false)
+	var saved := _policy_saved
+	_policy_saved = {}
+	if not saved.is_empty():
+		well_id = saved.get("well_id", well_id)
+		pane = saved.get("pane", &"")
+		_focused_term = int(saved.get("_focused_term", 0))
+		_focused_case = String(saved.get("_focused_case", ""))
+		_show_stale = bool(saved.get("_show_stale", false))
+		_candidate_company = saved.get("_candidate_company", &"")
+		_company_query = String(saved.get("_company_query", ""))
+		_ledger_page = int(saved.get("_ledger_page", 0))
+		_offer = (saved.get("_offer", {}) as Dictionary).duplicate(true)
+		_treasury_cache = String(saved.get("_treasury_cache", ""))
+		%LedgerFilter.select(clampi(int(saved.get("_ledger_filter", 0)), 0, 2))
+	refresh()
 
 func _ledger_step(step: int) -> void:
 	_ledger_page = maxi(0,_ledger_page+step)

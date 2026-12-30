@@ -23,13 +23,19 @@ static func mitigated(raw: float, damage_type: Type, loadout: ShipLoadout) -> in
 	return maxi(0, int(round(raw * (1.0 - resist))))
 
 
-## Combatant 走带类型的 hit；陨石等遗产仍是单参数 hit。
-static func apply_to(collider: Object, raw: float, damage_type: Type) -> void:
+## Combatant 走带类型的 hit 并携带可选受击来源；陨石等遗产仍是单参数 hit。
+static func apply_to(collider: Object, raw: float, damage_type: Type, source: Variant = null) -> void:
 	if collider == null or not collider.has_method("hit"):
+		return
+	if not BattleScope.damage_allowed(collider, source):
 		return
 	var started := _Probe.begin()
 	if collider is Combatant:
+		if source != null:
+			BattleScope.push_damage_source(source)
 		(collider as Combatant).hit(raw, damage_type)
+		if source != null:
+			BattleScope.pop_damage_source()
 	else:
 		collider.hit(raw)
 	_Probe.end(&"CombatDamage.apply", started)

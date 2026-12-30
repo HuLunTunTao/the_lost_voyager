@@ -9,6 +9,7 @@ signal governance_requested(id: StringName)
 
 signal trade_completed(message: String)
 
+const NetGateway := preload("res://scripts/net/rpg_net_gateway.gd")
 const INK := Color("#ffe9bb")
 const MUTED := Color("#a2b9b8")
 const MINT := Color("#92cbb0")
@@ -45,6 +46,7 @@ var _last_quote: Array = []
 var _requote := false
 var _confirm_btn: Button
 var _feedback_label: Label
+var _net_connected := false
 
 
 func setup(state: UniverseState, station_id: StringName) -> void:
@@ -371,8 +373,55 @@ func _do_trade() -> void:
 		_execute_sell(_quantity, def)
 
 
+## 多人房间：房主交易单与市场交易网络命令共用 RpgNetGateway（target_version=市场版本；回执到达后刷新并提示）。
+func _ensure_net_signals() -> void:
+	if _net_connected:
+		return
+	var room: Variant = NetGateway.active_room()
+	if room == null:
+		return
+	_net_connected = true
+	if room.has_signal("receipt_received") and not room.receipt_received.is_connected(_on_net_receipt):
+		room.receipt_received.connect(_on_net_receipt)
+
+func _on_net_receipt(receipt: Dictionary) -> void:
+	if not is_inside_tree() or _state == null:
+		return
+	var room: Variant = NetGateway.active_room()
+	if room == null or bool(room.is_client()):
+		return
+	if StringName(receipt.get("operator", &"")) != &"player" or bool(receipt.get("pending", false)):
+		return
+	if StringName(receipt.get("kind", &"")) != &"market_trade":
+		return
+	var detail: Dictionary = receipt.get("result", {}) if receipt.get("result", {}) is Dictionary else {}
+	var def: CommodityDef = _state.commodities.get(StringName(String(detail.get("commodity", String(_selected))))) as CommodityDef
+	var cname := def.display_name if def != null else String(detail.get("commodity", String(_selected)))
+	if not bool(receipt.get("ok", false)):
+		_set_feedback("交易被拒（%s）：%s" % [String(receipt.get("code", "rejected")), String(receipt.get("reason", ""))], DANGER)
+		refresh()
+		return
+	var qty := int(detail.get("quantity", 0))
+	var msg := ""
+	if String(detail.get("side", "")) == "buy":
+		msg = "购入 %d 组「%s」，花费 %d 信用点" % [qty, cname, int(detail.get("spent", 0))]
+	else:
+		msg = "售出 %d 组「%s」，入账 %d 信用点" % [qty, cname, int(detail.get("gain", 0))]
+	_quantity = 1
+	refresh()
+	_set_feedback(msg, MINT)
+	trade_completed.emit(msg)
+
 func _execute_buy(qty: int, def: CommodityDef) -> void:
-	var res := _state.buy_commodity(_station_id, _selected, qty)
+	_ensure_net_signals()
+	var res: Dictionary
+	if NetGateway.is_networked():
+		res = NetGateway.market_buy(_state, null, &"player", _station_id, _selected, qty)
+		if bool(res.get("queued", false)):
+			_set_feedback("买入已提交至权威端（序号 %d，目标版本 %d），等待权威回执…" % [int(res.get("seq", 0)), int(res.get("target_version", -1))], AMBER)
+			return
+	else:
+		res = _state.buy_commodity(_station_id, _selected, qty)
 	if not bool(res.get("ok", false)):
 		_set_feedback(String(res.get("reason", "购买失败")), DANGER)
 		return
@@ -385,7 +434,18 @@ func _execute_buy(qty: int, def: CommodityDef) -> void:
 
 func _execute_sell(qty: int, def: CommodityDef) -> void:
 	var intent := UniverseState.SaleIntent.TENDER if _tender_only else UniverseState.SaleIntent.MARKET
-	var res := _state.sell_commodity(_station_id, _selected, qty,_last_quote,intent)
+	_ensure_net_signals()
+	var res: Dictionary
+	if NetGateway.is_networked():
+		if _tender_only:
+			_set_feedback("公共采购交付须在单机会话内完成（多人房间暂未开放招标签约）", DANGER)
+			return
+		res = NetGateway.market_sell(_state, null, &"player", _station_id, _selected, qty)
+		if bool(res.get("queued", false)):
+			_set_feedback("卖出已提交至权威端（序号 %d，目标版本 %d），等待权威回执…" % [int(res.get("seq", 0)), int(res.get("target_version", -1))], AMBER)
+			return
+	else:
+		res = _state.sell_commodity(_station_id, _selected, qty,_last_quote,intent)
 	if not bool(res.get("ok", false)):
 		_set_feedback(String(res.get("reason", "出售失败")), DANGER)
 		return

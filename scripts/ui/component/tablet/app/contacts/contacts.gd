@@ -1,6 +1,8 @@
 extends "res://scripts/ui/component/tablet/app/paged_list.gd"
 
 var profile_id := ""
+## 当前展开的信誉案件编号（人物档案历史法规返回同一案情用），随 contacts 页快照保存。
+var open_case_id := -1
 @onready var _dossier: PersonDossier = %Dossier
 
 
@@ -8,6 +10,7 @@ func _ready() -> void:
 	super()
 	$Header/All.pressed.connect(_choose.bind(""))
 	_dossier.back_requested.connect(_close_profile)
+	_dossier.case_changed.connect(_on_case_changed)
 	_refresh()
 
 
@@ -26,6 +29,8 @@ func _refresh(preserve_profile_view: bool = true) -> void:
 		feedback.hide()
 		_dossier.show()
 		_dossier.bind(state, profile_id, true, preserve_profile_view)
+		if open_case_id > 0:
+			_dossier.restore_open_case(open_case_id)
 		return
 	if pending:
 		return
@@ -52,10 +57,15 @@ func _open_profile(id: String) -> void:
 	if not PersonDirectory.visible_person(state,id):
 		return
 	profile_id = id
+	open_case_id = -1
+	_dossier.open_case_id = -1
 	pending = false
 	_confirmation = Callable()
 	_refresh(false)
 	_dossier.focus_back()
+
+func _on_case_changed(case_id: int) -> void:
+	open_case_id = case_id
 
 
 func close_profile() -> bool:
@@ -69,6 +79,8 @@ func _close_profile() -> void:
 	if profile_id.is_empty():
 		return
 	profile_id = ""
+	open_case_id = -1
+	_dossier.open_case_id = -1
 	$Poster.show()
 	_refresh()
 
@@ -91,6 +103,8 @@ func _render() -> void:
 		if not posting.employer.is_empty():
 			identity += "   ·   " + posting.employer
 		_note(line, identity + "   ·   %s：%s" % [posting.area_label, posting.area])
+		var live_label := _note(line, "实时位置：%s" % String(state.person_whereabouts(p.id).get("summary", "暂无权威实时定位")), 18)
+		live_label.name = "LiveWhereabouts"
 		_button(line, "查看档案", _open_profile.bind(p.id))
 		if not p.employer.is_empty() and state.equity.visible(StringName(p.employer)):
 			_button(line, "星查查 · " + state.equity.title(p.employer), _jump.bind("eye", p.employer))

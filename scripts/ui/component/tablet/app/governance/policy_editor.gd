@@ -2,6 +2,7 @@ class_name RegionalPolicyEditor
 extends VBoxContainer
 
 signal apply_requested(term: int, version: int, bps: int, service: int)
+signal open_panel_requested(well_id: StringName)
 var _well: StringName
 var _term := -1
 var _version := -1
@@ -17,6 +18,7 @@ func _ready() -> void:
 		get_node("Options/Tier"+str(i)).pressed.connect(_choose.bind(i))
 	%Apply.pressed.connect(func(): apply_requested.emit(_term,_version,roundi(%Rate.value)*100,_tier))
 	%Reset.pressed.connect(func(): _dirty = false; _load())
+	%OpenPanel.pressed.connect(func(): open_panel_requested.emit(_well))
 
 func bind(state: UniverseState, region: RegionalState) -> void:
 	_state = state
@@ -40,7 +42,7 @@ func _load() -> void:
 	_term = _region.term
 	_version = _region.version
 	%Rate.value = float(_region.pending.get("rate",_region.tax_bps)) / 100.0
-	_tier = _region.pending.get("service",_region.service)
+	_tier = int(_region.pending.get("service",_region.service))
 	get_node("Options/Tier"+str(_tier)).button_pressed = true
 	_syncing = false
 	_feedback()
@@ -59,6 +61,9 @@ func _feedback() -> void:
 	var gross: int = _region.activity.gross
 	var delta := GovernanceService.portion(gross,bps,true)-GovernanceService.portion(gross,_region.tax_bps,true)
 	%Actual.text = "草案 · %s · %d Cr / 周期" % [GovernanceService.SERVICE[_tier],GovernanceService.COST[_tier]]
-	%Impact.text = ("现有成交额不变时：税款差额 %s · 星历 %s 生效" % [
-		GovernanceMoney.amount(delta),GameCalendar.short_label(_state.clock.cycle+1)]) if _version == _region.version else "现行政策版本有变化。用「还原」重新核对。"
+	var pending_note := ""
+	if not _region.pending.is_empty():
+		pending_note = " · 已有待生效批次 #%d" % int(_region.pending.get("batches", [0])[0])
+	%Impact.text = ("现有成交额不变时：税款差额 %s · 星历 %s 生效%s" % [
+		GovernanceMoney.amount(delta),GameCalendar.short_label(_state.clock.cycle+1),pending_note]) if _version == _region.version else "现行政策版本有变化。用「还原」重新核对。"
 	%Apply.disabled = not _dirty or _version != _region.version or (_region.deadline>=0 and _state.clock.cycle+1>=_region.deadline)

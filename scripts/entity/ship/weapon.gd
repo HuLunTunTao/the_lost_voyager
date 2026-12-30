@@ -13,6 +13,9 @@ var can_fire: bool = true
 var cooldown_left: float = 0.0
 var damage_type: CombatDamage.Type = CombatDamage.Type.KINETIC
 var _ammo_regen_bank: float = 0.0
+## 本武器最近一次开火的全局攻击序号；归因事件沿用它把一次开火的多段伤害/脉冲串起来。
+var _attack_serial: int = 0
+var _cached_slot_index: int = -2
 ## Showcase isolate：关掉激光/近战圈伤，只留弹幕与导弹。默认关。
 static var block_laser_and_melee: bool = false
 
@@ -76,8 +79,10 @@ func try_fire(owner_ship: Node, direction: Vector2, team_id: int) -> bool:
 	can_fire = false
 	cooldown_left = cooldown
 	_refresh_idle_process()
+	var host := BattleScope.host_of(self)
+	_attack_serial = int(host.call("next_attack_serial")) if host != null and host.has_method("next_attack_serial") else 0
 	_do_fire(owner_ship, direction, team_id)
-	if is_inside_tree() and not (self is LaserWeapon or self is MissileWeapon):
+	if is_inside_tree() and not (self is LaserWeapon or self is MissileWeapon) and not BattleScope.is_muted(self):
 		JetAudio.event(shot_sound, global_position, owner_ship is Ship and owner_ship.use_player_pilot)
 	_Probe.bump(&"weapon.fire")
 	_Probe.end(&"Weapon.fire", started)
@@ -89,6 +94,8 @@ func _do_fire(_owner_ship: Node, _direction: Vector2, _team_id: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if BattleScope.is_manual(self):
+		return
 	if CombatReplay.uses_fixed_tick:
 		_refresh_idle_process()
 		return
@@ -96,10 +103,54 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if BattleScope.is_manual(self):
+		return
 	if CombatReplay.uses_fixed_tick:
 		_tick_supply(delta)
 	else:
 		_refresh_idle_process()
+
+
+## 多井宿主的固定步入口：冷却/弹药回复；LaserWeapon 覆写以同时推进持续光束。
+func step_battle(delta: float) -> void:
+	_tick_supply(delta)
+
+
+## 所属槽位序号（0..3）；炮台没有 ship.weapon_slots 时按 rotation 下子节点顺序查找。
+func battle_slot_index() -> int:
+	if _cached_slot_index != -2:
+		return _cached_slot_index
+	var slot := get_parent()
+	_cached_slot_index = -1
+	if slot == null:
+		return _cached_slot_index
+	var owner_node := _find_owner_ship()
+	var slots: Variant = owner_node.get("weapon_slots") if owner_node != null else null
+	if slots is Array:
+		_cached_slot_index = (slots as Array).find(slot)
+		return _cached_slot_index
+	var holder := slot.get_parent()
+	if holder != null:
+		var index := 0
+		for child in holder.get_children():
+			if child == slot:
+				_cached_slot_index = index
+				return _cached_slot_index
+			if child.has_method("try_fire"):
+				index += 1
+	return _cached_slot_index
+
+
+## 组装受击来源。宿主写入事件时会补 well_id/tick/seq 与目标字段；街机场景 source 仍可记录攻击者。
+func build_damage_source(owner_ship: Node, kind: StringName, team: int, extra: Dictionary = {}) -> Dictionary:
+	var fields := {
+		"weapon": StringName(String(get("display_name"))) if get("display_name") != null else name,
+		"slot": battle_slot_index(),
+		"attack_serial": _attack_serial,
+	}
+	for key in extra:
+		fields[key] = extra[key]
+	return BattleScope.make_source(kind, owner_ship, team, fields)
 
 
 func _tick_supply(delta: float) -> void:

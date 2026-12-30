@@ -15,7 +15,7 @@ func _enable_market(s: UniverseState, site: StringName, item: StringName, target
 	if market and not market.has_commodity(item):
 		market.configure_entry(item,s.commodities[item].base_price,0,target,bias)
 
-func advance(s: UniverseState, cycle: int) -> void:
+func advance(s: UniverseState, cycle: int, reserved: Variant = null) -> void:
 	if cycle<=last_cycle: return
 	var markets := {}
 	var source_room := {}
@@ -24,7 +24,7 @@ func advance(s: UniverseState, cycle: int) -> void:
 		markets[site] = market
 		var item: StringName = SOURCES[site].item
 		if market and market.has_commodity(item):
-			source_room[site] = FreightRoutes.material_room(s,market,item)
+			source_room[site] = FreightRoutes.material_room(s,market,item,reserved)
 	for order: IndustryOrder in orders.values():
 		if not markets.has(order.station):
 			markets[order.station] = s.market_for(order.station)

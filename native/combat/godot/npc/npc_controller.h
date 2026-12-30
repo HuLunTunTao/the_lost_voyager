@@ -33,6 +33,10 @@ public:
 	void notify_hit();
 	bool transition(const godot::String &state);
 	godot::Dictionary inspect() const;
+	// 检查点：对象引用只以持久实体键（battle_entity_id）表示，不写入临时节点 ID。
+	godot::Dictionary snapshot_state() const;
+	// 从检查点恢复；refs 为持久实体键 -> 重建后的节点。不存在/死亡/敌对校验失败的引用清理为 0。
+	bool restore_state(const godot::Dictionary &data, godot::Object *ship, const godot::Dictionary &refs);
 	int get_mode() const;
 	// 空串表示成功；非法输入与晚期输出拒绝分别处理，调用方不得盲目重试。
 	godot::String get_last_error() const;

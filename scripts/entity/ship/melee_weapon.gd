@@ -48,6 +48,7 @@ func _hit_area(owner_ship: Node, team_id: int) -> void:
 	var started := _Probe.begin()
 	var origin := (owner_ship as Node2D).global_position if owner_ship is Node2D else global_position
 	var pulse_r := pulse_radius_for_ship(owner_ship as Ship) if owner_ship is Ship else 0.0
+	var source := build_damage_source(owner_ship, &"melee", team_id, {"pulse_serial": _attack_serial})
 	var roster = _Roster.from_node(owner_ship)
 	if roster:
 		roster.for_each_hostile_ship(origin, team_id, pulse_r + 128.0, func(other: Ship) -> void:
@@ -55,7 +56,7 @@ func _hit_area(owner_ship: Node, team_id: int) -> void:
 				return
 			if origin.distance_to(other.global_position) > pulse_r + other.hull_radius():
 				return
-			CombatDamage.apply_to(other, float(damage), damage_type)
+			CombatDamage.apply_to(other, float(damage), damage_type, source)
 		)
 	else:
 		for node in owner_ship.get_tree().get_nodes_in_group(SHIP_GROUP):
@@ -66,7 +67,7 @@ func _hit_area(owner_ship: Node, team_id: int) -> void:
 				continue
 			if origin.distance_to(other.global_position) > pulse_r + other.hull_radius():
 				continue
-			CombatDamage.apply_to(other, float(damage), damage_type)
+			CombatDamage.apply_to(other, float(damage), damage_type, source)
 	_Probe.end(&"MeleeWeapon.hit_area", started)
 
 
@@ -79,6 +80,8 @@ func _broadcast_pulse() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _play_pulse() -> void:
+	if BattleScope.is_muted(self):
+		return
 	var started := _Probe.begin()
 	var host := _find_owner_ship()
 	if host == null:

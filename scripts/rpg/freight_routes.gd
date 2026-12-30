@@ -26,7 +26,8 @@ static func station_markets(s: UniverseState, id: StringName) -> Array[StationMa
 	return markets
 
 static func best(s: UniverseState, origin: StringName, cap: int, cash: int, risk: int, cheapest := false,
-		only_destination: StringName = &"", from_station: StringName = &"", to_station: StringName = &"", seller: StringName = &"") -> Dictionary:
+		only_destination: StringName = &"", from_station: StringName = &"", to_station: StringName = &"", seller: StringName = &"",
+		reserved: Variant = null) -> Dictionary:
 	var from_well := s.get_well(origin)
 	if not from_well or cash <= EnterpriseService.FARE:
 		return {}
@@ -41,7 +42,7 @@ static func best(s: UniverseState, origin: StringName, cap: int, cash: int, risk
 			for market in origins:
 				if from_station != &"" and market.station_id != from_station:
 					continue
-				var next := _edge(s, market, target, origin, dest, cap, cash, risk, cheapest,seller)
+				var next := _edge(s, market, target, origin, dest, cap, cash, risk, cheapest,seller,reserved)
 				if better(next,route,cheapest):
 					route = next
 	return route
@@ -57,7 +58,8 @@ static func better(next: Dictionary, previous: Dictionary, cheapest: bool) -> bo
 	return next.cost < previous.cost if cheapest else next.score > previous.score
 
 static func _edge(s: UniverseState, from_market: StationMarketState, to_market: StationMarketState,
-		origin: StringName, dest: StringName, cap: int, cash: int, risk: int, cheapest: bool, seller: StringName = &"") -> Dictionary:
+		origin: StringName, dest: StringName, cap: int, cash: int, risk: int, cheapest: bool, seller: StringName = &"",
+		reserved: Variant = null) -> Dictionary:
 	var route := {}
 	var high := 0
 	var minimum := AccountLedger.LIMIT
@@ -72,14 +74,36 @@ static func _edge(s: UniverseState, from_market: StationMarketState, to_market: 
 		var target_stock := to_market.stock_of(cid)
 		var available := mini(cap,stock-reserve_qty)
 		if bounded_material(cid):
-			available = mini(available,material_room(s,to_market,cid))
+			available = mini(available,material_room(s,to_market,cid,reserved))
 		var cost := 0
 		var sale := 0
+		var from_row: Dictionary = from_market.entries[cid]
+		var to_row: Dictionary = to_market.entries[cid]
+		var inline_prices: bool = from_market.get_script() == StationMarketState and to_market.get_script() == StationMarketState
+		var from_base := float(from_row["base_price"])
+		var from_target := float(maxi(1, int(from_row["target_stock"])))
+		var from_bias := float(from_row["bias"])
+		var to_base := float(to_row["base_price"])
+		var to_target := float(maxi(1, int(to_row["target_stock"])))
+		var to_bias := float(to_row["bias"])
 		for i in available:
-			cost += from_market.buy_price_at_stock(cid, stock - i)
+			if inline_prices:
+				var from_stock := stock - i
+				var from_mult := clampf((from_target + 4.0) / (float(maxi(0, from_stock)) + 4.0) * from_bias,
+					StationMarketState.MIN_PRICE_MULTIPLIER, StationMarketState.MAX_PRICE_MULTIPLIER)
+				cost += maxi(1, int(round(from_base * from_mult)))
+			else:
+				cost += from_market.buy_price_at_stock(cid, stock - i)
 			if cost + EnterpriseService.FARE > cash:
 				break
-			sale += to_market.sell_price_at_stock(cid, target_stock + i)
+			if inline_prices:
+				var sell_stock := target_stock + i + 1
+				var sell_mult := clampf((to_target + 4.0) / (float(maxi(0, sell_stock)) + 4.0) * to_bias,
+					StationMarketState.MIN_PRICE_MULTIPLIER, StationMarketState.MAX_PRICE_MULTIPLIER)
+				var buy_at := maxi(1, int(round(to_base * sell_mult)))
+				sale += maxi(1, int(floor(float(buy_at) * StationMarketState.SELL_SPREAD)))
+			else:
+				sale += to_market.sell_price_at_stock(cid, target_stock + i)
 			var procurement := s.supply.contract_quote(s,to_market.station_id,cid,i+1,"",seller) if cid == CivilianSupply.COMPONENT else null
 			var gross := procurement.gross if procurement else sale
 			var tax := GovernanceService.portion(gross, rate, true)
@@ -100,22 +124,24 @@ static func _edge(s: UniverseState, from_market: StationMarketState, to_market: 
 				route = batch
 	return route if contract_route.is_empty() else contract_route
 
-static func opportunity(s: UniverseState, risk: int) -> Dictionary:
+static func opportunity(s: UniverseState, risk: int, reserved: Variant = null) -> Dictionary:
 	var route := {}
+	var res: Variant = reserved if reserved != null else material_reservations(s)
 	for well in s.wells:
-		var result := best(s, well, EnterpriseService.CAP, AccountLedger.LIMIT, risk, true)
+		var result := best(s, well, EnterpriseService.CAP, AccountLedger.LIMIT, risk, true, &"", &"", &"", &"", res)
 		if not result.is_empty() and (route.is_empty() or result.cost < route.cost):
 			route = result
 	return route
 
 ## 每条有向航线只保留成本最低的盈利批次，维持原始边顺序打破同价平局。
 ## 仅在一次经理审议里复用，每次审议重新读取实时市场。
-static func lanes(s: UniverseState, risk: int) -> Array[Dictionary]:
+static func lanes(s: UniverseState, risk: int, reserved: Variant = null) -> Array[Dictionary]:
 	var markets := {}
 	for id in s.wells:
 		var dockable := station_markets(s,id)
 		if not dockable.is_empty():
 			markets[id] = dockable
+	var res: Variant = reserved if reserved != null else material_reservations(s)
 	var results: Array[Dictionary] = []
 	for id in markets:
 		for dest in s.get_well(id).connected_wells:
@@ -124,7 +150,7 @@ static func lanes(s: UniverseState, risk: int) -> Array[Dictionary]:
 			var route := {}
 			for source: StationMarketState in markets[id]:
 				for target: StationMarketState in markets[dest]:
-					var candidate := _edge(s,source,target,id,dest,EnterpriseService.CAP,AccountLedger.LIMIT,risk,true)
+					var candidate := _edge(s,source,target,id,dest,EnterpriseService.CAP,AccountLedger.LIMIT,risk,true,&"",res)
 					if better(candidate,route,true):
 						route = candidate
 			if not route.is_empty():
@@ -138,12 +164,54 @@ static func lane_key(origin: StringName, dest: StringName) -> String:
 
 ## 实物货源的仓位扣除已经装运的数量；预订仓容约束同样适用于玩家。
 static func bounded_material(item: StringName) -> bool:
-	return item in [CivilianRefinery.FEED,CivilianFabrication.FEED,CivilianProvisioning.FOOD]
+	return item == CivilianRefinery.FEED or item == CivilianFabrication.FEED or item == CivilianProvisioning.FOOD
 
-static func material_room(s: UniverseState, station: StationMarketState, item: StringName) -> int:
+static func material_room(s: UniverseState, station: StationMarketState, item: StringName, reserved: Variant = null) -> int:
 	var room := 2*station.target_stock_of(item)-station.stock_of(item)
+	if reserved is Dictionary:
+		var by_item: Dictionary = (reserved as Dictionary).get(station.station_id, {})
+		room -= int(by_item.get(item, 0))
+		return maxi(0,room)
 	for vessel: ConvoyState in s.economy.fleet.ships.values():
 		if vessel.destination_station==station.station_id and vessel.commodity==item and vessel.quantity>0 \
 				and vessel.phase in [ConvoyState.Phase.OUTBOUND,ConvoyState.Phase.JUMPING,ConvoyState.Phase.INBOUND]:
 			room -= vessel.quantity
 	return maxi(0,room)
+
+## 一次审议/派单批共享的在途占用索引：station StringName -> item StringName -> 在途数量。
+## 与 material_room 的逐船统计口径完全一致；调用方在派单提交后增量更新，避免每条边重复扫描全船队。
+static func material_reservations(s: UniverseState) -> Dictionary:
+	var out := {}
+	var fleet: Variant = s.get("economy")
+	if fleet == null or fleet.get("fleet") == null:
+		return out
+	var ships: Dictionary = fleet.get("fleet").get("ships")
+	if ships == null:
+		return out
+	var feed_refinery := CivilianRefinery.FEED
+	var feed_fabrication := CivilianFabrication.FEED
+	var food := CivilianProvisioning.FOOD
+	var p_out := ConvoyState.Phase.OUTBOUND
+	var p_jumping := ConvoyState.Phase.JUMPING
+	var p_inbound := ConvoyState.Phase.INBOUND
+	for vessel: ConvoyState in ships.values():
+		if vessel.quantity <= 0:
+			continue
+		var cid: StringName = vessel.commodity
+		if cid != feed_refinery and cid != feed_fabrication and cid != food:
+			continue
+		var ph: int = vessel.phase
+		if ph != p_out and ph != p_jumping and ph != p_inbound:
+			continue
+		var station: StringName = vessel.destination_station
+		var by_item: Dictionary = out.get(station, {})
+		by_item[cid] = int(by_item.get(cid, 0)) + vessel.quantity
+		out[station] = by_item
+	return out
+
+static func add_material_reservation(reserved: Dictionary, station: StringName, item: StringName, quantity: int) -> void:
+	if quantity <= 0:
+		return
+	var by_item: Dictionary = reserved.get(station, {})
+	by_item[item] = int(by_item.get(item, 0)) + quantity
+	reserved[station] = by_item

@@ -31,7 +31,11 @@ func poll_command(node: Node2D) -> ShipCommand:
 		command.thrusting = false
 		return command
 	var ship := node as Ship
-	_probe_left -= get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
+	var delta := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
+	var battle_host := BattleScope.host_of(self)
+	if battle_host != null:
+		delta = float(battle_host.call("step_delta"))
+	_probe_left -= delta
 	if route:
 		# 沿弯道前视，避免把转角后的站壁当成需要绕行的障碍。
 		var progress := route.get_closest_offset(ship.global_position)

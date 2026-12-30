@@ -259,16 +259,47 @@ func set_player_controlled(on: bool) -> void:
 	_setup_pilot()
 
 
+## 替换指令来源（联网权威端接管的远程玩家舰、掉线托管撤离等）：只换驾驶员，不移除舰船、不重置状态。
+## 传入 null 时退回空闲驾驶员；外部 Pilot 每次 poll_command 返回的 ShipCommand 与本地玩家/NPC 走同一物理与武器路径。
+func set_command_source(source: Pilot) -> void:
+	if source != null and source == _pilot:
+		return
+	if _pilot != null and is_instance_valid(_pilot):
+		remove_child(_pilot)
+		_pilot.queue_free()
+		_pilot = null
+	use_player_pilot = source is PlayerMousePilot
+	if source == null:
+		source = IdlePilot.new()
+	if source.get_parent() != null:
+		source.get_parent().remove_child(source)
+	_pilot = source
+	_pilot.name = "Pilot"
+	add_child(_pilot)
+
+
 func _process(delta: float) -> void:
-	if _Replay.uses_fixed_tick:
+	if _Replay.uses_fixed_tick or BattleScope.is_manual(self):
 		return
 	_tick_combat(delta)
 
 
 func _physics_process(delta: float) -> void:
-	if not _Replay.uses_fixed_tick:
+	if BattleScope.is_manual(self) or not _Replay.uses_fixed_tick:
 		return
 	_tick_combat(delta)
+
+
+## 多井宿主显式推进一步：船体指令/移动/开火之后，按树序推进本舰各武器（含光束与冷却回复）。
+func step_battle(delta: float) -> void:
+	if is_dead:
+		return
+	_tick_combat(delta)
+	if is_dead:
+		return
+	for slot in weapon_slots:
+		if is_instance_valid(slot) and is_instance_valid(slot.weapon):
+			slot.weapon.step_battle(delta)
 
 
 func _tick_combat(delta: float) -> void:
@@ -477,6 +508,9 @@ func _apply_wall_slide_relief(delta: float) -> void:
 
 func _set_thrust_audio(active: bool) -> void:
 	_thrust_audio_active = active
+	if active and BattleScope.is_muted(self):
+		_JetAudio.release_owner(self)
+		return
 	_JetAudio.sync_thrust(self, active)
 
 
@@ -525,8 +559,11 @@ func _tick_shield(delta: float) -> void:
 func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> void:
 	if is_dead or invincible:
 		return
+	var source: Variant = BattleScope.current_damage_source()
 	## UNTYPED（黑洞/危险区）不吃甲；武器命中带 KINETIC/ENERGY/EXPLOSIVE。
 	var dmg := CombatDamage.mitigated(float(value), damage_type, loadout)
+	var hp_before := hp
+	var shield_before := shield
 	_since_last_hit = 0.0
 	var protected := shield > 0.0
 	var remain := float(dmg)
@@ -536,13 +573,20 @@ func hit(value, damage_type: CombatDamage.Type = CombatDamage.Type.UNTYPED) -> v
 		remain -= taken
 	if remain > 0.0:
 		hp = max(0, hp - int(round(remain)))
-	if dmg > 0 and is_inside_tree():
+	if dmg > 0 and is_inside_tree() and not BattleScope.is_muted(self):
 		var cue := &"hurt" if use_player_pilot else &"metal"
 		if protected:
 			cue = &"break" if shield <= 0.0 else &"shield"
 		_JetAudio.event(cue, global_position, use_player_pilot)
 	_hit_feedback()
-	if hp <= 0:
+	var lethal := hp <= 0
+	# 归因只在真实扣盾或扣血时登记；零伤害命中不产生受击事件。
+	var shield_lost := shield_before - shield
+	var hull_lost := hp_before - hp
+	if shield_lost > 0.0 or hull_lost > 0:
+		BattleScope.record_damage(self, source, float(value), dmg, shield_lost, hull_lost,
+			hp_before, hp, shield_before, shield, int(damage_type), lethal)
+	if lethal:
 		_die()
 
 
@@ -621,9 +665,14 @@ func _apply_death() -> void:
 	sprite.visible = false
 	_thrust_audio_active = false
 	_JetAudio.release_owner(self)
+	if BattleScope.is_muted(self):
+		died.emit()
+		return
 	_JetAudio.event(&"ship", global_position, use_player_pilot)
 	if explosion:
-		var host := get_tree().current_scene
+		# 多井宿主内的舰毁特效必须落在本井，不能借用全局 current_scene。
+		var battle_host := BattleScope.host_of(self)
+		var host := battle_host if battle_host != null else get_tree().current_scene
 		if host == null:
 			host = get_tree().root
 		# 舰毁优先占爆炸名额，齐射粒子让路。

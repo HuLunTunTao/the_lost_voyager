@@ -35,6 +35,9 @@ var query_stats: Dictionary = {
 	"index_updates": 0,
 }
 
+## 所属多井宿主（街机名册为空）。宿主挂目标闸门时，选敌查询按当前交战规则过滤。
+var owning_host: Node = null
+
 var _initialized := false
 var _entries: Dictionary = {}
 var _combat_cells: Dictionary = {}
@@ -114,6 +117,31 @@ func rebuild(tree: SceneTree) -> void:
 	_Probe.end(&"CombatRoster.rebuild", started)
 
 
+## 只扫描指定战场子树注册名册。多井宿主各持一份名册，不能调用全树 rebuild，
+## 否则同 SceneTree 里其他井或街机 Ground 的单位会混入同一索引。
+func rebuild_under(root: Node) -> void:
+	var started := _Probe.begin()
+	_clear_index()
+	if root != null:
+		_register_subtree(root)
+	_initialized = true
+	_Probe.end(&"CombatRoster.rebuild_under", started)
+
+
+func _register_subtree(node: Node) -> void:
+	for child in node.get_children():
+		if child is Combatant:
+			var live := Combatant.live(child)
+			if live != null:
+				_register(live)
+		_register_subtree(child)
+
+
+## 宿主固定步末尾统一清理已死亡/离树条目；不同于 tick(tree)，不会触发全树扫描。
+func flush() -> void:
+	_flush_pending()
+
+
 func register(combatant: Combatant) -> void:
 	var started := Time.get_ticks_usec() if detailed_stats_enabled else 0
 	_register(combatant)
@@ -153,12 +181,46 @@ func mark_combat_state_dirty(combatant: Combatant) -> void:
 		_pending_states[combatant.get_instance_id()] = combatant
 
 
+## 宿主是否启用了选敌闸门（防务规则）。未启用时保持原行为，零额外开销。
+func target_gate_active() -> bool:
+	if owning_host == null or not is_instance_valid(owning_host):
+		return false
+	var gate: Variant = owning_host.get("target_gate")
+	return gate is Callable and (gate as Callable).is_valid()
+
+
+func _target_allowed(attacker: Combatant, candidate: Combatant) -> bool:
+	if not target_gate_active():
+		return true
+	return bool(owning_host.call("allows_target", attacker, candidate))
+
+
 func nearest_hostile_ship(from: Vector2, team_id: int, max_range: float) -> Ship:
 	var started := _Probe.begin()
 	_flush_pending()
 	if detailed_stats_enabled:
 		query_stats["queries"] += 1
-	var found := _nearest_ship_from_native(from, team_id, max_range)
+	var found: Ship
+	if target_gate_active():
+		var radius := NATIVE_MAX_RADIUS if max_range == INF or max_range > NATIVE_MAX_RADIUS else max_range
+		var found_list: Array = []
+		if _collect_native_candidates(from, radius, found_list) == CandidateResult.HANDLED:
+			var best_d := radius * radius
+			var best_order := 9223372036854775807
+			for item in found_list:
+				var live := item as Ship
+				if live == null or live.team_id == team_id or live.is_dead or not _target_allowed(null, live):
+					continue
+				var d := from.distance_squared_to(live.global_position)
+				if max_range < INF and d > max_range * max_range:
+					continue
+				var order := int(_entries[live.get_instance_id()]["order"]) if _entries.has(live.get_instance_id()) else 0
+				if found == null or d < best_d or (d == best_d and order < best_order):
+					found = live
+					best_d = d
+					best_order = order
+	else:
+		found = _nearest_ship_from_native(from, team_id, max_range)
 	_Probe.end(&"CombatRoster.nearest_hostile_ship", started)
 	return found
 
@@ -169,7 +231,24 @@ func nearest_hostile_combatant(from: Vector2, team_id: int, except: Combatant) -
 	if detailed_stats_enabled:
 		query_stats["queries"] += 1
 	var found: Combatant
-	if _candidates.validate_query(CELL, from, NATIVE_MAX_RADIUS) == CandidateResult.HANDLED:
+	if target_gate_active():
+		var found_list: Array = []
+		if _collect_native_candidates(from, NATIVE_MAX_RADIUS, found_list) == CandidateResult.HANDLED:
+			var best_d := INF
+			var best_order := 9223372036854775807
+			for item in found_list:
+				var live := Combatant.live(item)
+				if live == null or live == except or live.team_id == team_id:
+					continue
+				if not _target_allowed(except, live):
+					continue
+				var d := from.distance_squared_to(live.global_position)
+				var order := int(_entries[live.get_instance_id()]["order"]) if _entries.has(live.get_instance_id()) else 0
+				if found == null or d < best_d or (d == best_d and order < best_order):
+					found = live
+					best_d = d
+					best_order = order
+	elif _candidates.validate_query(CELL, from, NATIVE_MAX_RADIUS) == CandidateResult.HANDLED:
 		found = CombatCandidateQuery.nearest_combatant(combatants, _entries, from, team_id, except, NATIVE_MAX_RADIUS) as Combatant
 	_Probe.end(&"CombatRoster.nearest_hostile_combatant", started)
 	return found
@@ -492,7 +571,8 @@ func collect_station_ships(origin: Vector2, team: int, radius: float, out: Array
 		if index < 0 or entry.team == team:
 			continue
 		var ship: Ship = ships[index]
-		if is_instance_valid(ship) and not ship.is_dead and origin.distance_squared_to(ship.global_position) <= radius_sq:
+		if is_instance_valid(ship) and not ship.is_dead and origin.distance_squared_to(ship.global_position) <= radius_sq \
+				and _target_allowed(null, ship):
 			indices.append(index)
 	indices.sort()
 	for index in indices:

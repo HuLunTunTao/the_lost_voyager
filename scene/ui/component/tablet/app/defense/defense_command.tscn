@@ -1,0 +1,372 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/component/tablet/app/defense/defense_command.gd" id="1"]
+
+[node name="DefenseCommand" type="VBoxContainer"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+script = ExtResource("1")
+
+[node name="Header" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Header"]
+theme_override_colors/font_color = Color(0.98, 0.88, 0.69, 1)
+theme_override_font_sizes/font_size = 28
+text = "军事指挥"
+
+[node name="Org" type="OptionButton" parent="Header"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+size_flags_vertical = 4
+clip_text = true
+
+[node name="Role" type="Label" parent="Header"]
+unique_name_in_owner = true
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.55, 0.82, 0.78, 1)
+theme_override_font_sizes/font_size = 18
+text = "公开档案"
+
+[node name="Refresh" type="Button" parent="Header"]
+unique_name_in_owner = true
+size_flags_vertical = 4
+text = "刷新"
+
+[node name="Subtitle" type="Label" parent="."]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.7, 0.8, 0.82, 1)
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+text = "组织防务"
+
+[node name="Tabs" type="HFlowContainer" parent="."]
+unique_name_in_owner = true
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
+
+[node name="Notice" type="Label" parent="."]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.16, 0.9, 0.72, 1)
+theme_override_font_sizes/font_size = 19
+autowrap_mode = 3
+
+[node name="Body" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+size_flags_vertical = 3
+
+[node name="FleetTab" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="FilterBar" type="HBoxContainer" parent="Body/FleetTab"]
+theme_override_constants/separation = 10
+
+[node name="FilterLabel" type="Label" parent="Body/FleetTab/FilterBar"]
+text = "按井筛选"
+
+[node name="WellFilter" type="OptionButton" parent="Body/FleetTab/FilterBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+
+[node name="SelectedInfo" type="Label" parent="Body/FleetTab/FilterBar"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.7, 0.82, 0.86, 1)
+theme_override_font_sizes/font_size = 17
+text = "未选择舰船"
+
+[node name="FleetScroll" type="ScrollContainer" parent="Body/FleetTab"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="FleetRows" type="VBoxContainer" parent="Body/FleetTab/FleetScroll"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="OrderTab" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="Form" type="GridContainer" parent="Body/OrderTab"]
+columns = 2
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 8
+
+[node name="KindLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "任务类型"
+
+[node name="TaskKind" type="OptionButton" parent="Body/OrderTab/Form"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="WellLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "目标重力井"
+
+[node name="TaskWell" type="OptionButton" parent="Body/OrderTab/Form"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="StationLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "目标站点"
+
+[node name="TaskStation" type="OptionButton" parent="Body/OrderTab/Form"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="ConvoyLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "受护船"
+
+[node name="EscortConvoy" type="OptionButton" parent="Body/OrderTab/Form"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="TargetLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "进攻目标"
+
+[node name="AttackTarget" type="OptionButton" parent="Body/OrderTab/Form"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="DurationLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "执行时长（秒）"
+
+[node name="DurationBox" type="HBoxContainer" parent="Body/OrderTab/Form"]
+theme_override_constants/separation = 12
+
+[node name="Duration" type="SpinBox" parent="Body/OrderTab/Form/DurationBox"]
+unique_name_in_owner = true
+min_value = 1.0
+max_value = 600.0
+value = 10.0
+
+[node name="Hold" type="CheckBox" parent="Body/OrderTab/Form/DurationBox"]
+unique_name_in_owner = true
+text = "持续执行（不限期）"
+
+[node name="FailLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "失败分支"
+
+[node name="OnFail" type="OptionButton" parent="Body/OrderTab/Form"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="EmergencyLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "紧急权限"
+
+[node name="EmergencyBox" type="HBoxContainer" parent="Body/OrderTab/Form"]
+theme_override_constants/separation = 12
+
+[node name="Emergency" type="CheckBox" parent="Body/OrderTab/Form/EmergencyBox"]
+unique_name_in_owner = true
+text = "上级紧急令"
+
+[node name="EmergencyDeadline" type="SpinBox" parent="Body/OrderTab/Form/EmergencyBox"]
+unique_name_in_owner = true
+min_value = 1.0
+max_value = 600.0
+value = 30.0
+
+[node name="DeadlineLabel" type="Label" parent="Body/OrderTab/Form/EmergencyBox"]
+text = "秒内有效"
+
+[node name="ReliefLabel" type="Label" parent="Body/OrderTab/Form"]
+text = "守站方式"
+
+[node name="Relief" type="CheckBox" parent="Body/OrderTab/Form"]
+unique_name_in_owner = true
+text = "接替原守军（不勾选为增援并列）"
+
+[node name="Preview" type="Label" parent="Body/OrderTab"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.84, 0.88, 0.78, 1)
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+text = "预览"
+
+[node name="Actions" type="HBoxContainer" parent="Body/OrderTab"]
+theme_override_constants/separation = 10
+
+[node name="Submit" type="Button" parent="Body/OrderTab/Actions"]
+unique_name_in_owner = true
+text = "下达任务"
+
+[node name="Append" type="Button" parent="Body/OrderTab/Actions"]
+unique_name_in_owner = true
+text = "追加到所选军令"
+
+[node name="PendingLabel" type="Label" parent="Body/OrderTab/Actions"]
+text = "替换待执行段"
+
+[node name="PendingSegment" type="OptionButton" parent="Body/OrderTab/Actions"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="Replace" type="Button" parent="Body/OrderTab/Actions"]
+unique_name_in_owner = true
+text = "替换"
+
+[node name="QueueTab" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="QueueBar" type="HBoxContainer" parent="Body/QueueTab"]
+theme_override_constants/separation = 10
+
+[node name="QueueLabel" type="Label" parent="Body/QueueTab/QueueBar"]
+text = "军令队列"
+
+[node name="Queue" type="OptionButton" parent="Body/QueueTab/QueueBar"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="Up" type="Button" parent="Body/QueueTab/QueueBar"]
+unique_name_in_owner = true
+text = "上移待执行段"
+
+[node name="Down" type="Button" parent="Body/QueueTab/QueueBar"]
+unique_name_in_owner = true
+text = "下移待执行段"
+
+[node name="EmergencyWithdraw" type="CheckBox" parent="Body/QueueTab/QueueBar"]
+unique_name_in_owner = true
+text = "紧急撤回"
+
+[node name="Withdraw" type="Button" parent="Body/QueueTab/QueueBar"]
+unique_name_in_owner = true
+text = "撤回"
+
+[node name="QueueDetail" type="Label" parent="Body/QueueTab"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+text = "当前段 / 下一段 / 进度 / 预计抵达 / 失败原因"
+
+[node name="QueueHistory" type="Label" parent="Body/QueueTab"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.66, 0.78, 0.8, 1)
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+text = "命令历史"
+
+[node name="GarrisonTab" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+visible = false
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="GovBar" type="HBoxContainer" parent="Body/GarrisonTab"]
+theme_override_constants/separation = 10
+
+[node name="GovLabel" type="Label" parent="Body/GarrisonTab/GovBar"]
+text = "政府"
+
+[node name="Government" type="OptionButton" parent="Body/GarrisonTab/GovBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+
+[node name="ProtectTrade" type="Label" parent="Body/GarrisonTab/GovBar"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.98, 0.84, 0.56, 1)
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+text = "保护贸易：未接入"
+
+[node name="GarrisonSummary" type="Label" parent="Body/GarrisonTab"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+text = "在岗 / 在途 / 缺编"
+
+[node name="ReqBar" type="HBoxContainer" parent="Body/GarrisonTab"]
+theme_override_constants/separation = 10
+
+[node name="ReqLabel" type="Label" parent="Body/GarrisonTab/ReqBar"]
+text = "驻防站"
+
+[node name="Requirement" type="OptionButton" parent="Body/GarrisonTab/ReqBar"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+clip_text = true
+
+[node name="ViewOrg" type="Button" parent="Body/GarrisonTab/ReqBar"]
+unique_name_in_owner = true
+text = "查看委托部队"
+
+[node name="Edit" type="GridContainer" parent="Body/GarrisonTab"]
+columns = 2
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 8
+
+[node name="MinLabel" type="Label" parent="Body/GarrisonTab/Edit"]
+text = "最低驻防舰数"
+
+[node name="MinShips" type="SpinBox" parent="Body/GarrisonTab/Edit"]
+unique_name_in_owner = true
+max_value = 12.0
+value = 2.0
+
+[node name="DelegateLabel" type="Label" parent="Body/GarrisonTab/Edit"]
+text = "委托部队"
+
+[node name="DelegateOrg" type="OptionButton" parent="Body/GarrisonTab/Edit"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="PriorityLabel" type="Label" parent="Body/GarrisonTab/Edit"]
+text = "增援优先级"
+
+[node name="Priority" type="OptionButton" parent="Body/GarrisonTab/Edit"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="GarrisonActions" type="HBoxContainer" parent="Body/GarrisonTab/Edit"]
+theme_override_constants/separation = 10
+
+[node name="ApplyGarrison" type="Button" parent="Body/GarrisonTab/Edit/GarrisonActions"]
+unique_name_in_owner = true
+text = "应用驻防设置"
+
+[node name="Draft" type="Button" parent="Body/GarrisonTab/Edit/GarrisonActions"]
+unique_name_in_owner = true
+text = "增援草案"
+
+[node name="RequestReinforce" type="Button" parent="Body/GarrisonTab/Edit/GarrisonActions"]
+unique_name_in_owner = true
+text = "下达增援令"
+
+[node name="GarrisonDetail" type="Label" parent="Body/GarrisonTab"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+text = "驻防详情"
+
+[node name="GarrisonScroll" type="ScrollContainer" parent="Body/GarrisonTab"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="GarrisonRows" type="VBoxContainer" parent="Body/GarrisonTab/GarrisonScroll"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

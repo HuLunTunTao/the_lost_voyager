@@ -35,6 +35,7 @@ func _do_fire(owner_ship: Node, direction: Vector2, team_id: int) -> void:
 		push_error("ProjectileWeapon: missing ProjectilePool")
 		_Probe.end(&"ProjectileWeapon.spawn", started)
 		return
+	var source := build_damage_source(owner_ship, &"projectile", team_id)
 	_pool.spawn_kinetic(
 		global_position,
 		direction,
@@ -43,7 +44,8 @@ func _do_fire(owner_ship: Node, direction: Vector2, team_id: int) -> void:
 		color,
 		bullet_speed,
 		int(damage_type),
-		owner_ship
+		owner_ship,
+		source
 	)
 	_Probe.end(&"ProjectileWeapon.spawn", started)
 

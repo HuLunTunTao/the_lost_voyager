@@ -3,7 +3,8 @@ extends RefCounted
 
 # 适配已有不同根类型的页面，跨场景只传值和相对路径。
 const FIELDS := {
-	"organization": ["subject", "section", "_expanded"],
+	"organization": ["subject", "section", "_expanded", "open_case_id"],
+	"defense": ["_org_id", "_tab", "_government", "_garrison_station"],
 	"enterprise":
 	[
 		"mode",
@@ -22,7 +23,7 @@ const FIELDS := {
 		"voyage_page",
 		"voyage_filter"
 	],
-	"contacts": ["selected", "query", "profile_id"],
+	"contacts": ["selected", "query", "profile_id", "open_case_id"],
 	"quest": ["selected"],
 	"codex": ["mode","subject","category","query","filter_id","offset","anchor","section_offset","within","tag"],
 	"starmap": ["_selected_well_id"],
@@ -61,6 +62,7 @@ static func snapshot(id: StringName, view: Control) -> Dictionary:
 		data.social_mode = str(view._mode)
 		data.social_person = view._person_id
 		data.social_origin = str(view._person_origin)
+		data.open_case_id = view.open_case_id
 	elif id == &"enterprise":
 		data.draft = view.company_name.text
 		data.capital = view.capital.value
@@ -98,6 +100,10 @@ static func resume(id: StringName, view: Control, data: Dictionary, fresh: bool)
 				var origin := str(data.get("social_origin", "news"))
 				view.open_person(str(data.get("social_person", "")))
 				view._person_origin = &"people" if origin == "people" else &"news"
+				var restored_case := int(data.get("open_case_id", -1))
+				view.open_case_id = restored_case
+				if restored_case > 0:
+					view._dossier.restore_open_case(restored_case)
 			elif social_mode == "people":
 				view._show_people()
 				view._set_query(str(data.get("search", "")))

@@ -17,6 +17,8 @@ var _first_news: Dictionary = {}
 var _mode: StringName = &"news"
 var _person_id := ""
 var _person_origin: StringName = &"news"
+## 人物档案内当前展开的信誉案件编号；用于从历史法规返回同一案情。
+var open_case_id := -1
 var _return_query := ""
 var _return_page := 0
 var _return_scroll := 0
@@ -42,6 +44,7 @@ func _ready() -> void:
 	_update.pressed.connect(_latest)
 	_people.pressed.connect(_toggle_people)
 	_dossier.back_requested.connect(_close_person)
+	_dossier.case_changed.connect(_on_case_changed)
 	_update.grab_focus()
 	state.news_changed.connect(_on_news, CONNECT_DEFERRED)
 	state.market_changed.connect(_queue_dossier_refresh)
@@ -196,6 +199,7 @@ func _toggle_people() -> void:
 func _show_news(preserve: bool = false) -> void:
 	_mode = &"news"
 	_person_id = ""
+	open_case_id = -1
 	_dossier.hide()
 	$Header.show()
 	scroller.show()
@@ -218,6 +222,7 @@ func _show_news(preserve: bool = false) -> void:
 func _show_people(preserve: bool = false) -> void:
 	_mode = &"people"
 	_person_id = ""
+	open_case_id = -1
 	_dossier.hide()
 	$Header.show()
 	scroller.show()
@@ -244,6 +249,9 @@ func open_person(id: String) -> void:
 		_return_page = _page_index
 		_return_scroll = scroller.scroll_vertical
 	_mode = &"person"
+	if _person_id != id:
+		open_case_id = -1
+		_dossier.open_case_id = -1
 	_person_id = id
 	%Debounce.stop()
 	$Header.hide()
@@ -251,7 +259,13 @@ func open_person(id: String) -> void:
 	scroller.hide()
 	_dossier.show()
 	_dossier.bind(state, id, true)
+	if open_case_id > 0:
+		_dossier.restore_open_case(open_case_id)
 	_dossier.focus_back()
+
+
+func _on_case_changed(case_id: int) -> void:
+	open_case_id = case_id
 
 
 func _close_person() -> void:
@@ -259,6 +273,8 @@ func _close_person() -> void:
 		return
 	_dossier.hide()
 	_person_id = ""
+	open_case_id = -1
+	_dossier.open_case_id = -1
 	if _person_origin == &"people":
 		_show_people(true)
 	else:
