@@ -19,6 +19,7 @@ const _MissileBatch := preload("res://scripts/entity/ship/missile_batch.gd")
 const _LaserVfxBatch := preload("res://scripts/vfx/laser_vfx_batch.gd")
 const _PresentationSink := preload("res://scripts/ground/battle_presentation_sink.gd")
 const _WellRoot := preload("res://scripts/ground/battle_well_root.gd")
+const _ShipCheckpoint := preload("res://scripts/entity/ship/ship_checkpoint.gd")
 const _Scope := preload("res://scripts/entity/battle_scope.gd")
 const _Replay := preload("res://scripts/debug/combat_replay.gd")
 
@@ -480,7 +481,7 @@ func add_subscriber(observer_id: Variant) -> void:
 
 ## 同 tick 观测/进井：通知服务在已完成 tick 上放行一次桥接同步（显式例外）。
 func _request_service_resync() -> void:
-	var ref: Variant = get_meta(&"battle_service", null)
+	var ref: Variant = get_meta(&"battle_service") if has_meta(&"battle_service") else null
 	var svc: Variant = ref.get_ref() if ref is WeakRef else null
 	if svc != null and is_instance_valid(svc) and (svc as Object).has_method(&"request_resync"):
 		(svc as Object).call(&"request_resync", well_id)
@@ -772,56 +773,22 @@ func snapshot_state() -> Dictionary:
 	for ship in _ships:
 		if not is_instance_valid(ship) or ship.is_dead:
 			continue
-		var weapon_rows: Array = []
-		for slot in ship.weapon_slots:
-			if not is_instance_valid(slot) or not is_instance_valid(slot.weapon):
-				weapon_rows.append({})
-				continue
-			var w: Weapon = slot.weapon
-			var weapon_row := {
-				"ammo": w.ammo,
-				"cooldown_left": w.cooldown_left,
-				"can_fire": w.can_fire,
-				"regen_bank": w._ammo_regen_bank,
-				"sustain_left": float(w.get("_sustain_left")) if w is LaserWeapon else 0.0,
-				"damage_accum": float(w.get("_damage_accum")) if w is LaserWeapon else 0.0,
-				"firing_team": int(w.get("_firing_team_id")) if w is LaserWeapon else -1,
-			}
-			if w is LaserWeapon:
-				var beam_state: Dictionary = (w as LaserWeapon).export_battle_beam()
-				weapon_row["beam_target"] = beam_state.get("target_position", Vector2.ZERO)
-				weapon_row["pulse_serial"] = int(beam_state.get("pulse_serial", 0))
-			weapon_rows.append(weapon_row)
-		ship_rows.append({
-			"entity_id": String(_Scope.entity_id_of(ship)),
-			"name": String(ship.name),
-			"team": ship.team_id,
-			"position": ship.position,
-			"rotation": ship.rotation,
-			"rotation_node": ship.rotation_node.rotation if ship.rotation_node != null else 0.0,
-			"velocity": ship.velocity,
-			"hp": ship.hp,
-			"shield": ship.shield,
-			"since_last_hit": ship._since_last_hit,
-			"cooling_remaining": ship.cooling_remaining,
-			"overheated": ship.overheated,
-			"weapons_armed": ship.weapons_armed,
-			"weapons": weapon_rows,
-			"drive": {
-				"toward_direction": ship.toward_direction,
-				"is_thrusting": ship.is_thrusting,
-				"thrust_strength": ship.thrust_strength,
-				"brake_strength": ship.brake_strength,
-				"_reversing": ship._reversing,
-				"_brake_only": ship._brake_only,
-				"_jet_direction": ship._jet_direction,
-				"_wall_contact_normal": ship._wall_contact_normal,
-				"audio_power": ship.audio_power,
-				"on_safe_area": ship.on_safe_area,
-				"is_in_black_hole": ship.is_in_black_hole,
-			},
-			"pilot_state": _snapshot_pilot_state(ship),
-		})
+		var row := _ShipCheckpoint.capture(ship, String(_Scope.entity_id_of(ship)))
+		row["drive"] = {
+			"toward_direction": ship.toward_direction,
+			"is_thrusting": ship.is_thrusting,
+			"thrust_strength": ship.thrust_strength,
+			"brake_strength": ship.brake_strength,
+			"_reversing": ship._reversing,
+			"_brake_only": ship._brake_only,
+			"_jet_direction": ship._jet_direction,
+			"_wall_contact_normal": ship._wall_contact_normal,
+			"audio_power": ship.audio_power,
+			"on_safe_area": ship.on_safe_area,
+			"is_in_black_hole": ship.is_in_black_hole,
+		}
+		row["pilot_state"] = _snapshot_pilot_state(ship)
+		ship_rows.append(row)
 	var shots: Array = []
 	if projectile_pool != null:
 		shots = projectile_pool.snapshot_kinetics()
@@ -986,17 +953,7 @@ func _refresh_ship_lasers(ship: Ship) -> void:
 func _apply_ship_row(ship: Ship, row: Dictionary) -> void:
 	if ship == null:
 		return
-	ship.position = row.get("position", ship.position)
-	ship.rotation = float(row.get("rotation", ship.rotation))
-	if ship.rotation_node != null:
-		ship.rotation_node.rotation = float(row.get("rotation_node", ship.rotation_node.rotation))
-	ship.velocity = row.get("velocity", ship.velocity)
-	ship.hp = int(row.get("hp", ship.hp))
-	ship.shield = float(row.get("shield", ship.shield))
-	ship._since_last_hit = float(row.get("since_last_hit", ship._since_last_hit))
-	ship.cooling_remaining = float(row.get("cooling_remaining", ship.cooling_remaining))
-	ship.overheated = bool(row.get("overheated", ship.overheated))
-	ship.weapons_armed = bool(row.get("weapons_armed", ship.weapons_armed))
+	_ShipCheckpoint.restore_body(ship, row)
 	var drive: Variant = row.get("drive", null)
 	if drive is Dictionary:
 		var d := drive as Dictionary
@@ -1018,27 +975,8 @@ func _apply_ship_row(ship: Ship, row: Dictionary) -> void:
 	if pilot_state is Dictionary:
 		_restore_pilot_state(ship, pilot_state as Dictionary)
 	ship.notify_transform_changed()
-	var weapon_rows: Array = row.get("weapons", [])
-	for i in mini(weapon_rows.size(), ship.weapon_slots.size()):
-		var w_row: Variant = weapon_rows[i]
-		if not (w_row is Dictionary) or (w_row as Dictionary).is_empty():
-			continue
-		var slot := ship.weapon_slots[i]
-		if not is_instance_valid(slot) or not is_instance_valid(slot.weapon):
-			continue
-		var w: Weapon = slot.weapon
-		var wr := w_row as Dictionary
-		w.ammo = clampi(int(wr.get("ammo", w.ammo)), 0, w.max_ammo)
-		w.cooldown_left = float(wr.get("cooldown_left", w.cooldown_left))
-		w.can_fire = bool(wr.get("can_fire", w.can_fire))
-		w._ammo_regen_bank = float(wr.get("regen_bank", w._ammo_regen_bank))
-		if w is LaserWeapon:
-			(w as LaserWeapon).restore_battle_state(
-				float(wr.get("sustain_left", 0.0)),
-				float(wr.get("damage_accum", 0.0)),
-				int(wr.get("firing_team", -1)),
-				wr.get("beam_target", Vector2.ZERO) as Vector2,
-				int(wr.get("pulse_serial", -1)))
+	_ShipCheckpoint.restore_weapons(ship, row.get("weapons", []))
+
 
 func _pilot_property(pilot: Object, prop: String) -> bool:
 	if pilot == null:

@@ -14,6 +14,7 @@ extends "res://scripts/net/rpg_defense_authority_port.gd"
 ## 仅调用现有公开接口，不修改 UniverseState/WorldRuntime/BattlefieldHost/Ship 文件。
 const PilotScript := preload("res://scripts/net/rpg_net_pilot.gd")
 const ShipInput := preload("res://scripts/net/rpg_ship_input.gd")
+const _ShipCheckpoint := preload("res://scripts/entity/ship/ship_checkpoint.gd")
 const BattleScopeScript := preload("res://scripts/entity/battle_scope.gd")
 
 var battle_service: Variant = null
@@ -213,38 +214,10 @@ func export_state() -> Dictionary:
 		var op_id := StringName(String((row as Dictionary).get("operator", &"")))
 		if not operators.has(op_id) or _is_host_op(op_id):
 			continue
-		ships_copy[ship_id] = _plain_ship_row(row as Dictionary)
+		ships_copy[ship_id] = (row as Dictionary).duplicate(true)
 	return {"kind": "session", "data": {"defense": base, "host_operator": host_operator,
 		"host_ship": host_ship_id, "room_name": room_name,
 		"guest_economy": guest_copy, "market_versions": mv_copy, "guest_ships": ships_copy}}
-
-func _plain_ship_row(row: Dictionary) -> Dictionary:
-	var weapons_out: Array = []
-	var raw_weapons: Variant = row.get("weapons", [])
-	if raw_weapons is Array:
-		for item in (raw_weapons as Array):
-			if item is Dictionary and not (item as Dictionary).is_empty():
-				var w: Dictionary = item
-				weapons_out.append({"ammo": int(w.get("ammo", 0)), "cooldown_left": float(w.get("cooldown_left", 0.0)),
-					"can_fire": bool(w.get("can_fire", false)), "regen_bank": float(w.get("regen_bank", 0.0)),
-					"sustain_left": float(w.get("sustain_left", 0.0)), "damage_accum": float(w.get("damage_accum", 0.0)),
-					"firing_team": int(w.get("firing_team", -1))})
-			else:
-				weapons_out.append({})
-	while weapons_out.size() < 4:
-		weapons_out.append({})
-	var pos: Variant = row.get("position", Vector2.ZERO)
-	var vel: Variant = row.get("velocity", Vector2.ZERO)
-	return {"operator": StringName(String(row.get("operator", &""))), "well": StringName(String(row.get("well", &""))),
-		"entity_id": String(row.get("entity_id", "")), "name": String(row.get("name", "")),
-		"team": int(row.get("team", 0)),
-		"position": pos if pos is Vector2 else Vector2.ZERO, "rotation": float(row.get("rotation", 0.0)),
-		"rotation_node": float(row.get("rotation_node", 0.0)), "velocity": vel if vel is Vector2 else Vector2.ZERO,
-		"hp": int(row.get("hp", 0)), "shield": float(row.get("shield", 0.0)),
-		"since_last_hit": float(row.get("since_last_hit", 0.0)),
-		"cooling_remaining": float(row.get("cooling_remaining", 0.0)),
-		"overheated": bool(row.get("overheated", false)), "weapons_armed": bool(row.get("weapons_armed", false)),
-		"weapons": weapons_out, "dead": bool(row.get("dead", false)), "death_event_sent": bool(row.get("death_event_sent", false))}
 
 func _guest_economy_row(operator: StringName) -> Dictionary:
 	var cargo_out := {}
@@ -329,9 +302,17 @@ func import_state(state: Dictionary) -> bool:
 			var raw_row: Variant = (saved_ships as Dictionary)[sid_key]
 			if not raw_row is Dictionary:
 				continue
-			var row: Dictionary = _plain_ship_row(raw_row as Dictionary)
-			row["operator"] = StringName(String(row.get("operator", &"")))
-			row["well"] = StringName(String(row.get("well", &"")))
+			# validate_port 已验证全部键，仅把允许整数输入的数值规范成浮点。
+			var row: Dictionary = raw_row.duplicate(true)
+			row["operator"] = StringName(row.operator)
+			row["well"] = StringName(row.well)
+			row["entity_id"] = String(row.entity_id)
+			for key in ["rotation", "rotation_node", "shield", "since_last_hit", "cooling_remaining"]:
+				row[key] = float(row[key])
+			for weapon: Dictionary in row.weapons:
+				if not weapon.is_empty():
+					for key in ["cooldown_left", "regen_bank", "sustain_left", "damage_accum"]:
+						weapon[key] = float(weapon[key])
 			_ship_records[sid] = row
 	host_operator = StringName(String(data.host_operator))
 	host_ship_id = StringName(String(data.host_ship))
@@ -477,82 +458,14 @@ func _sync_ship_records() -> void:
 		if not row2.is_empty():
 			_ship_records[ship_id2] = row2
 
-func _capture_ship_row(ship_id: StringName, operator: StringName, well: StringName, ship: Variant, dead: bool, death_event_sent: bool) -> Dictionary:
-	if ship == null or not is_instance_valid(ship):
+func _capture_ship_row(ship_id: StringName, operator: StringName, well: StringName, ship: Ship, dead: bool, death_event_sent: bool) -> Dictionary:
+	if not is_instance_valid(ship):
 		return {}
-	var weapon_rows: Array = []
-	var slots: Variant = ship.get("weapon_slots")
-	if slots is Array:
-		for slot in (slots as Array):
-			if not is_instance_valid(slot) or not is_instance_valid(slot.get("weapon")):
-				weapon_rows.append({})
-				continue
-			var w: Variant = slot.get("weapon")
-			weapon_rows.append({
-				"ammo": int(w.get("ammo")),
-				"cooldown_left": float(w.get("cooldown_left")),
-				"can_fire": bool(w.get("can_fire")),
-				"regen_bank": float(w.get("_ammo_regen_bank")),
-				"sustain_left": float(w.get("_sustain_left")) if w is LaserWeapon else 0.0,
-				"damage_accum": float(w.get("_damage_accum")) if w is LaserWeapon else 0.0,
-				"firing_team": int(w.get("_firing_team_id")) if w is LaserWeapon else -1,
-			})
-	while weapon_rows.size() < 4:
-		weapon_rows.append({})
-	var rot_node := 0.0
-	var rn: Variant = ship.get("rotation_node")
-	if rn != null and is_instance_valid(rn):
-		rot_node = float(rn.get("rotation"))
-	var pos: Variant = ship.get("position")
-	var vel: Variant = ship.get("velocity")
-	return {
-		"operator": operator, "well": well, "entity_id": String(ship_id),
-		"name": String(ship.get("name")), "team": int(ship.get("team_id")),
-		"position": pos if pos is Vector2 else Vector2.ZERO, "rotation": float(ship.get("rotation")),
-		"rotation_node": rot_node, "velocity": vel if vel is Vector2 else Vector2.ZERO,
-		"hp": int(ship.get("hp")), "shield": float(ship.get("shield")),
-		"since_last_hit": float(ship.get("_since_last_hit")),
-		"cooling_remaining": float(ship.get("cooling_remaining")),
-		"overheated": bool(ship.get("overheated")),
-		"weapons_armed": bool(ship.get("weapons_armed")),
-		"weapons": weapon_rows, "dead": dead, "death_event_sent": death_event_sent,
-	}
-
-## 把战斗检查点 ships 行写回真实 Ship（与 BattlefieldHost._apply_ship_row 语义一致；只调用现有公开/既有字段）。
-func _apply_ship_row(ship: Variant, row: Dictionary) -> void:
-	if ship == null or not is_instance_valid(ship) or row.is_empty():
-		return
-	if row.get("position", null) is Vector2:
-		ship.position = row.position
-	ship.rotation = float(row.get("rotation", ship.rotation))
-	if ship.rotation_node != null:
-		ship.rotation_node.rotation = float(row.get("rotation_node", ship.rotation_node.rotation))
-	if row.get("velocity", null) is Vector2:
-		ship.velocity = row.velocity
-	ship.hp = clampi(int(row.get("hp", ship.hp)), 0, ship.hp_max)
-	ship.shield = clampf(float(row.get("shield", ship.shield)), 0.0, ship.shield_max)
-	ship._since_last_hit = maxf(0.0, float(row.get("since_last_hit", ship._since_last_hit)))
-	ship.cooling_remaining = clampf(float(row.get("cooling_remaining", ship.cooling_remaining)), 0.0, ship.heat_capacity)
-	ship.overheated = bool(row.get("overheated", ship.overheated))
-	ship.weapons_armed = bool(row.get("weapons_armed", ship.weapons_armed))
-	ship.notify_transform_changed()
-	var weapon_rows: Variant = row.get("weapons", [])
-	if weapon_rows is Array:
-		for i in mini((weapon_rows as Array).size(), ship.weapon_slots.size()):
-			var w_row: Variant = (weapon_rows as Array)[i]
-			if not (w_row is Dictionary) or (w_row as Dictionary).is_empty():
-				continue
-			var slot: Variant = ship.weapon_slots[i]
-			if slot == null or not is_instance_valid(slot) or not is_instance_valid(slot.get("weapon")):
-				continue
-			var w: Variant = slot.get("weapon")
-			var wr: Dictionary = w_row
-			w.set("ammo", clampi(int(wr.get("ammo", int(w.get("ammo")))), 0, int(w.get("max_ammo"))))
-			w.set("cooldown_left", maxf(0.0, float(wr.get("cooldown_left", float(w.get("cooldown_left"))))))
-			w.set("can_fire", bool(wr.get("can_fire", bool(w.get("can_fire")))))
-			w.set("_ammo_regen_bank", float(wr.get("regen_bank", float(w.get("_ammo_regen_bank")))))
-			if w is LaserWeapon:
-				(w as LaserWeapon).restore_battle_state(float(wr.get("sustain_left", 0.0)), float(wr.get("damage_accum", 0.0)), int(wr.get("firing_team", -1)))
+	var row := _ShipCheckpoint.capture(ship, String(ship_id), true)
+	while row.weapons.size() < 4:
+		row.weapons.append({})
+	row.merge({"operator": operator, "well": well, "dead": dead, "death_event_sent": death_event_sent})
+	return row
 
 func _new_net_ship_node(operator: StringName, ship_id: StringName) -> Ship:
 	var packed: PackedScene = load(RpgCatalog.SHIP_FIGHTER_SCENE_PATH) as PackedScene
@@ -659,7 +572,9 @@ func _spawn_net_ship(operator: StringName, ship_id: StringName, well: StringName
 	if spawned == null:
 		return {}
 	if apply_record and not record.is_empty():
-		_apply_ship_row(spawned, record)
+		_ShipCheckpoint.restore_body(spawned, record, true)
+		spawned.notify_transform_changed()
+		_ShipCheckpoint.restore_weapons(spawned, record.get("weapons", []), true)
 		if ship.rotation_node != null and record.has("rotation_node"):
 			_set_pilot_aim(pilot, float(record.get("rotation_node", 0.0)))
 	if override_pose:
