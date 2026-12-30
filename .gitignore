@@ -27,3 +27,7 @@ CLAUDE.md
 
 # Local promotional posters and backups
 /docs/images/voyager_posters/
+
+# Python tool caches
+__pycache__/
+*.pyc
