@@ -1,12 +1,282 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/page/rpg_net_room_page.gd" id="1_room"]
+[ext_resource type="PackedScene" path="res://scene/ui/page/menu_base.tscn" id="base"]
+[ext_resource type="FontFile" path="res://resource/font/fusion-pixel-12px-monospaced-zh_hans.ttf" id="font"]
 
-[node name="RpgNetRoomPage" type="Control"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+[sub_resource type="StyleBoxFlat" id="RoomPanel"]
+content_margin_left = 30.0
+content_margin_top = 24.0
+content_margin_right = 30.0
+content_margin_bottom = 24.0
+bg_color = Color(0.03, 0.06, 0.105, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.38, 0.78, 0.96, 0.55)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="RpgNetRoomPage" instance=ExtResource("base")]
 script = ExtResource("1_room")
+
+[node name="Title" parent="Content/Stage/Branding" index="0"]
+text = "多人房间"
+
+[node name="Eyebrow" parent="Content/Stage/Branding" index="1"]
+text = "M U L T I P L A Y E R   R O O M"
+
+[node name="Tagline" type="Label" parent="Content/Stage/Branding"]
+layout_mode = 0
+offset_top = 276.0
+offset_right = 1000.0
+offset_bottom = 326.0
+theme_override_colors/font_color = Color(0.62, 0.71, 0.79, 1)
+theme_override_font_sizes/font_size = 26
+text = "本机或局域网合作 · 开房 / 入房"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MenuScroll" parent="Content/Stage" index="1"]
+visible = false
+
+[node name="RoomPanel" type="PanelContainer" parent="Content/Stage"]
+layout_mode = 0
+offset_left = 1120.0
+offset_top = 132.0
+offset_right = 2150.0
+offset_bottom = 1076.0
+theme_override_styles/panel = SubResource("RoomPanel")
+
+[node name="RoomScroll" type="ScrollContainer" parent="Content/Stage/RoomPanel"]
+layout_mode = 2
+follow_focus = true
+horizontal_scroll_mode = 0
+scroll_deadzone = 12
+
+[node name="RoomBox" type="VBoxContainer" parent="Content/Stage/RoomPanel/RoomScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="Notice" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.78, 0.45, 1)
+theme_override_font_sizes/font_size = 20
+text = "明文令牌仅用于本机或局域网验收，请勿用于公网。开房默认只绑定回环 127.0.0.1；LAN 必须显式选择。"
+autowrap_mode = 3
+
+[node name="HostTitle" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.569, 0.812, 0.906, 1)
+theme_override_font_sizes/font_size = 28
+text = "开房（房主推进唯一权威世界）"
+
+[node name="HostRow" type="HBoxContainer" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HostPortLabel" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/HostRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "端口"
+vertical_alignment = 1
+
+[node name="HostPort" type="LineEdit" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/HostRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "43100"
+
+[node name="BindModeLabel" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/HostRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "绑定范围"
+vertical_alignment = 1
+
+[node name="BindMode" type="OptionButton" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/HostRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
+item_count = 2
+popup/item_0/text = "仅本机回环 127.0.0.1"
+popup/item_0/id = 0
+popup/item_1/text = "LAN（显式绑定 0.0.0.0）"
+popup/item_1/id = 1
+selected = 0
+
+[node name="GuestRow" type="HBoxContainer" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="GuestOperatorLabel" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/GuestRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "来宾操作者"
+vertical_alignment = 1
+
+[node name="GuestOperator" type="LineEdit" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/GuestRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "guest"
+
+[node name="GuestTokenLabel" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/GuestRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "来宾令牌"
+vertical_alignment = 1
+
+[node name="GuestToken" type="LineEdit" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/GuestRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+placeholder_text = "来宾令牌"
+
+[node name="HostActions" type="HBoxContainer" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HostRoomButton" type="Button" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/HostActions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+theme_type_variation = &"SavePrimary"
+text = "开房并进入世界"
+
+[node name="HostStatus" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/HostActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.831, 0.467, 1)
+theme_override_font_sizes/font_size = 20
+autowrap_mode = 3
+
+[node name="HostDivider" type="HSeparator" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+
+[node name="JoinTitle" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.569, 0.812, 0.906, 1)
+theme_override_font_sizes/font_size = 28
+text = "入房（客户端只接收权威快照，不推进本地世界）"
+
+[node name="JoinRow" type="HBoxContainer" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="JoinAddressLabel" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "房主地址"
+vertical_alignment = 1
+
+[node name="JoinAddress" type="LineEdit" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "127.0.0.1"
+
+[node name="JoinPortLabel" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "端口"
+vertical_alignment = 1
+
+[node name="JoinPort" type="LineEdit" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "43100"
+
+[node name="JoinCredRow" type="HBoxContainer" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="JoinOperatorLabel" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinCredRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "操作者"
+vertical_alignment = 1
+
+[node name="JoinOperator" type="LineEdit" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinCredRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "guest"
+
+[node name="JoinTokenLabel" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinCredRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "令牌"
+vertical_alignment = 1
+
+[node name="JoinToken" type="LineEdit" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinCredRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+placeholder_text = "房主提供的令牌"
+
+[node name="JoinActions" type="HBoxContainer" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="JoinRoomButton" type="Button" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinActions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+theme_type_variation = &"SavePrimary"
+text = "加入房间"
+
+[node name="DisconnectButton" type="Button" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinActions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_type_variation = &"SaveSecondary"
+text = "模拟断线"
+
+[node name="ReconnectButton" type="Button" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinActions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_type_variation = &"SaveSecondary"
+text = "重连"
+
+[node name="LeaveRoomButton" type="Button" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox/JoinActions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_type_variation = &"SaveSecondary"
+text = "离开房间"
+
+[node name="JoinDivider" type="HSeparator" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+
+[node name="StatusTitle" type="Label" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.569, 0.812, 0.906, 1)
+theme_override_font_sizes/font_size = 28
+text = "房间状态"
+
+[node name="RoomStatus" type="RichTextLabel" parent="Content/Stage/RoomPanel/RoomScroll/RoomBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 200)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/default_color = Color(0.7, 0.79, 0.88, 1)
+theme_override_font_sizes/normal_font_size = 18
+theme_override_fonts/normal_font = ExtResource("font")
+fit_content = true
+scroll_active = false
+autowrap_mode = 3

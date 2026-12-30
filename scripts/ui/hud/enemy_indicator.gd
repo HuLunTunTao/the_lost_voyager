@@ -231,10 +231,15 @@ func _collect_nearby_enemies(origin: Vector2, scan_range: float) -> Array[Dictio
 	if viewport:
 		canvas = viewport.get_canvas_transform()
 	var origin_screen := canvas * origin
+	var owner_viewport := _owner_unit.get_viewport()
 	for node in get_tree().get_nodes_in_group(_SHIP_GROUP):
 		if node == _owner_unit or not is_instance_valid(node) or not (node is Ship):
 			continue
 		var other := node as Ship
+		# 多井战场把其它井放在独立 SubViewport 里，而分组是整个 SceneTree 共享的；
+		# 只统计与玩家同一视口（同一世界）的舰船，否则会把别井的敌对舰当成玩家附近的敌人。
+		if owner_viewport != null and other.get_viewport() != owner_viewport:
+			continue
 		if other.is_dead or other.team_id == int(_owner_unit.get("team_id")):
 			continue
 		var offset := other.global_position - origin

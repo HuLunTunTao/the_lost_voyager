@@ -223,10 +223,46 @@ tracks/17/keys = {
 "update": 0,
 "values": [0.0]
 }
+tracks/18/type = "value"
+tracks/18/imported = false
+tracks/18/enabled = true
+tracks/18/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgNetButton:modulate:a")
+tracks/18/interp = 1
+tracks/18/loop_wrap = true
+tracks/18/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
+tracks/19/type = "value"
+tracks/19/imported = false
+tracks/19/enabled = true
+tracks/19/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgNetButton/Description:modulate:a")
+tracks/19/interp = 1
+tracks/19/loop_wrap = true
+tracks/19/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [1.0]
+}
+tracks/20/type = "value"
+tracks/20/imported = false
+tracks/20/enabled = true
+tracks/20/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgNetButton:position:x")
+tracks/20/interp = 1
+tracks/20/loop_wrap = true
+tracks/20/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [0.0]
+}
 
 [sub_resource type="Animation" id="intro"]
 resource_name = "intro"
-length = 3.8
+length = 3.92
 tracks/0/type = "value"
 tracks/0/imported = false
 tracks/0/enabled = true
@@ -443,6 +479,42 @@ tracks/17/keys = {
 "update": 0,
 "values": [60.0, 60.0, 0.0]
 }
+tracks/18/type = "value"
+tracks/18/imported = false
+tracks/18/enabled = true
+tracks/18/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgNetButton:modulate:a")
+tracks/18/interp = 1
+tracks/18/loop_wrap = true
+tracks/18/keys = {
+"times": PackedFloat32Array(0, 3.29, 3.74),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
+tracks/19/type = "value"
+tracks/19/imported = false
+tracks/19/enabled = true
+tracks/19/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgNetButton/Description:modulate:a")
+tracks/19/interp = 1
+tracks/19/loop_wrap = true
+tracks/19/keys = {
+"times": PackedFloat32Array(0, 3.51, 3.91),
+"transitions": PackedFloat32Array(1, -2, 1),
+"update": 0,
+"values": [0.0, 0.0, 1.0]
+}
+tracks/20/type = "value"
+tracks/20/imported = false
+tracks/20/enabled = true
+tracks/20/path = NodePath("Content/Stage/MenuScroll/MenuList/RpgNetButton:position:x")
+tracks/20/interp = 1
+tracks/20/loop_wrap = true
+tracks/20/keys = {
+"times": PackedFloat32Array(0, 3.29, 3.83),
+"transitions": PackedFloat32Array(1, 0.35, 1),
+"update": 0,
+"values": [60.0, 60.0, 0.0]
+}
 
 [sub_resource type="AnimationLibrary" id="intro_library"]
 _data = {
@@ -490,6 +562,13 @@ layout_mode = 2
 text = "街机模式"
 title = "街机模式"
 description = "三分钟内抵御五波敌舰"
+local_action = true
+
+[node name="RpgNetButton" parent="Content/Stage/MenuScroll/MenuList" parent_id_path=PackedInt32Array(455491681) index="4" instance=ExtResource("entry")]
+layout_mode = 2
+text = "多人房间"
+title = "多人房间"
+description = "本机或局域网合作：开房 / 入房"
 local_action = true
 
 [node name="TopRight" parent="Content/Stage" index="2"]
@@ -542,4 +621,5 @@ libraries/ = SubResource("intro_library")
 [connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/ContinueButton" to="." method="_on_continue_pressed"]
 [connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/RpgButton" to="." method="_on_rpg_pressed"]
 [connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/ChallengeButton" to="." method="_on_challenge_pressed"]
+[connection signal="pressed" from="Content/Stage/MenuScroll/MenuList/RpgNetButton" to="." method="_on_net_room_pressed"]
 [connection signal="pressed" from="Content/Stage/TopRight" to="." method="_on_settings_pressed"]

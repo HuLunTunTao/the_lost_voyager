@@ -115,6 +115,8 @@ func _build() -> void:
 
 	entities_root = Node2D.new()
 	entities_root.name = "Entities"
+	# 太空站本体的传送门辉光/炮塔在 z=1/2，舰船必须压在站体装饰之上，但仍低于弹池（z=8）与黑洞（z=10）。
+	entities_root.z_index = 3
 	well_root.add_child(entities_root)
 
 	missile_batch = _MissileBatch.new()

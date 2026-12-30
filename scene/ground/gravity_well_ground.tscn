@@ -43,6 +43,7 @@ scroll_offset = Vector2(2600, -1000)
 [node name="WorldObjects" type="Node2D" parent="."]
 
 [node name="Ships" type="Node2D" parent="."]
+z_index = 3
 
 [node name="Camera2D" type="Camera2D" parent="."]
 zoom = Vector2(1, 1)

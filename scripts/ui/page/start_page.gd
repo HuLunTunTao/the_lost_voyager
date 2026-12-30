@@ -4,7 +4,6 @@ const AppSettings := preload("res://scripts/ui/external/app_settings.gd")
 const ExternalUi := preload("res://scripts/ui/external/external_ui.gd")
 const ArcadeLeaderboard := preload("res://scripts/arcade/arcade_leaderboard.gd")
 const LISTENER_GROUP := &"arcade_leaderboard_listeners"
-const MenuEntryScene: PackedScene = preload("res://scene/ui/component/menu_entry.tscn")
 
 @onready var developer: Button = $Content/Stage/BottomRight
 @onready var resume: MenuEntry = $Content/Stage/MenuScroll/MenuList/ContinueButton
@@ -22,7 +21,6 @@ static func is_showcase_run() -> bool:
 func _ready() -> void:
 	set_process(false)
 	AppSettings.apply_on_startup()
-	_ensure_net_room_entry()
 	super()
 	add_to_group(LISTENER_GROUP)
 	developer.pressed.connect(_leave_menu.bind("developer_page", -1.0))
@@ -83,20 +81,6 @@ func _finish_intro() -> void:
 
 func _on_challenge_pressed() -> void:
 	SceneManager.change_scene("arcade_page")
-
-
-## 正常 RPG 多人房间入口（本机/LAN）：在菜单列表末尾追加本地动作项，不占用街机联机入口。
-func _ensure_net_room_entry() -> void:
-	var list: Node = $Content/Stage/MenuScroll/MenuList
-	if list == null or list.has_node("RpgNetButton"):
-		return
-	var entry: Button = MenuEntryScene.instantiate()
-	entry.name = "RpgNetButton"
-	entry.set("title", "多人房间")
-	entry.set("description", "本机或局域网合作：开房 / 入房")
-	entry.set("local_action", true)
-	entry.pressed.connect(_on_net_room_pressed)
-	list.add_child(entry)
 
 
 func _on_net_room_pressed() -> void:

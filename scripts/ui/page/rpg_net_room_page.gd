@@ -1,4 +1,4 @@
-extends Control
+extends "res://scripts/ui/page/menu_page.gd"
 
 ## 正常 RPG 多人房间入口页（本机 / LAN 验收范围；明文令牌仅用于本机或局域网，不得用于公网）。
 ## - 开房：以真实 RPG 会话为唯一权威世界（房主唯一权威时钟），开房后进入当前井（新局直接离港进井）。
@@ -7,184 +7,44 @@ extends Control
 ## - 退出：离开房间恢复单机；返回标题（系统菜单或本页按钮）也会退出房间。
 const Protocol := preload("res://scripts/net/rpg_auth_protocol.gd")
 
-var _host_port: LineEdit
-var _bind_mode: OptionButton
-var _guest_op: LineEdit
-var _guest_token: LineEdit
-var _host_button: Button
-var _host_status: Label
-var _join_addr: LineEdit
-var _join_port: LineEdit
-var _join_op: LineEdit
-var _join_token: LineEdit
-var _join_button: Button
-var _disconnect_button: Button
-var _reconnect_button: Button
-var _leave_button: Button
-var _back_button: Button
-var _status_label: RichTextLabel
+@onready var _host_port: LineEdit = %HostPort
+@onready var _bind_mode: OptionButton = %BindMode
+@onready var _guest_op: LineEdit = %GuestOperator
+@onready var _guest_token: LineEdit = %GuestToken
+@onready var _host_button: Button = %HostRoomButton
+@onready var _host_status: Label = %HostStatus
+@onready var _join_addr: LineEdit = %JoinAddress
+@onready var _join_port: LineEdit = %JoinPort
+@onready var _join_op: LineEdit = %JoinOperator
+@onready var _join_token: LineEdit = %JoinToken
+@onready var _join_button: Button = %JoinRoomButton
+@onready var _disconnect_button: Button = %DisconnectButton
+@onready var _reconnect_button: Button = %ReconnectButton
+@onready var _leave_button: Button = %LeaveRoomButton
+@onready var _status_label: RichTextLabel = %RoomStatus
 var _refresh_accum: float = 0.0
 var _joined_once: bool = false
 
 
 func _ready() -> void:
 	set_process(true)
-	PlayerInputService.set_base_mode(PlayerInputService.InputMode.UI_PAGE)
-	_build_ui()
-	_refresh_status()
-
-
-func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.035, 0.07, 1.0)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 48)
-	margin.add_theme_constant_override("margin_right", 48)
-	margin.add_theme_constant_override("margin_top", 32)
-	margin.add_theme_constant_override("margin_bottom", 32)
-	add_child(margin)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(scroll)
-	var root_box := VBoxContainer.new()
-	root_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root_box.add_theme_constant_override("separation", 10)
-	scroll.add_child(root_box)
-
-	var title := Label.new()
-	title.text = "RPG 多人房间（本机 / 局域网）"
-	title.add_theme_font_size_override("font_size", 30)
-	root_box.add_child(title)
-	var warn := Label.new()
-	warn.text = "明文令牌仅用于本机或局域网验收，请勿用于公网。开房默认只绑定回环 127.0.0.1；LAN 必须在本页显式选择。"
-	warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	warn.add_theme_color_override("font_color", Color(1.0, 0.78, 0.45))
-	root_box.add_child(warn)
-
-	# ---- 开房（房主） ----
-	var host_title := Label.new()
-	host_title.text = "一、开房（房主推进唯一权威世界）"
-	host_title.add_theme_font_size_override("font_size", 22)
-	root_box.add_child(host_title)
-	var host_row := HBoxContainer.new()
-	host_row.add_theme_constant_override("separation", 12)
-	root_box.add_child(host_row)
-	host_row.add_child(_label("端口"))
-	_host_port = LineEdit.new()
-	_host_port.name = "HostPort"
-	_host_port.text = "43100"
-	_host_port.custom_minimum_size = Vector2(110, 0)
-	host_row.add_child(_host_port)
-	host_row.add_child(_label("绑定范围"))
-	_bind_mode = OptionButton.new()
-	_bind_mode.name = "BindMode"
-	_bind_mode.add_item("仅本机回环 127.0.0.1")
-	_bind_mode.add_item("LAN（显式绑定 0.0.0.0）")
-	host_row.add_child(_bind_mode)
-	host_row.add_child(_label("来宾操作者"))
-	_guest_op = LineEdit.new()
-	_guest_op.name = "GuestOperator"
-	_guest_op.text = "guest"
-	_guest_op.custom_minimum_size = Vector2(120, 0)
-	host_row.add_child(_guest_op)
-	host_row.add_child(_label("来宾令牌"))
-	_guest_token = LineEdit.new()
-	_guest_token.name = "GuestToken"
+	super()
+	top_right.pressed.connect(_on_back_pressed)
 	_guest_token.text = _random_token()
-	_guest_token.custom_minimum_size = Vector2(140, 0)
-	host_row.add_child(_guest_token)
-	_host_button = Button.new()
-	_host_button.name = "HostRoomButton"
-	_host_button.text = "开房并进入世界"
 	_host_button.pressed.connect(_on_host_pressed)
-	host_row.add_child(_host_button)
-	_host_status = Label.new()
-	_host_status.name = "HostStatus"
-	_host_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	root_box.add_child(_host_status)
-
-	# ---- 入房（客户端） ----
-	var join_title := Label.new()
-	join_title.text = "二、入房（客户端只接收权威快照，不推进本地世界）"
-	join_title.add_theme_font_size_override("font_size", 22)
-	root_box.add_child(join_title)
-	var join_row := HBoxContainer.new()
-	join_row.add_theme_constant_override("separation", 12)
-	root_box.add_child(join_row)
-	join_row.add_child(_label("房主地址"))
-	_join_addr = LineEdit.new()
-	_join_addr.name = "JoinAddress"
-	_join_addr.text = "127.0.0.1"
-	_join_addr.custom_minimum_size = Vector2(150, 0)
-	join_row.add_child(_join_addr)
-	join_row.add_child(_label("端口"))
-	_join_port = LineEdit.new()
-	_join_port.name = "JoinPort"
-	_join_port.text = "43100"
-	_join_port.custom_minimum_size = Vector2(110, 0)
-	join_row.add_child(_join_port)
-	join_row.add_child(_label("操作者"))
-	_join_op = LineEdit.new()
-	_join_op.name = "JoinOperator"
-	_join_op.text = "guest"
-	_join_op.custom_minimum_size = Vector2(120, 0)
-	join_row.add_child(_join_op)
-	join_row.add_child(_label("令牌"))
-	_join_token = LineEdit.new()
-	_join_token.name = "JoinToken"
-	_join_token.custom_minimum_size = Vector2(140, 0)
-	join_row.add_child(_join_token)
-	_join_button = Button.new()
-	_join_button.name = "JoinRoomButton"
-	_join_button.text = "加入房间"
 	_join_button.pressed.connect(_on_join_pressed)
-	join_row.add_child(_join_button)
-	var client_actions := HBoxContainer.new()
-	client_actions.add_theme_constant_override("separation", 12)
-	root_box.add_child(client_actions)
-	_disconnect_button = Button.new()
-	_disconnect_button.name = "DisconnectButton"
-	_disconnect_button.text = "模拟断线（保留游标）"
 	_disconnect_button.pressed.connect(_on_disconnect_pressed)
-	client_actions.add_child(_disconnect_button)
-	_reconnect_button = Button.new()
-	_reconnect_button.name = "ReconnectButton"
-	_reconnect_button.text = "重连"
 	_reconnect_button.pressed.connect(_on_reconnect_pressed)
-	client_actions.add_child(_reconnect_button)
-	_leave_button = Button.new()
-	_leave_button.name = "LeaveRoomButton"
-	_leave_button.text = "离开房间"
 	_leave_button.pressed.connect(_on_leave_pressed)
-	client_actions.add_child(_leave_button)
-	_back_button = Button.new()
-	_back_button.name = "BackButton"
-	_back_button.text = "返回标题"
-	_back_button.pressed.connect(_on_back_pressed)
-	client_actions.add_child(_back_button)
-
-	# ---- 状态 ----
-	var status_title := Label.new()
-	status_title.text = "三、房间状态"
-	status_title.add_theme_font_size_override("font_size", 22)
-	root_box.add_child(status_title)
-	_status_label = RichTextLabel.new()
-	_status_label.name = "RoomStatus"
-	_status_label.fit_content = true
-	_status_label.scroll_active = false
-	_status_label.custom_minimum_size = Vector2(0, 220)
-	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root_box.add_child(_status_label)
+	_refresh_status()
+	_enter_menu(1.0)
+	_focus_first.call_deferred()
 
 
-func _label(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	return l
+func _focus_first() -> void:
+	if not is_inside_tree() or _leaving:
+		return
+	_host_button.grab_focus()
 
 
 func _random_token() -> String:
@@ -200,7 +60,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"ui_cancel"):
+	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
 		get_viewport().set_input_as_handled()
 		_on_back_pressed()
 
@@ -273,8 +133,15 @@ func _on_leave_pressed() -> void:
 
 
 func _on_back_pressed() -> void:
+	if _leaving:
+		return
+	_leaving = true
 	RpgSession.leave_net_room("ui_back")
-	SceneManager.change_scene("start_page")
+	var tree := get_tree()
+	tree.set_meta(RETURNING, true)
+	if SceneManager.change_scene("start_page") != OK:
+		tree.remove_meta(RETURNING)
+		_leaving = false
 
 
 func _refresh_status() -> void:
