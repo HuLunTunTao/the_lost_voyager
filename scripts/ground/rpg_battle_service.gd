@@ -54,30 +54,39 @@ func was_restored(well_id: StringName) -> bool:
 
 func _hosts_behind(target_tick: int) -> bool:
 	for well_id in _hosts.keys():
-		var host: BattlefieldHost = _hosts.get(well_id)
-		if is_instance_valid(host) and host.layer != BattlefieldHost.Layer.L3 and host.world_tick < target_tick:
+		var host := get_host(well_id)
+		if host and host.layer != BattlefieldHost.Layer.L3 and host.world_tick < target_tick:
 			return true
 	return false
 
 
-## 单机会话入口：同一 UniverseState 只返回同一服务；首次创建时安装容器与 60Hz 驱动。
-static func of(s: Variant) -> RpgBattleService:
-	if s == null or not (s is Object):
+## 查询与保存不得为了读取空战场而创建宿主或时钟。
+static func existing(s: Variant) -> RpgBattleService:
+	if not s is Object:
 		return null
 	var holder := s as Object
-	if holder.has_meta(META_KEY):
-		var existing: Variant = holder.get_meta(META_KEY)
-		if existing != null and existing is Object and is_instance_valid(existing):
-			return existing as RpgBattleService
-	var direct: Variant = holder.get("battle")
-	if direct is RpgBattleService and is_instance_valid(direct):
-		holder.set_meta(META_KEY, direct)
-		return direct
-	var service := RpgBattleService.new()
+	return (holder.get_meta(META_KEY) if holder.has_meta(META_KEY) else holder.get("battle")) as RpgBattleService
+
+
+static func of(s: Variant) -> RpgBattleService:
+	var service := existing(s)
+	if service or not s is Object:
+		return service
+	service = RpgBattleService.new()
 	service.setup(s)
-	holder.set_meta(META_KEY, service)
+	s.set_meta(META_KEY, service)
 	service._ensure_driver()
 	return service
+
+
+func _notification(what: int) -> void:
+	# 写盘回读校验也会重建战场。宿主和驱动挂在共享场景树，随所属会话一起回收。
+	if what == NOTIFICATION_PREDELETE:
+		for host: Variant in _hosts.values():
+			if is_instance_valid(host):
+				if host.is_inline_world() and is_instance_valid(host.well_root): host.well_root.queue_free()
+				host.queue_free()
+		if is_instance_valid(_driver): _driver.queue_free()
 
 
 func setup(s: Variant = null) -> bool:
@@ -132,12 +141,9 @@ func _ensure_driver() -> void:
 
 ## 建井或取已有井宿主。宿主立即进入场景树，随后可 spawn_ship / spawn_station。
 func create_host(well_id: StringName, observed: bool = false, parent: Node = null) -> BattlefieldHost:
-	if _hosts.has(well_id):
-		var existing: BattlefieldHost = _hosts[well_id]
-		if is_instance_valid(existing):
-			return existing
-		_hosts.erase(well_id)
-	var host := _Host.new(well_id)
+	var host := get_host(well_id)
+	if host: return host
+	host = _Host.new(well_id)
 	host.physics_hz = physics_hz
 	host.set_observed(observed)
 	host.presentation_muted = not observed
@@ -150,10 +156,9 @@ func create_host(well_id: StringName, observed: bool = false, parent: Node = nul
 
 
 func get_host(well_id: StringName) -> BattlefieldHost:
-	if not _hosts.has(well_id):
-		return null
-	var host: BattlefieldHost = _hosts[well_id]
-	if not is_instance_valid(host):
+	# 外部容器可先于服务销毁，须在转换成 BattlefieldHost 前排除失效引用。
+	var host: Variant = _hosts.get(well_id)
+	if not is_instance_valid(host) or host.is_queued_for_deletion():
 		_hosts.erase(well_id)
 		return null
 	return host
@@ -166,6 +171,7 @@ func has_host(well_id: StringName) -> bool:
 func remove_host(well_id: StringName) -> void:
 	var host := get_host(well_id)
 	_hosts.erase(well_id)
+	_restored_wells.erase(String(well_id))
 	if host != null:
 		if _foreground_host == host:
 			_foreground_host = null
@@ -179,17 +185,10 @@ func remove_host(well_id: StringName) -> void:
 
 func clear() -> void:
 	for well_id in _hosts.keys():
-		var host: BattlefieldHost = _hosts[well_id]
-		if is_instance_valid(host):
-			if host.is_inline_world():
-				host.demote_to_viewport_world()
-			host.queue_free()
-	_hosts.clear()
+		remove_host(well_id)
 	_foreground_host = null
 	_foreground_well = &""
 	_restored_wells.clear()
-	if _foreground_ref != null and _foreground_ref.get_ref() == null:
-		_foreground_ref = null
 
 
 func host_ids() -> Array:
@@ -226,15 +225,7 @@ func ensure_foreground_host(well_id: StringName, parent: Node2D = null) -> Battl
 	request_resync(well_id)
 	if _foreground_host != null and is_instance_valid(_foreground_host) and _foreground_host.well_id == well_id:
 		return _foreground_host
-	var host := get_host(well_id)
-	if host == null:
-		host = _Host.new(well_id)
-		host.physics_hz = physics_hz
-		var container := _ensure_container()
-		if container != null:
-			container.add_child(host)
-		host.set_meta(&"battle_service", weakref(self))
-		_hosts[well_id] = host
+	var host := create_host(well_id, true)
 	# 另一个服务/会话可能在前景根留下旧宿主：会话不同直接释放，同一服务则降级回自己的后台世界。
 	var previous: Variant = _foreground_ref.get_ref() if _foreground_ref != null else null
 	if previous != null and is_instance_valid(previous) and previous != host:
@@ -243,15 +234,8 @@ func ensure_foreground_host(well_id: StringName, parent: Node2D = null) -> Battl
 		var old_service: Variant = old_service_ref.get_ref() if old_service_ref is WeakRef else null
 		if old_service == self:
 			old_host.demote_to_viewport_world()
-		else:
-			if old_service != null and is_instance_valid(old_service):
-				old_service._hosts.erase(old_host.well_id)
-				if old_service._foreground_host == old_host:
-					old_service._foreground_host = null
-					old_service._foreground_well = &""
-			# 前景根的物理根已挂到 RpgBattleForeground，不是宿主子节点；先收回自己的 SubViewport 再释放宿主，避免遗留幽灵物理根。
-			old_host.demote_to_viewport_world()
-			old_host.queue_free()
+		elif old_service:
+			old_service.remove_host(old_host.well_id)
 	var target_parent: Node2D = parent if parent != null and is_instance_valid(parent) else foreground_root()
 	host.promote_to_main_world(target_parent)
 	host.set_observed(true)
@@ -284,10 +268,8 @@ func step(s: Variant = null, delta: float = 0.0) -> int:
 func advance(_s: Variant, tick: int) -> int:
 	var advanced_count := 0
 	for well_id in _hosts.keys():
-		var host: BattlefieldHost = _hosts[well_id]
-		if not is_instance_valid(host):
-			continue
-		if host.advance_to(tick):
+		var host := get_host(well_id)
+		if host and host.advance_to(tick):
 			advanced_count += 1
 	if advanced_count > 0 and tick > now_tick:
 		now_tick = tick
@@ -336,8 +318,8 @@ func advance_hosts_to(target_tick: int) -> int:
 	var advanced_count := 0
 	var keys: Array = _hosts.keys()
 	for well_id in keys:
-		var host: BattlefieldHost = _hosts.get(well_id)
-		if not is_instance_valid(host):
+		var host := get_host(well_id)
+		if not host:
 			continue
 		if host.layer == BattlefieldHost.Layer.L3:
 			continue
@@ -509,8 +491,8 @@ func sync_clock_to_hosts() -> void:
 	request_resync()
 	var highest := now_tick
 	for well_id in _hosts.keys():
-		var host: BattlefieldHost = _hosts[well_id]
-		if is_instance_valid(host) and host.world_tick > highest:
+		var host := get_host(well_id)
+		if host and host.world_tick > highest:
 			highest = host.world_tick
 	now_tick = highest
 
@@ -518,8 +500,8 @@ func sync_clock_to_hosts() -> void:
 func snapshot() -> Dictionary:
 	var rows := {}
 	for well_id in _hosts.keys():
-		var host: BattlefieldHost = _hosts[well_id]
-		if is_instance_valid(host):
+		var host := get_host(well_id)
+		if host:
 			rows[String(well_id)] = host.snapshot_state()
 	return {
 		"version": SNAPSHOT_VERSION,

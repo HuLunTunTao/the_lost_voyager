@@ -100,8 +100,9 @@ func apply_welcome(msg: Dictionary) -> void:
 	welcome = msg.duplicate(true)
 	well = StringName(msg.get("well", &""))
 	tick = int(msg.get("tick", tick))
-	event_seq = maxi(event_seq, int(msg.get("event_seq", 0)))
+	event_seq = int(msg.get("event_seq", 0))
 	if String(msg.get("resync", "full")) == "full":
+		order_versions.clear()
 		_seen_events.clear()
 		events.clear()
 		replay_events = 0
@@ -129,17 +130,19 @@ func apply_snapshot(msg: Dictionary) -> void:
 				snapshot_latency_samples.pop_front()
 	snapshot = msg.duplicate(true)
 	snapshot_count += 1
-	snapshot_seq = int(msg.get("snapshot_seq", snap_seq_inc()))
+	snapshot_seq = int(msg.get("snapshot_seq", snapshot_seq))
 	tick = int(msg.get("tick", tick))
 	event_seq = maxi(event_seq, int(msg.get("event_seq", 0)))
 	well = StringName(msg.get("well", &""))
 	ships.clear()
-	if msg.get("ships", []) is Array:
+	if msg.get("ships") is Array:
 		for row in msg.ships:
 			if row is Dictionary and row.has("id"):
 				ships[StringName(row.id)] = (row as Dictionary).duplicate(true)
+				if int(row.get("order_id", 0)) > 0 and int(row.get("order_version", 0)) > 0:
+					order_versions[int(row.order_id)] = int(row.order_version)
 	operators.clear()
-	if msg.get("operators", []) is Array:
+	if msg.get("operators") is Array:
 		for row in msg.operators:
 			if row is Dictionary and row.has("operator"):
 				operators[StringName(row.operator)] = (row as Dictionary).duplicate(true)
@@ -179,29 +182,13 @@ func apply_snapshot(msg: Dictionary) -> void:
 func is_docked() -> bool:
 	return not docked_station.is_empty()
 
-func snap_seq_inc() -> int:
-	return snapshot_seq
-
 func apply_events(msg: Dictionary) -> Array:
-	var added: Array = []
-	var rows: Array = msg.get("events", []) if msg.get("events", []) is Array else []
-	var replay := bool(msg.get("replay", false))
-	for ev in rows:
-		if not (ev is Dictionary):
-			continue
-		var seq := int(ev.get("seq", 0))
-		if seq <= 0 or _seen_events.has(seq):
-			continue
-		_seen_events[seq] = true
-		var copy: Dictionary = (ev as Dictionary).duplicate(true)
-		events.append(copy)
-		added.append(copy)
-		event_seq = maxi(event_seq, seq)
-		if replay:
-			replay_events += 1
-	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("seq", 0)) < int(b.get("seq", 0)))
-	if msg.has("latest_seq"):
-		event_seq = maxi(event_seq, int(msg.latest_seq))
+	var added := RpgAuthorityClient.collect_events(msg, events, _seen_events)
+	if not added.is_empty():
+		event_seq = maxi(event_seq, int(events.back().seq))
+		if msg.get("replay", false):
+			replay_events += added.size()
+	event_seq = maxi(event_seq, int(msg.get("latest_seq", 0)))
 	return added
 
 func apply_receipt(msg: Dictionary) -> void:
@@ -210,6 +197,9 @@ func apply_receipt(msg: Dictionary) -> void:
 	receipts.append((msg as Dictionary).duplicate(true))
 	if receipts.size() > 256:
 		receipts.pop_front()
+	# 幂等重放返回原始成交时的状态，仍供界面查询，但不能覆盖此后的交易或快照。
+	if msg.get("duplicate", false) or int(msg.get("tick", tick)) < tick:
+		return
 	# 回执附带当前状态：同步订单簿/驻防/单条军令版本，便于下一次提交使用最新 target_version。
 	var detail: Variant = msg.get("result", null)
 	if detail is Dictionary:
@@ -217,10 +207,20 @@ func apply_receipt(msg: Dictionary) -> void:
 		if detail_now.has("order_id") and detail_now.has("order_version"):
 			order_versions[int(detail_now.order_id)] = int(detail_now.order_version)
 		if bool(msg.get("ok", false)):
+			# 提交回执可能早于下一份快照；立即撤回时需要这些井来计算目标版本。
+			if detail_now.has("batch_id") and not detail_now.get("duplicate", false):
+				var batch_id := int(detail_now.batch_id)
+				if msg.get("kind") == &"policy_batch_submit" and detail_now.get("status") == "pending" and pending_batch(batch_id).is_empty():
+					var batch := detail_now.duplicate(true)
+					batch.id = batch_id
+					pending_batches.append(batch)
+				elif msg.get("kind") == &"policy_batch_withdraw":
+					pending_batches.erase(pending_batch(batch_id))
 			if detail_now.has("wallet"):
 				wallet = int(detail_now.wallet)
 			if detail_now.get("cargo", null) is Dictionary:
 				cargo = (detail_now.cargo as Dictionary).duplicate(true)
+				used_cargo = int(detail_now.get("used_cargo", used_cargo))
 			if detail_now.has("market_version") and detail_now.has("station") and detail_now.has("commodity"):
 				var mkey := "%s/%s" % [String(detail_now.station), String(detail_now.commodity)]
 				var mver := int(detail_now.market_version)

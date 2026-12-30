@@ -1,7 +1,7 @@
-#include "godot/projectile/missile_simulation.h"
 #include "godot/candidate/combat_candidate_query.h"
 #include "godot/npc/npc_controller.h"
 #include "godot/projectile/laser_particles.h"
+#include "godot/projectile/missile_simulation.h"
 #include "godot/projectile/projectile_simulation.h"
 #include "godot/shared/combat_hull.h"
 #include "godot/shared/interface_names.h"

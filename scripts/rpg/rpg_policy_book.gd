@@ -60,6 +60,23 @@ var _next_history_seq := 1
 var _next_event_seq := 1
 var _tick := 0
 
+static func batch_wells(batch: Dictionary) -> Array[StringName]:
+	var wells: Array[StringName] = []
+	for well in batch.get("wells", []):
+		wells.append(StringName(well))
+	return wells
+
+## 同一井多个改动只计一次版本。
+static func affected_wells(changes: Variant) -> Array:
+	var wells: Array = []
+	if changes is Array:
+		for change in changes:
+			if change is Dictionary:
+				var well := StringName(String(change.get("well", "")))
+				if not well.is_empty() and not wells.has(well):
+					wells.append(well)
+	return wells
+
 ## 取得本次会话的权威政策簿：优先使用协调端注入的 UniverseState.trade_policy，未注入时按世界状态懒建兼容实例。
 static func for_state(s: UniverseState) -> RpgPolicyBook:
 	if s == null:
@@ -735,7 +752,7 @@ func _force_note(ready: Dictionary, well_name: String, enabled: bool) -> String:
 		return "%s 当前无空闲巡逻舰（在岗/在途 %d 艘）；发布后记录责任并按可用兵力调度。" % [well_name, committed]
 	return "%s 可响应 %d 艘空闲巡逻舰，在岗/在途 %d 艘。" % [well_name, available, committed]
 
-func _validate_batch(s: UniverseState, gov_id: StringName, actor: StringName, changes: Variant,
+func _validate_batch(s: UniverseState, gov_id: StringName, actor: StringName, normalized: Array[Dictionary],
 		options: Dictionary) -> Dictionary:
 	_ensure_logs(s)
 	var proposed_cycle := s.clock.cycle
@@ -743,7 +760,6 @@ func _validate_batch(s: UniverseState, gov_id: StringName, actor: StringName, ch
 	var errors: Array[Dictionary] = []
 	var warnings: Array[Dictionary] = []
 	var plain_errors: Array[String] = []
-	var normalized := _normalize_changes(changes)
 	if gov_id.is_empty() or (not s.governance.governments.has(gov_id) and not s.equity.companies.has(gov_id)):
 		plain_errors.append("政府或治权主体不存在")
 	if normalized.is_empty():
@@ -905,7 +921,7 @@ func preview_batch(s: UniverseState, gov_id: StringName, actor: StringName, chan
 		options: Dictionary = {}) -> Dictionary:
 	if s == null:
 		return {"ok": false, "reason": "世界状态不存在", "errors": [], "warnings": [], "impact": []}
-	var result := _validate_batch(s, gov_id, actor, changes, options)
+	var result := _validate_batch(s, gov_id, actor, _normalize_changes(changes), options)
 	return {
 		"ok": bool(result.ok),
 		"reason": String(result.get("reason", "")),
@@ -934,12 +950,15 @@ func submit_batch(s: UniverseState, gov_id: StringName, actor: StringName, chang
 	var explicit_id := String(options.get("command_id", ""))
 	var normalized := _normalize_changes(changes)
 	var effective_guess := int(options.get("effective_cycle", s.clock.cycle + 1))
-	var auto_key := "" if not explicit_id.is_empty() else _auto_key(gov_id, actor, effective_guess, normalized)
-	var receipt_key := ("cmd:" + explicit_id) if not explicit_id.is_empty() else auto_key
+	var receipt_key := "cmd:" + explicit_id if not explicit_id.is_empty() else _auto_key(gov_id, actor, effective_guess, normalized)
+	if not explicit_id.is_empty() and options.get("source") == "net_gateway":
+		# 会话的 command_id 仅在同一操作者内唯一。旧档未分区的回执只允许原签发者重放。
+		if _receipts.get(receipt_key, {}).get("issuer") != actor:
+			receipt_key = "operator:%d:%s:%s" % [actor.length(), actor, explicit_id]
 	var duplicate := _receipt_for(receipt_key)
 	if not duplicate.is_empty():
 		return duplicate
-	var validated := _validate_batch(s, gov_id, actor, changes, options)
+	var validated := _validate_batch(s, gov_id, actor, normalized, options)
 	if not bool(validated.ok):
 		return {
 			"ok": false,
@@ -1389,7 +1408,7 @@ func withdraw_batch(s: UniverseState, batch_id: int, actor: StringName, reason: 
 	var first_region := s.governance.region(first.well) as RegionalState
 	var first_def := definition(first.policy_id)
 	if first_region == null or first_def == null or not actor_has_permission(s, first_region, actor, first_def):
-		return {"ok": false, "reason": "无权撤回该批次"}
+		return {"ok": false, "code": "forbidden", "reason": "无权撤回该批次"}
 	var cycle := s.clock.cycle
 	_remove_batch_pending(s, batch_id)
 	batch["status"] = STATUS_WITHDRAWN

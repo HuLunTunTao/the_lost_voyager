@@ -23,6 +23,16 @@ var _guest_token := "tok_host_save_guest"
 var _alpha_token := "tok_alpha_secret_9f3"
 var _beta_token := "tok_beta_secret_7c2"
 
+class HostProbe:
+	var calls := 0
+	var payload: Dictionary
+
+	func is_host() -> bool: return true
+
+	func export_host_session() -> Dictionary:
+		calls += 1
+		return payload
+
 func _run() -> void:
 	if OS.get_environment("VOYAGER_TEST_USER_DIR_ISOLATED") != "1":
 		check(false, "请用隔离用户目录运行本检查")
@@ -120,6 +130,17 @@ func _test_codec_and_memory_restart() -> void:
 	var forged3: Dictionary = snap.duplicate(true)
 	forged3.session.queue[0].operator = &"ghost"
 	check(not Snapshot.validate(forged3).is_empty(), "引用未知操作者的队列快照被拒绝")
+	var bad := snap.duplicate(true)
+	bad.session.command_ids[&"beta"].erase("queued-buy")
+	check(not Snapshot.validate(bad).is_empty(), "排队中的命令号缺失无法保证重试幂等，拒绝恢复")
+	bad.session.command_ids[&"beta"]["wrong"] = 2
+	check(not Snapshot.validate(bad).is_empty(), "排队命令和幂等键冲突拒绝恢复")
+	bad = snap.duplicate(true)
+	bad.session.receipts[&"beta"][2] = bad.session.receipts[&"beta"][1].merged({"seq": 2}, true)
+	check(not Snapshot.validate(bad).is_empty(), "已有回执的序号不能同时在业务队列中")
+	bad = snap.duplicate(true)
+	bad.session.events.pop_back()
+	check(not Snapshot.validate(bad).is_empty(), "事件环尾部缺失时拒绝恢复")
 	_mem_snapshot = snap.duplicate(true)
 
 	# 模拟房主重启：新内存端口 + 新会话，仅重新注入令牌配置（凭据来自房间配置，不来自存档）
@@ -127,7 +148,12 @@ func _test_codec_and_memory_restart() -> void:
 	var session2: Variant = SessionScript.new()
 	session2.setup(port2, opts)
 	check(port2.import_state(snap.port), "重启后导入内存端口权威状态成功")
-	check(session2.import_state(snap.session), "重启后导入会话状态成功（队列/回执/事件/操作者）")
+	var previous: Dictionary = snap.session.duplicate(true)
+	previous.last_seq[&"alpha"] = 2
+	previous.command_ids[&"alpha"]["dropped"] = 2
+	check(session2.import_state(previous), "重启后导入会话状态成功（队列/回执/事件/操作者）")
+	check(not session2.command_ids[&"alpha"].has("dropped") and session2.last_seq[&"alpha"] == 2,
+		"清理旧版本断线撤单残留的命令号，保留已消耗序号")
 	check(int(session2.tick) == 3 and int(session2.event_seq) == saved_event_seq
 		and int(session2.oldest_event_seq) == int(session.oldest_event_seq), "重启后 tick/事件序号/事件环恢复一致")
 	check(session2.queued_count() == 2, "重启后未提交业务命令与 ShipCommand 仍在队列")
@@ -188,6 +214,9 @@ func _test_codec_and_memory_restart() -> void:
 		and String(reconnect_b.get("resync", "")) == "full", "beta 重连 last_event_seq=0 走全量快照")
 	session2.take_outbox()
 	var stock_before := int(port2.items[&"queued_item"].stock)
+	var retry: Dictionary = session2.receive_command("pb_new", {"kind": &"buy_item", "seq": 3, "target_version": 1, "command_id": "queued-buy"})
+	check(retry.get("pending", false) and retry.duplicate_original_seq == 2 and session2.queued_count() == 2,
+		"恢复后首次 tick 前换序号重试，仍由原排队命令执行一次")
 	var report: Dictionary = session2.advance_tick(int(session2.tick) + 1)
 	check(session2.queued_count() == 0, "重启后未提交队列在下一 tick 提交完成")
 	check(int(port2.items[&"queued_item"].stock) == stock_before - 1, "保存的未提交购买命令只执行一次（库存 2→1）")
@@ -294,6 +323,14 @@ func _test_save_store_wiring() -> void:
 	tampered.host_session.data = forged_data
 	check(not bool(RpgSaveStore.snapshot(tampered).ok), "一致性校验拒绝夹带凭据的房主会话快照写档")
 	check(RpgSaveValidation.check(tampered) == "房主会话快照", "RpgSaveValidation 校验房主会话快照")
+	var probe := HostProbe.new()
+	probe.payload = _mem_snapshot
+	s.host_session.bind_runtime(probe)
+	check(RpgSaveStore.snapshot(s).ok and probe.calls == 1, "写档只导出一次房主快照")
+	probe.payload = forged_data
+	check(not RpgSaveStore.snapshot(s).ok and probe.calls == 2, "导出无效时拒绝写档，不回退到上次缓存")
+	check(not s.host_session.restore(s, {}) and s.host_session.snapshot().is_empty() and probe.calls == 3,
+		"拒绝损坏数据不解除当前房主绑定")
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 

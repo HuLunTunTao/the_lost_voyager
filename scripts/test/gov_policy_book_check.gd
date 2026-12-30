@@ -401,6 +401,14 @@ func _test_history_snapshot_and_restore() -> void:
 	var replay := baseline.governance.submit_policy_batch(baseline, GOV_IRON, &"player", [
 		{"well": WELL_B, "policy_id": PolicyBook.TAX, "value": 600, "old": 500}], {"command_id": "restore-pending"})
 	check(replay.ok and replay.duplicate and int(replay.batch_id) == 2 and baseline.governance.policy_batches(baseline, GOV_IRON).size() == 2, "恢复后重复提交同一命令返回原回执")
+	var legacy := serialized.duplicate(true)
+	legacy.receipts["cmd:net:old"] = legacy.receipts["cmd:restore-pending"]
+	legacy.receipts.erase("cmd:restore-pending")
+	check(baseline_book.restore(baseline, legacy), "旧档网络回执可恢复")
+	var options := {"command_id": "net:old", "source": "net_gateway"}
+	var own := baseline_book.submit_batch(baseline, GOV_IRON, &"player", [], options)
+	var other := baseline_book.submit_batch(baseline, GOV_IRON, &"guest", [], options)
+	check(own.ok and own.duplicate and own.batch_id == 2 and not other.ok and not other.duplicate, "旧档未分区回执只供原签发者重放")
 	_cycles(baseline, 1)
 	check(baseline.governance.region(WELL_B).tax_bps == 600 and baseline_book.pending_policies(GOV_IRON).is_empty(), "恢复后待生效批次在周期边界按现行规则复核生效")
 	check(baseline_book.patrol_demands().has("red_iron_belt") and baseline_book.events_since(0).any(func(row: Dictionary) -> bool: return row.kind == "patrol_demand"), "恢复后巡逻需求与事件可继续消费")

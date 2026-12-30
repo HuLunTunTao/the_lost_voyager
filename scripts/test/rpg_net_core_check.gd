@@ -156,6 +156,9 @@ func _core_flow() -> void:
 	check(int(session.stats.spoofed_operator) == 1, "记录客户端自报身份不一致")
 	var pend_msg := _receipts(session.receive_command("p1", {"t": "cmd", "operator": "beta", "seq": 1, "kind": &"claim_ship", "target_version": 1, "payload": {"ship_id": &"spoof_ship"}, "command_id": "claim-spoof"}))
 	check(pend_msg.size() == 1 and bool(pend_msg[0].duplicate) and bool(pend_msg[0].pending) and pend_msg[0].code == "pending", "提交前同序号重试返回 pending 幂等占位")
+	var pending_retry: Dictionary = session.receive_command("p1", {"seq": 2, "kind": &"claim_ship", "target_version": 1, "command_id": "claim-spoof"})
+	check(pending_retry.get("pending", false) and pending_retry.seq == 2 and pending_retry.duplicate_original_seq == 1 and session.last_seq[&"alpha"] == 1,
+		"排队期间换序号重试同一命令，关联原序号且不占用下一序号")
 	session.take_outbox()
 	check(session.queued_count() == 1, "排队重试不重复入队")
 	var step_msgs := _commit_msgs(session)
@@ -178,6 +181,8 @@ func _core_flow() -> void:
 	var version_msgs := _receipts(_commit_msgs(session))
 	check(version_msgs.size() == 1 and not bool(version_msgs[0].ok) and version_msgs[0].code == "version_conflict" and int(version_msgs[0].state.order_version) == 1, "目标版本不匹配被拒并回报当前版本")
 	check(StringName(port.ships[&"shared_ship"].owner).is_empty(), "版本冲突不产生状态变更")
+	var mixed: Dictionary = session.receive_command("p1", {"seq": 2, "kind": &"claim_ship", "target_version": 1, "command_id": "claim-spoof"})
+	check(mixed.duplicate and mixed.duplicate_original_seq == 2 and mixed.code == "version_conflict", "已占用的序号优先于另一条命令的幂等键")
 	var out_of_order := _receipts(session.receive_command("p1", {"t": "cmd", "seq": 1, "kind": &"buy_item", "target_version": 1, "payload": {"item_id": &"last_item"}}))
 	check(out_of_order.size() == 1 and bool(out_of_order[0].duplicate), "同已接受序号重发不同命令返回原回执（序号幂等优先）")
 	check(int(port.items[&"last_item"].stock) == 1, "同序号重发不产生购买副作用")
@@ -328,10 +333,11 @@ func _core_flow() -> void:
 	var beta_last_seen: int = session.event_seq - 1
 	session.take_outbox()
 	var beta_before: int = int(port.ships[&"beta_ship"].hp)
-	check(bool(session.receive_command("p2", {"t": "cmd", "seq": 6, "kind": &"buy_item", "target_version": 1, "payload": {"item_id": &"last_item_2"}}).get("queued", false)), "beta 断线前有排队未提交命令")
+	check(bool(session.receive_command("p2", {"t": "cmd", "seq": 6, "kind": &"buy_item", "command_id": "retry-buy", "target_version": 1, "payload": {"item_id": &"last_item_2"}}).get("queued", false)), "beta 断线前有排队未提交命令")
 	var off: Dictionary = session.unbind_peer("p2", "timeout")
 	check(bool(off.ok) and off.operator == &"beta" and off.ship == &"beta_ship" and off.control == &"autopilot_evacuate", "断线：操作者转离线，所驾舰转入 autopilot_evacuate 托管")
 	check(int(off.dropped_commands) == 1 and session.queued_count() == 0, "断线丢弃该操作者未提交命令")
+	check(not session.command_ids.get(&"beta", {}).has("retry-buy"), "断线解除未执行命令的幂等键")
 	check(not session.is_operator_online(&"beta") and port.ships.has(&"beta_ship") and StringName(port.ships[&"beta_ship"].control) == &"autopilot_evacuate", "断线留船：舰船保留在领域并转托管（不删除）")
 	var off_rows: Array = session.take_outbox()
 	var off_events: Array = []
@@ -398,11 +404,13 @@ func _core_flow() -> void:
 	var after_re_buy := _receipts(_commit_msgs(session))
 	check(after_re_buy.size() == 1 and not bool(after_re_buy[0].ok) and after_re_buy[0].code == "sold_out", "重连后业务命令正常得到权威裁决（sold_out）")
 	# 重连接管：beta 在线时新连接带令牌接管并踢旧连接。
+	check(session.receive_command("p2b", {"seq": 8, "kind": &"buy_item", "target_version": 1, "command_id": "retry-buy"}).get("queued", false), "断线后可用新序号重试未执行命令")
 	var cur_seq: int = session.event_seq
 	var tk := _hello(session, "p2c", "beta", "kb", cur_seq)
 	var tk_rows: Array = session.take_outbox()
 	check(bool(tk.ok) and bool(tk.resume) and bool(tk.takeover) and tk.peer == "p2c", "同一操作者新连接带令牌接管在线旧连接（重连竞争）")
 	check(not session.peers.has("p2b") and session.peer_of(&"beta") == "p2c", "旧 peer 解绑，新 peer 生效")
+	check(not session.command_ids.get(&"beta", {}).has("retry-buy") and session.queued_count() == 0, "接管也清除旧连接的排队命令和幂等键")
 	var kicked_rows := _rows_by_type(tk_rows, "kicked")
 	check(kicked_rows.size() == 1 and kicked_rows[0].to == "p2b" and bool(kicked_rows[0].get("close", false)) and kicked_rows[0].message.reason == "replaced_by_reconnect", "被接管旧连接收到 kicked(replaced_by_reconnect) 且标记关闭")
 	check(int(session.stats.takeovers) == 1 and int(session.stats.disconnects) == 1, "接管/断线统计正确")
@@ -436,6 +444,13 @@ func _gap_and_limits() -> void:
 	var ahead := _hello(session, "p4", "delta", "kd", 999999)
 	session.take_outbox()
 	check(bool(ahead.ok) and ahead.resync == "full", "客户端事件序号超前服务器时降级全量快照")
+	var resumed := _hello(session, "p4b", "delta", "kd", 999999)
+	check(resumed.resume and resumed.resync == "full" and session.operators[&"delta"].last_event_seq == 0,
+		"重连旧档时丢弃超前游标")
+	session.handle_packet("p4b", {"t": "ack", "seq": 2})
+	session.handle_packet("p4b", {"t": "ack", "seq": 999999})
+	check(session.operators[&"delta"].last_event_seq == 2 and RpgHostSessionSnapshot.validate_session(session.export_state()).is_empty(),
+		"超前确认不覆盖有效游标，房主仍能保存")
 	var limited := _new_session({"max_operators": 1, "operator_tokens": {}, "require_token": false})
 	var s2: Variant = limited[0]
 	var first: Dictionary = s2.bind_peer("q1", {"t": "hello", "operator": "solo", "token": ""})

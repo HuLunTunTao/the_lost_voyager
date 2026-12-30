@@ -24,8 +24,6 @@ var remaining := 0.0
 var trip := 0
 var hp := HP
 var physical := false
-## 原生镜像已销毁/待重建（不持久化；由 RpgWorldRuntime 维护，用于全量同步快速跳过已失舰）。
-var native_gone := false
 var targeted := false
 var attacked := false
 var location := Vector2.INF
@@ -47,7 +45,14 @@ func station_name(s: UniverseState, id: StringName, wid: StringName) -> String:
 	var region := s.get_well(wid)
 	return site.display_name if site else (region.display_name if region else "—")
 
-var captain := ""
+signal captain_changed(person_id: String)
+var captain := "":
+	set(value):
+		if captain == value: return
+		var previous := captain
+		captain = value
+		if not previous.is_empty(): captain_changed.emit(previous)
+		if not value.is_empty(): captain_changed.emit(value)
 var trip_captain := ""
 var origin: StringName
 var fee := 0

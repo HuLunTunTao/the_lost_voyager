@@ -1,4 +1,4 @@
-extends "res://scripts/test/supply_route_test_kit.gd"
+extends "res://scripts/test/parts_delivery_test_kit.gd"
 
 const LISTED := &"qiming_commerce"
 const CARRIER := &"stlg"
@@ -12,6 +12,7 @@ func _run() -> void:
 	_legacy = OS.get_environment("VOYAGER_MARKET_FACT_BASELINE")=="1"
 	var stage := OS.get_environment("VOYAGER_MARKET_FACT_STAGE")
 	for seed: int in SEEDS:
+		SimRng.lock_to(seed)
 		match stage:
 			"write": await _buy_and_observe(seed)
 			"resume": await _resume_and_sell(seed)
@@ -20,6 +21,7 @@ func _run() -> void:
 		_close()
 		if current_scene: current_scene.queue_free()
 		await process_frame
+	SimRng.unlock()
 	done("market_fact/"+stage)
 
 func _slot(label: String, seed: int) -> String:
@@ -121,7 +123,7 @@ func _resume_and_sell(seed: int) -> void:
 	var spread := price_at_fill*UNITS-160
 	check(s.credits==1039 and ex.pnl(LISTED)==spread and ex.positions[LISTED].qty==UNITS
 		and ex.trades.size()==1 and ex.trades[0].price==80 and preview.price==price_at_fill,
-		"原80入仓凭条、当前59报价与待售持仓同次有效，不在打开时结算")
+		"原80入仓凭条、当前报价与待售持仓同次有效，不在打开时结算")
 	var net_before := s.ledger.net
 	var seq := s.ledger.sequence
 	(ui.exchange.get_node("%Sell") as Button).pressed.emit()
@@ -138,23 +140,43 @@ func _resume_and_sell(seed: int) -> void:
 			and ui.exchange.ledger.text.contains("已成交价差（未扣手续费）%+d" % spread)
 			and ui.exchange.ledger.text.contains("2 股 × 80 Cr"),"真实卖出和旧买入各录原价，实际价差不能被旧字段的零覆盖")
 	var old_fill := fill.duplicate(true)
-	for i in 40:
-		if s.supply.procurement==CivilianSupply.Procurement.FULFILLED: break
-		advance(s,1)
+	# 快船完成在途首航后留港待命，隔离后续碎星战损对承运公司盈利的影响。
+	var fleet := s.economy.fleet.ships
+	var resume_cycles := {}
+	var stop_cycle := s.clock.cycle + CivilianSupply.CONTRACT_DURATION
+	for ship: ConvoyState in fleet.values():
+		if ship.company == CARRIER:
+			resume_cycles[ship.id] = ship.ready_cycle
+			ship.ready_cycle = stop_cycle + 1
+	# 矿运可能延迟工厂生产。逐秒推进完整合同期，避免跨周期大步触发战场重同步。
+	for i in CivilianSupply.CONTRACT_DURATION * GameClock.PERIOD:
+		if s.supply.procurement in [CivilianSupply.Procurement.FULFILLED, CivilianSupply.Procurement.EXPIRED]: break
+		if s.supply.shipment_ref.is_empty(): _offer_parts_carrier(s)
+		s.advance_time(1.0)
+	for id in resume_cycles: fleet[id].ready_cycle = resume_cycles[id]
 	await _frames()
 	var shipping := s.supply.procurement_receipt
 	var true_cargo := s.equity.companies[CARRIER] as CompanyState
 	var sale_rows := _journal(s,String(CARRIER),CivilianSupply.CONTRACT_ID)
+	var deliveries: Array[Dictionary] = []
+	for ship: ConvoyState in fleet.values():
+		if ship.company == CARRIER:
+			for trip in ship.history:
+				if trip.contract == CivilianSupply.CONTRACT_ID: deliveries.append(trip)
+	check(s.supply.procurement==CivilianSupply.Procurement.FULFILLED and s.clock.cycle<s.supply.deadline
+		and deliveries.size()==1 and deliveries[0].from_station==FORGE and deliveries[0].to_station==YARD
+		and deliveries[0].net==647-deliveries[0].cost-deliveries[0].fee and deliveries[0].net>0,
+		"唯一一次公共交付由冶炼站运至船坞，扣除进价和航费后仍有盈利")
 	check(s.supply.procurement_seller==CARRIER and shipping.gross==660 and shipping.tax==13 and shipping.net==647
 		and sale_rows.any(func(row: Dictionary) -> bool: return row.dst==String(CARRIER) and row.amount==647)
-		and true_cargo.realized>0, "同一个普通新局还有真实交付、公共合同与实收，和缺货信号不是一类")
+		and true_cargo.realized>0, "承运人真实交付、公共合同与实收，和缺货信号不是一类")
 	check(ex.trades[0]==old_fill and ex.prices[LISTED]!=old_fill.price and s.credits==1039+cash,
 		"随后多个周期的价格变化不重算原成交或凭条净额")
 	var saved := RpgSession.save_game(_slot("sold",seed))
 	check(saved.ok,"同一场景正式保存真实成交与后续行情")
 	print("R27 TRADE ",seed," paid=",old_fill.cash," basis=",old_fill.basis," raw=",old_fill.value-old_fill.basis,
 		" post_mark=",ex.prices[LISTED]," listed_firm_realized=",s.equity.companies[LISTED].realized,
-		" actual_public_receipt=",shipping," stlg_realized=",true_cargo.realized)
+		" actual_public_receipt=",shipping," stlg_realized=",true_cargo.realized," cycle=",s.clock.cycle," deadline=",s.supply.deadline)
 
 func _reopen_settled(seed: int) -> void:
 	var path := _slot("sold",seed)
@@ -168,6 +190,10 @@ func _reopen_settled(seed: int) -> void:
 	if not ui: return
 	var seq := s.ledger.sequence
 	var original: int = T1_FILLS[seed]
+	check(s.supply.procurement_seller==CARRIER and s.supply.procurement_receipt.net==647
+		and _journal(s,String(CARRIER),CivilianSupply.CONTRACT_ID).filter(
+			func(row: Dictionary) -> bool: return row.dst==String(CARRIER) and row.amount==647).size()==1,
+		"重开后公共采购实收凭条仍与唯一一笔入账相符")
 	check(s.credits==1038+original*UNITS and s.exchange.trades.size()==2 and s.exchange.trades[0].price==original
 		and s.exchange.prices[LISTED]!=original and _journal(s,"player",String(LISTED)+"/sell").size()==1
 		and FileAccess.get_sha256(path)==sha,"重开不将最新报价用作历史成交，也不重复结算或写回来源档")

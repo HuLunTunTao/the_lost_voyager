@@ -3,6 +3,19 @@ extends RefCounted
 
 ## 无持久状态：账户、持货和市场库存仍由原有对象持有，地区税款由 governance 报价。
 
+## 商船补货、地区政策等不会递增网络成交版本。按确认时的报价复核，再动账。
+static func market_trade(world: UniverseState, station: StringName, item: StringName, side: String, qty: int, expected: Array) -> Dictionary:
+	match side:
+		"sell": return sell_commodity(world, station, item, qty, expected, UniverseState.SaleIntent.MARKET)
+		"buy":
+			if not expected.is_empty() and preview_buy(world, station, item, qty).get("signature") != expected:
+				return _stale_quote()
+			return buy_commodity(world, station, item, qty)
+	return {"ok": false, "code": "bad_payload", "reason": "交易方向无效"}
+
+static func _stale_quote() -> Dictionary:
+	return {"ok": false, "code": "stale_quote", "reason": "价格、库存或政策已改变，请重新确认", "stale": true}
+
 ## 计算某商品的买入上限：库存、货舱空间与逐件累计后的余额三者取最小。
 ## 返回各限制的件数与最终 max，供交易单说明“为什么最多只能买这么多”。
 static func buy_limits(world: UniverseState, station_id: StringName, commodity_id: StringName) -> Dictionary:
@@ -35,27 +48,35 @@ static func _buy_capacity(market: StationMarketState, commodity_id: StringName, 
 	}
 
 
-static func buy_commodity(world: UniverseState, station_id: StringName, commodity_id: StringName, quantity: int) -> Dictionary:
+## 单机、房主和来宾使用同一份逐件报价和错误码。校验期间不改钱包和库存。
+static func check_purchase(world: UniverseState, station_id: StringName, commodity_id: StringName, quantity: int,
+		free_space: int, credits: int) -> Dictionary:
 	if quantity <= 0:
-		return {"ok": false, "reason": "购买数量必须大于 0"}
+		return {"ok": false, "code": "bad_payload", "reason": "购买数量必须大于 0"}
 	var market := world.market_for(station_id)
 	var def := world.commodities.get(commodity_id) as CommodityDef
 	if market == null or def == null or not market.has_commodity(commodity_id):
-		return {"ok": false, "reason": "该站点未挂牌此商品"}
+		return {"ok": false, "code": "bad_payload", "reason": "该站点未挂牌此商品"}
 	var stock := market.stock_of(commodity_id)
 	if stock < quantity:
-		return {"ok": false, "reason": "站点库存不足"}
-	var need_vol := quantity * def.cargo_volume
-	if need_vol > world.free_cargo():
-		return {"ok": false, "reason": "货舱剩余空间不足"}
+		return {"ok": false, "code": "sold_out" if stock <= 0 else "insufficient_stock", "reason": "站点库存不足"}
+	if quantity > int(free_space / maxi(1, def.cargo_volume)):
+		return {"ok": false, "code": "cargo_full", "reason": "货舱剩余空间不足"}
 	# 先按当前价格试算总价，防止余额不足扣一半。
 	var preview_cost := int(market.preview_trade(commodity_id, quantity, true).total)
-	if preview_cost > world.credits:
-		return {"ok": false, "reason": "信用点不足（需要 %d）" % preview_cost}
+	if preview_cost > credits:
+		return {"ok": false, "code": "insufficient_credits", "reason": "信用点不足（需要 %d）" % preview_cost}
+	return {"ok": true, "total": preview_cost}
+
+
+static func buy_commodity(world: UniverseState, station_id: StringName, commodity_id: StringName, quantity: int) -> Dictionary:
+	var quote := check_purchase(world, station_id, commodity_id, quantity, world.free_cargo(), world.credits)
+	if not quote.ok:
+		return quote
 	var ref := "buy/%s/%d" % [station_id,world.ledger.sequence+1]
-	if not world.ledger.external("player",-preview_cost,"商品采购",ref,world.actor_context("player","个人决定")):
+	if not world.ledger.external("player",-int(quote.total),"商品采购",ref,world.actor_context("player","个人决定")):
 		return {"ok":false,"reason":"采购款未结算，货物没有变更"}
-	var spent := market.execute_buy(commodity_id, quantity)
+	var spent := world.market_for(station_id).execute_buy(commodity_id, quantity)
 	world.cargo[commodity_id] = world.cargo_qty(commodity_id) + quantity
 	if _at_dock(world, station_id):
 		world.supply.note_trade(world,&"buy",station_id,commodity_id,quantity,ref,&"player",spent,0,spent)
@@ -65,9 +86,31 @@ static func buy_commodity(world: UniverseState, station_id: StringName, commodit
 
 
 static func sell_limit(world: UniverseState, station_id: StringName, commodity_id: StringName) -> int:
-	var owned := world.cargo_qty(commodity_id)
-	var market := world.market_for(station_id)
+	return _sell_limit(world, world.market_for(station_id), commodity_id, world.cargo_qty(commodity_id))
+
+
+static func _sell_limit(world: UniverseState, market: StationMarketState, commodity_id: StringName, owned: int) -> int:
 	return mini(owned,FreightRoutes.material_room(world,market,commodity_id)) if FreightRoutes.bounded_material(commodity_id) and market else owned
+
+
+static func check_sale(world: UniverseState, market: StationMarketState, commodity_id: StringName, quantity: int, owned: int) -> Dictionary:
+	if quantity <= 0:
+		return {"ok": false, "code": "bad_payload", "reason": "卖出数量必须大于 0"}
+	if market == null or not market.has_commodity(commodity_id):
+		return {"ok": false, "code": "bad_payload", "reason": "该站点不收购此商品"}
+	if owned < quantity:
+		return {"ok": false, "code": "insufficient_cargo", "reason": "货舱内数量不足"}
+	if quantity > _sell_limit(world, market, commodity_id, owned):
+		return {"ok": false, "code": "cargo_blocked", "reason": "燃料原料仓位不足（已预留在途货物）"}
+	return {"ok": true}
+
+
+static func remove_cargo(cargo: Dictionary, item: StringName, quantity: int) -> void:
+	var left := int(cargo[item]) - quantity
+	if left == 0:
+		cargo.erase(item)
+	else:
+		cargo[item] = left
 
 
 static func _at_dock(world: UniverseState, station: StringName) -> bool:
@@ -89,16 +132,11 @@ static func _tender_refusal(world: UniverseState, station_id: StringName, commod
 
 static func sell_commodity(world: UniverseState, station_id: StringName, commodity_id: StringName, quantity: int, expected: Array = [],
 		intent: UniverseState.SaleIntent = UniverseState.SaleIntent.AUTO) -> Dictionary:
-	if quantity <= 0:
-		return {"ok": false, "reason": "卖出数量必须大于 0"}
 	var market := world.market_for(station_id)
-	if market == null or not market.has_commodity(commodity_id):
-		return {"ok": false, "reason": "该站点不收购此商品"}
 	var owned := world.cargo_qty(commodity_id)
-	if owned < quantity:
-		return {"ok": false, "reason": "货舱内数量不足"}
-	if quantity>sell_limit(world, station_id,commodity_id):
-		return {"ok":false,"reason":"燃料原料仓位不足（已预留在途货物）"}
+	var sale := check_sale(world, market, commodity_id, quantity, owned)
+	if not sale.ok:
+		return sale
 	var market_quote := market.preview_trade(commodity_id,quantity,false)
 	var contract := _player_tender(world, station_id,commodity_id,quantity,intent)
 	if intent == UniverseState.SaleIntent.TENDER and not contract:
@@ -109,7 +147,7 @@ static func sell_commodity(world: UniverseState, station_id: StringName, commodi
 	if not receipt.ok:
 		return {"ok":false, "reason":"地区或成交金额无效"}
 	if not expected.is_empty() and terms.signature != expected:
-		return {"ok":false,"reason":"价格、库存或政策已改变，请重新确认","stale":true}
+		return _stale_quote()
 	var rows: Array = []
 	var contexts: Array = []
 	var ref := contract_id if contract else "sale/%s/%d" % [station_id,world.ledger.sequence+1]
@@ -119,11 +157,7 @@ static func sell_commodity(world: UniverseState, station_id: StringName, commodi
 		return {"ok":false,"reason":"结算失败，货物和库存未变更"}
 	if not contract:
 		market.execute_sell(commodity_id, quantity)
-	var left := owned - quantity
-	if left <= 0:
-		world.cargo.erase(commodity_id)
-	else:
-		world.cargo[commodity_id] = left
+	remove_cargo(world.cargo, commodity_id, quantity)
 	world.governance.record_sale(world,receipt,quantity,false)
 	if _at_dock(world, station_id):
 		world.supply.note_trade(world,&"sell",station_id,commodity_id,quantity,ref,&"player",receipt.gross,receipt.tax,receipt.net)
@@ -155,6 +189,7 @@ static func preview_buy(world: UniverseState, station_id: StringName, commodity_
 	var max_qty := int(limits["max"])
 	var qty := clampi(quantity, 0, max_qty)
 	var quote := market.preview_trade(commodity_id, qty, true)
+	quote["signature"] = [station_id, commodity_id, quote.total, qty, max_qty, quote.stock_before]
 	var volume := maxi(1, def.cargo_volume)
 	quote["ok"] = true
 	quote["requested"] = quantity

@@ -25,14 +25,17 @@ func _dock(s: UniverseState, site: StringName) -> void:
 
 func _round(s: UniverseState, from: StringName, item: StringName, qty: int, to: StringName) -> void:
 	_dock(s, from)
-	var b := s.buy_commodity(from, item, qty)
-	if not b.get("ok", false):
+	# 同一路线的价差会反转，按本轮实际进价和目的地税后收入选择是否出货。
+	var buy := s.preview_buy(from, item, qty)
+	var sale := s.market_for(to).preview_trade(item, qty, false)
+	if buy.quantity != qty or s.governance.quote_sale(s, s.station_well(to), sale.total).net <= buy.total:
+		return
+	var before := s.credits
+	if not s.buy_commodity(from, item, qty).ok:
+		check(false, "按当轮报价购买 %s" % item)
 		return
 	_dock(s, to)
-	var q := s.preview_sell(to, item, int(b.quantity))
-	var n := int(q.get("quantity", 0))
-	if n > 0:
-		s.sell_commodity(to, item, n)
+	check(s.sell_commodity(to, item, qty).ok and s.credits > before, "按当轮报价售出 %s 并获利" % item)
 
 
 func _clean_ready() -> Dictionary:

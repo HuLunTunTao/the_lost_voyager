@@ -480,9 +480,25 @@ func _move(delta: float) -> void:
 		if _thrust_audio_active:
 			_set_thrust_audio(false)
 		audio_power = 0.0
-	move_and_slide()
+	_slide_step(delta)
 	_apply_wall_slide_relief(delta)
 	notify_transform_changed()
+
+
+## 多井宿主可在一帧内补多个固定步。move_and_slide 内部使用引擎帧长，
+## 只在碰撞求解期间换算速度，随后把滑动后的速度还原为模拟秒单位。
+func _slide_step(delta: float) -> void:
+	var frame := get_physics_process_delta_time() if Engine.is_in_physics_frame() else get_process_delta_time()
+	if not BattleScope.is_manual(self) or frame <= 0.0 or is_equal_approx(frame, delta):
+		move_and_slide()
+		return
+	if delta <= 0.0:
+		return
+	var scale_by := delta / frame
+	var before := velocity
+	velocity *= scale_by
+	var collided := move_and_slide()
+	velocity = velocity / scale_by if collided else before
 
 
 func _apply_wall_slide_relief(delta: float) -> void:

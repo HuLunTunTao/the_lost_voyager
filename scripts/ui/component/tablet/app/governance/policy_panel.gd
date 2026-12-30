@@ -37,7 +37,6 @@ var _locate_error: Dictionary = {}
 var _refreshing := false
 var _pending_refresh := false
 var _signals_bound := false
-var _net_connected := false
 var _book: RpgPolicyBook
 
 func _ready() -> void:
@@ -61,7 +60,6 @@ func bind(s: UniverseState, government_id: StringName = &"", well_id: StringName
 		return
 	_book = PolicyBook.for_state(state)
 	_connect_signals()
-	_ensure_net_signals()
 	if historical_cycle >= 0:
 		_history_mode = true
 		_history_cycle = historical_cycle
@@ -777,9 +775,6 @@ func _toggle_editor(visible_flag: bool) -> void:
 	%AddDraft.visible = visible_flag
 	%ImpactPreview.visible = visible_flag or (_can_legislate() and _tab in ["draft", "preview"]) or _history_mode
 
-func _editor_control_value() -> Variant:
-	return _editor_value
-
 func _build_editor(definition: RpgPolicyDefinition, wells: Array[StringName]) -> void:
 	var signature := "%s|%s|%s" % [String(definition.policy_id), String(_gov), ",".join(PackedStringArray(wells))]
 	_clear_children(%ValueEditor)
@@ -1023,42 +1018,6 @@ func _locate_first_error(result: Dictionary) -> void:
 		_scope_mode = "single"
 		_multi_selected = [well]
 
-## 多人房间：政策发布/撤回与房主本地平板同样走 RpgNetGateway（序号+目标版本=受影响井政策版本之和），回执到达后刷新面板。
-func _ensure_net_signals() -> void:
-	if _net_connected:
-		return
-	var room: Variant = NetGateway.active_room()
-	if room == null:
-		return
-	_net_connected = true
-	if room.has_signal("receipt_received") and not room.receipt_received.is_connected(_on_net_receipt):
-		room.receipt_received.connect(_on_net_receipt)
-
-func _on_net_receipt(receipt: Dictionary) -> void:
-	if not is_inside_tree() or state == null:
-		return
-	var room: Variant = NetGateway.active_room()
-	if room == null or bool(room.is_client()):
-		return
-	if StringName(receipt.get("operator", &"")) != &"player" or bool(receipt.get("pending", false)):
-		return
-	var kind := StringName(receipt.get("kind", &""))
-	if not (kind in [&"policy_batch_submit", &"policy_batch_withdraw"]):
-		return
-	if bool(receipt.get("ok", false)):
-		if kind == &"policy_batch_submit":
-			_drafts.erase(String(_gov))
-			_preview = {}
-			_preview_changes.clear()
-			_locate_error = {}
-			_editor_touched = false
-			_tab = "pending"
-		_feedback(String(receipt.get("reason", "政策批次已排程" if kind == &"policy_batch_submit" else "批次已撤回")))
-		refresh()
-		return
-	_feedback("政策%s被拒（%s）：%s" % ["提交" if kind == &"policy_batch_submit" else "撤回", String(receipt.get("code", "rejected")), String(receipt.get("reason", ""))])
-	refresh()
-
 func _confirm_submit() -> void:
 	if not _can_legislate():
 		_feedback("只读身份不能提交政策。")
@@ -1073,24 +1032,26 @@ func _confirm_submit() -> void:
 		_tab = "draft"
 		refresh()
 		return
-	_ensure_net_signals()
-	if NetGateway.is_networked():
-		var net_res: Dictionary = NetGateway.policy_batch_submit(state, null, &"player", _gov, changes,
-			{"effective_cycle": state.clock.cycle + 1, "source": "policy_panel"})
-		if bool(net_res.get("queued", false)):
-			_feedback("政策批次已提交至权威端（序号 %d，目标版本 %d），等待权威回执…" % [int(net_res.get("seq", 0)), int(net_res.get("target_version", -1))])
-			return
-		if not bool(net_res.get("ok", false)):
-			_locate_first_error(net_res)
-			_tab = "draft"
-			_preview = {}
-			_feedback("提交失败（%s）：%s" % [String(net_res.get("code", "rejected")), String(net_res.get("reason", "提交失败"))])
-			refresh()
-			return
-	var result := state.governance.submit_policy_batch(state, _gov, &"player", changes,
-		{"effective_cycle": state.clock.cycle + 1, "source": "policy_panel"})
-	if bool(result.get("ok", false)):
-		_drafts.erase(String(_gov))
+	var draft: Dictionary = _drafts[String(_gov)].duplicate(true)
+	var result := NetGateway.policy_batch_submit(state, null, &"player", _gov, changes,
+		{"source": "policy_panel"})
+	if not _queued(result, "政策批次", _finish_submit.bind(_gov, draft)):
+		_finish_submit(result, _gov, draft)
+
+func _queued(result: Dictionary, action: String, callback: Callable) -> bool:
+	if not NetGateway.await_receipt(result, callback):
+		return false
+	_feedback("%s已提交至权威端（序号 %d，目标版本 %d），等待权威回执…" % [action, result.seq, result.target_version])
+	return true
+
+func _finish_submit(result: Dictionary, gov: StringName, draft: Dictionary) -> void:
+	if _drafts.get(String(gov)) != draft:
+		return
+	if result.get("ok", false):
+		_drafts.erase(String(gov))
+	if not is_inside_tree() or state == null or gov != _gov or _history_mode:
+		return
+	if result.get("ok", false):
 		_preview = {}
 		_preview_changes.clear()
 		_locate_error = {}
@@ -1112,18 +1073,14 @@ func _withdraw_batch(batch_id: int) -> void:
 	if not _can_legislate():
 		_feedback("只读身份不能撤回批次。")
 		return
-	_ensure_net_signals()
-	if NetGateway.is_networked():
-		var net_res: Dictionary = NetGateway.policy_batch_withdraw(state, null, &"player", _gov, batch_id)
-		if bool(net_res.get("queued", false)):
-			_feedback("撤回批次 #%d 已提交至权威端（序号 %d，目标版本 %d），等待权威回执…" % [batch_id, int(net_res.get("seq", 0)), int(net_res.get("target_version", -1))])
-			return
-		_feedback("撤回失败（%s）：%s" % [String(net_res.get("code", "rejected")), String(net_res.get("reason", "撤回失败"))])
+	var result := NetGateway.policy_batch_withdraw(state, null, &"player", _gov, batch_id)
+	if not _queued(result, "撤回批次 #%d " % batch_id, _finish_withdraw.bind(_gov)):
+		_finish_withdraw(result, _gov)
+
+func _finish_withdraw(result: Dictionary, gov: StringName) -> void:
+	if is_inside_tree() and state != null and gov == _gov and not _history_mode:
+		_feedback(String(result.get("reason", "已撤回" if result.get("ok", false) else "撤回失败")))
 		refresh()
-		return
-	var result := state.governance.withdraw_policy_batch(state, _gov, &"player", batch_id)
-	_feedback(String(result.get("reason", "撤回失败")))
-	refresh()
 
 # ---------------------------------------------------------------------------
 # 头部控件回调

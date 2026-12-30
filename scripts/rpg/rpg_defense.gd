@@ -493,8 +493,6 @@ func target_class_of(s: UniverseState, actor: StringName) -> String:
 		return "government"
 	if s.equity.companies.has(actor):
 		return "merchant"
-	if s.governance.governments.has(actor):
-		return "government"
 	if s.people.has(String(actor)):
 		return "person"
 	if s.economy.fleet.ships.has(actor):
@@ -713,6 +711,30 @@ func replace_segment(s: UniverseState, actor: StringName, order_id: int, index: 
 
 func withdraw_order(s: UniverseState, actor: StringName, order_id: int, options: Dictionary = {}) -> Dictionary:
 	return orders.withdraw(s, self, actor, order_id, options)
+
+## 权限检查和执行按相同优先级解析单段与批量参数。
+static func edit_segments(op: StringName, data: Dictionary) -> Array:
+	var raw: Variant = data.get("segment", data.get("segments")) if op == &"replace" else data.get("segments", data.get("segment"))
+	return raw if raw is Array else [raw]
+
+## 单机和权威会话共用编辑入口；批量追加由军令簿一次校验、按段提交。
+func edit_order(s: UniverseState, actor: StringName, op: StringName, order_id: int,
+		data: Dictionary, options: Dictionary) -> Dictionary:
+	match op:
+		&"append":
+			return orders.append(s, self, actor, order_id, edit_segments(op, data), options)
+		&"replace":
+			var rows := edit_segments(op, data)
+			if rows.is_empty() or not rows[0] is Dictionary or not data.get("index") is int:
+				return {"ok": false, "code": "bad_payload", "reason": "替换需要有效的任务段和索引"}
+			return replace_segment(s, actor, order_id, data.index, rows[0], options)
+		&"reorder":
+			if not data.get("from_index") is int or not data.get("to_index") is int:
+				return {"ok": false, "code": "bad_payload", "reason": "重排需要有效的任务段索引"}
+			return reorder_segment(s, actor, order_id, data.from_index, data.to_index)
+		&"withdraw":
+			return withdraw_order(s, actor, order_id, options)
+	return {"ok": false, "code": "unsupported_edit", "reason": "未知军令编辑操作：" + String(op)}
 
 func order(order_id: int) -> Dictionary:
 	return orders.orders.get(order_id, {})

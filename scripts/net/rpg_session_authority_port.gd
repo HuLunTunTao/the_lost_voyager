@@ -42,19 +42,12 @@ const DOCK_MAX_DISTANCE: float = 220.0
 const DOCK_MAX_SPEED: float = 45.0
 ## 站体碰撞包围盒对角外侧的安全锚位（距站心约 344px，位于站体左侧间隙：直线进站路径穿过站体间隙、+x 推力方向有 >580px 净空）。
 const UNDOCK_EXIT_OFFSET := Vector2(-280.0, -200.0)
-const SPAWN_OFFSETS := [Vector2(-280.0, -200.0), Vector2(-280.0, 200.0), Vector2(-290.0, -220.0),
-	Vector2(-290.0, 220.0), Vector2(-270.0, -180.0), Vector2(-270.0, 180.0)]
 const BERTH_COUNT: int = 8
 const DEFAULT_GUEST_WALLET: int = 1200
 const DEFAULT_GUEST_CARGO_CAPACITY: int = 20
 
 ## 远程操作者钱包/货舱/停靠站/泊位（房主玩家仍使用真实 UniverseState.ledger/cargo/docked_station_id；独立存放，不向 operators 记录加键，保持 host_session 端口快照严格校验兼容）。
-var operator_wallets: Dictionary = {}
-var operator_cargo: Dictionary = {}
-var operator_cargo_capacity: Dictionary = {}
-var operator_docked_station: Dictionary = {}
-## operator -> 泊位号（停靠时 0..BERTH_COUNT-1；未停靠 -1）。只能由权威 dock/undock 命令修改并随 host_session 持久化。
-var operator_berth: Dictionary = {}
+var _guest_economy: Dictionary = {}
 ## 市场版本：key "station/commodity" -> int（每次成功成交 +1；网络 market_trade 的 target_version 与此比对）。
 var market_versions: Dictionary = {}
 ## 政策版本观测缓存（well -> {version, protect_trade, pending, term}），用于 tick 产生 policy_changed 事件（覆盖周期结算等世界时钟侧变化）。
@@ -72,11 +65,7 @@ func bind_session(s: Variant, p_battle: Variant = null, opts: Dictionary = {}) -
 	_ship_records.clear()
 	_offline_since.clear()
 	_native_space_players.clear()
-	operator_wallets.clear()
-	operator_cargo.clear()
-	operator_cargo_capacity.clear()
-	operator_docked_station.clear()
-	operator_berth.clear()
+	_guest_economy.clear()
 	market_versions.clear()
 	_policy_seen.clear()
 	ship_control[host_ship_id] = &"player"
@@ -115,40 +104,33 @@ func _register_net_space_player(operator: StringName, well_id: StringName) -> vo
 		_native_space_players[operator] = well_id
 
 func configure_operator(operator: StringName, data: Dictionary) -> Dictionary:
-	var record: Dictionary = super.configure_operator(operator, data)
+	super.configure_operator(operator, data)
 	operators[operator]["host_player"] = bool(data.get("host_player", false))
 	operators[operator]["title"] = String(data.get("title", String(operator)))
 	# 注意：不向 operators[op] 记录添加新键（host_session 端口快照对操作者行做严格键校验）；钱包/货舱/泊位独立存放。
 	# 靠泊/离泊只由来宾实际飞行后经权威 dock/undock 命令校验写入；房间配置里的 docked_station 一律忽略（防止伪造靠泊交易）。
-	if not bool(data.get("host_player", false)):
-		_ensure_guest_economy(operator)
-		if data.has("cargo_capacity"):
-			operator_cargo_capacity[operator] = maxi(1, int(data.get("cargo_capacity", DEFAULT_GUEST_CARGO_CAPACITY)))
-		if data.has("credits"):
-			operator_wallets[operator] = int(data.get("credits", DEFAULT_GUEST_WALLET))
-		if data.has("cargo"):
-			var cargo_copy := {}
-			var src: Variant = data.get("cargo", {})
-			if src is Dictionary:
-				for cid in (src as Dictionary):
-					var q := int((src as Dictionary)[cid])
-					if q > 0:
-						cargo_copy[StringName(String(cid))] = q
-			operator_cargo[operator] = cargo_copy
-	return (operators[operator] as Dictionary).duplicate(true)
+	if _is_host_op(operator):
+		_guest_economy.erase(operator)
+	else:
+		var row: Dictionary = _guest_economy.get(operator, {})
+		var initial := row.merged({"wallet": data.get("credits", row.get("wallet", DEFAULT_GUEST_WALLET)),
+			"cargo_capacity": data.get("cargo_capacity", row.get("cargo_capacity", DEFAULT_GUEST_CARGO_CAPACITY)),
+			"cargo": data.get("cargo", row.get("cargo", {}))}, true)
+		_guest_economy[operator] = _guest_record(initial)
+	return operators[operator].duplicate(true)
 
-## 初始化来宾经济/泊位默认值（新操作者或旧快照缺 guest_economy 时）：默认未停靠、泊位 -1。
-func _ensure_guest_economy(operator: StringName) -> void:
-	if not operator_docked_station.has(operator):
-		operator_docked_station[operator] = &""
-	if not operator_berth.has(operator):
-		operator_berth[operator] = -1
-	if not operator_cargo_capacity.has(operator):
-		operator_cargo_capacity[operator] = DEFAULT_GUEST_CARGO_CAPACITY
-	if not operator_wallets.has(operator):
-		operator_wallets[operator] = DEFAULT_GUEST_WALLET
-	if not operator_cargo.has(operator):
-		operator_cargo[operator] = {}
+## 旧档没有经济记录时使用开局默认值。货舱在运行时以 StringName 索引，存档和网络用 String。
+func _guest_record(data: Dictionary) -> Dictionary:
+	var cargo := {}
+	if data.get("cargo") is Dictionary:
+		for cid in data.cargo:
+			var qty := int(data.cargo[cid])
+			if qty > 0:
+				cargo[StringName(String(cid))] = qty
+	var station := StringName(data.get("docked_station", &""))
+	return {"wallet": maxi(0, int(data.get("wallet", DEFAULT_GUEST_WALLET))), "cargo": cargo,
+		"cargo_capacity": maxi(1, int(data.get("cargo_capacity", DEFAULT_GUEST_CARGO_CAPACITY))),
+		"docked_station": station, "berth": -1 if station.is_empty() else int(data.get("berth", 0))}
 
 func cleanup() -> void:
 	for op in _native_space_players.keys():
@@ -192,8 +174,9 @@ func export_state() -> Dictionary:
 		var op_id := StringName(String(op_key))
 		if _is_host_op(op_id):
 			continue
-		_ensure_guest_economy(op_id)
-		guest_copy[op_id] = _guest_economy_row(op_id)
+		var row: Dictionary = _guest_economy[op_id].duplicate()
+		row.cargo = _operator_cargo_snapshot(op_id)
+		guest_copy[op_id] = row
 	var mv_copy := {}
 	var mv_keys: Array = market_versions.keys()
 	mv_keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
@@ -219,24 +202,6 @@ func export_state() -> Dictionary:
 		"host_ship": host_ship_id, "room_name": room_name,
 		"guest_economy": guest_copy, "market_versions": mv_copy, "guest_ships": ships_copy}}
 
-func _guest_economy_row(operator: StringName) -> Dictionary:
-	var cargo_out := {}
-	var map: Variant = operator_cargo.get(operator, {})
-	if map is Dictionary:
-		for cid in (map as Dictionary):
-			var q := int((map as Dictionary)[cid])
-			if q > 0:
-				cargo_out[String(cid)] = q
-	var docked := StringName(String(operator_docked_station.get(operator, &"")))
-	var berth := int(operator_berth.get(operator, -1))
-	if docked.is_empty():
-		berth = -1
-	elif berth < 0:
-		berth = 0
-	return {"wallet": maxi(0, int(operator_wallets.get(operator, DEFAULT_GUEST_WALLET))),
-		"cargo": cargo_out, "cargo_capacity": maxi(1, int(operator_cargo_capacity.get(operator, DEFAULT_GUEST_CARGO_CAPACITY))),
-		"docked_station": docked, "berth": berth}
-
 func import_state(state: Dictionary) -> bool:
 	if not state is Dictionary or String(state.get("kind", "")) != "session":
 		return false
@@ -255,41 +220,14 @@ func import_state(state: Dictionary) -> bool:
 	_net_ships.clear()
 	_docked_ships.clear()
 	_ship_records.clear()
-	operator_wallets.clear()
-	operator_cargo.clear()
-	operator_cargo_capacity.clear()
-	operator_docked_station.clear()
-	operator_berth.clear()
+	_guest_economy.clear()
 	market_versions.clear()
 	_policy_seen.clear()
 	# 旧快照无 guest_economy：来宾从默认钱包/空货舱/未停靠开始；新快照恢复钱包/货舱/容量/实际泊位。
-	var saved_economy: Dictionary = data.guest_economy if data.get("guest_economy", null) is Dictionary else {}
-	for op_key in operators:
-		var op_id := StringName(String(op_key))
-		if _is_host_op(op_id):
-			continue
-		_ensure_guest_economy(op_id)
-		var src_row: Variant = null
-		if saved_economy.has(op_id):
-			src_row = saved_economy[op_id]
-		elif saved_economy.has(String(op_id)):
-			src_row = saved_economy[String(op_id)]
-		if not src_row is Dictionary:
-			continue
-		var row: Dictionary = src_row
-		operator_wallets[op_id] = int(row.get("wallet", DEFAULT_GUEST_WALLET))
-		var cargo_map := {}
-		var raw_cargo: Variant = row.get("cargo", {})
-		if raw_cargo is Dictionary:
-			for cid in (raw_cargo as Dictionary):
-				var q := int((raw_cargo as Dictionary)[cid])
-				if q > 0:
-					cargo_map[StringName(String(cid))] = q
-		operator_cargo[op_id] = cargo_map
-		operator_cargo_capacity[op_id] = int(row.get("cargo_capacity", DEFAULT_GUEST_CARGO_CAPACITY))
-		var docked_id := StringName(String(row.get("docked_station", "")))
-		operator_docked_station[op_id] = docked_id
-		operator_berth[op_id] = -1 if docked_id.is_empty() else int(row.get("berth", 0))
+	var saved_economy: Dictionary = data.get("guest_economy", {})
+	for op_id in operators:
+		if not _is_host_op(op_id):
+			_guest_economy[op_id] = _guest_record(saved_economy.get(op_id, {}))
 	var saved_mv: Variant = data.get("market_versions", {})
 	if saved_mv is Dictionary:
 		for key in (saved_mv as Dictionary):
@@ -392,14 +330,28 @@ func _primary_station_def(well_id: StringName) -> Variant:
 		return (stations as Array)[0]
 	return null
 
-## 远程操作者舰的生成点：优先在本井主要空间站对角外侧安全锚位（距站心 360px，泊位校验半径 220px 之外，
+## 入房与离泊使用相同锚位。按本井实际占用选择，避免另一井的加入次序或离泊复用造成叠船。
+func _station_exit(well: StringName, center: Vector2) -> Vector2:
+	var occupied: Array[Vector2] = []
+	for entry: Dictionary in _net_ships.values():
+		if entry.well == well and _ship_alive(entry.ship):
+			occupied.append(entry.ship.position)
+	var pos := center + UNDOCK_EXIT_OFFSET
+	var slot := 0
+	while occupied.any(func(p: Vector2) -> bool: return p.distance_to(pos) < 100.0):
+		slot += 1
+		pos.y = center.y + (-UNDOCK_EXIT_OFFSET.y if slot % 2 else UNDOCK_EXIT_OFFSET.y)
+		if slot % 2 == 0:
+			pos.x -= 144.0
+	return pos
+
+## 远程操作者舰的生成点：优先在本井主要空间站对角外侧安全锚位（泊位校验半径 220px 之外，
 ## 且避开站体碰撞包围盒、直线进站路径穿过站体间隙），来宾需正常飞行一小段并减速到靠泊速度内再发 dock 命令，
 ## 由权威端校验位置/速度/站点/泊位。
 func _default_spawn_position(well_id: StringName) -> Vector2:
 	var station: Variant = _primary_station_def(well_id)
 	if station != null:
-		var slot := _net_ships.size() % (SPAWN_OFFSETS as Array).size()
-		return _station_position_of(station) + (SPAWN_OFFSETS[slot] as Vector2)
+		return _station_exit(well_id, _station_position_of(station))
 	var host: Variant = _host_for(well_id)
 	var anchor: Vector2 = Vector2.ZERO
 	var found := false
@@ -814,14 +766,11 @@ func tick(_tick: int, _session: Variant) -> Array:
 			var r: RegionalState = state.governance.regions[w] as RegionalState
 			if r == null:
 				continue
-			var sig := {"version": int(r.version), "protect_trade": bool(r.protect_trade), "pending": _pending_count(r), "term": int(r.term)}
+			var sig := _policy_signature(r)
 			seen_now[w] = sig
-			if _policy_seen.is_empty():
-				continue
-			var prev: Dictionary = _policy_seen.get(w, {})
-			if prev.is_empty() or int(prev.version) != int(sig.version) or bool(prev.protect_trade) != bool(sig.protect_trade) or int(prev.pending) != int(sig.pending) or int(prev.term) != int(sig.term):
+			if not _policy_seen.is_empty() and _policy_seen.get(w) != sig:
 				events.append({"kind": &"policy_changed", "well": StringName(w),
-					"payload": {"well": StringName(w), "version": int(sig.version), "protect_trade": bool(sig.protect_trade), "pending": int(sig.pending), "term": int(sig.term), "holder": String(r.holder)}})
+					"payload": sig.merged({"well": StringName(w), "holder": String(r.holder)})})
 		_policy_seen = seen_now
 	return events
 
@@ -849,7 +798,7 @@ func _host_ship_row(ship: Variant, sid: StringName, well_id: StringName, viewer:
 	if operator_id.is_empty():
 		control = &"npc"
 	var alive: bool = not bool(ship.is_dead)
-	var row: Dictionary = existing.duplicate(true)
+	var row := existing
 	if row.is_empty():
 		row = {"id": sid, "name": String(ship.name), "class": &"fighter", "well": well_id, "station": &"",
 			"owner": operator_id, "operator": operator_id, "order_version": 0, "order_id": 0, "state": &"space"}
@@ -936,19 +885,15 @@ func well_snapshot(session: Variant, well_id: StringName, viewer: StringName) ->
 		"garrison_versions": _garrison_versions(), "room": {"name": room_name, "host": String(host_operator)}}
 	if defense == null or state == null:
 		return snap
-	var art := _well_art(well_id)
-	for key in art:
-		snap[key] = art[key]
-	for key in _market_snapshot(well_id, viewer):
-		snap[key] = _market_snapshot(well_id, viewer)[key]
-	for key in _policy_snapshot(well_id, viewer):
-		snap[key] = _policy_snapshot(well_id, viewer)[key]
+	snap.merge(_well_art(well_id), true)
+	snap.merge(_market_snapshot(well_id, viewer), true)
+	snap.merge(_policy_state_for_wells(state.governance.regions.keys()), true)
+	snap["pending_batches"] = _pending_batches_compact()
 	var rows: Dictionary = {}
 	var base: Dictionary = super.well_snapshot(session, well_id, viewer)
-	if base.get("ships", []) is Array:
-		for row in base.ships:
-			if row is Dictionary and row.has("id"):
-				rows[StringName(row.id)] = (row as Dictionary).duplicate(true)
+	# 基类为本次快照新建每一行，实际战场数据可直接写入。
+	for row in base.ships:
+		rows[row.id] = row
 	var viewer_ships: Array = []
 	if operators.has(viewer) and operators[viewer].get("ships", null) is Array:
 		viewer_ships = operators[viewer].ships
@@ -993,19 +938,6 @@ func well_snapshot(session: Variant, well_id: StringName, viewer: StringName) ->
 # ---------------------------------------------------------------------------
 # 业务命令：继承 military_order / garrison_update，扩展军令编辑与驻防增援（全部带目标版本）
 
-func _order_edit_state(order_id: int, org_id: StringName) -> Dictionary:
-	var next_id := int(defense.orders.next_id) if defense != null else 0
-	var org_version := 1
-	if defense != null and defense.orgs.has(org_id):
-		org_version = int(defense.orgs[org_id].get("version", 1))
-	var order_version := 0
-	if defense != null and order_id > 0:
-		var order: Dictionary = defense.order(order_id)
-		if not order.is_empty():
-			order_version = int(order.get("version", 0))
-	return {"next_order_id": next_id, "order_id": order_id, "order_version": order_version,
-		"org_version": org_version, "target_version_kind": "order_version"}
-
 func _reinforce_state(station_id: StringName) -> Dictionary:
 	var st: Dictionary = _garrison_state(station_id)
 	st["next_order_id"] = int(defense.orders.next_id) if defense != null else 0
@@ -1014,32 +946,23 @@ func _reinforce_state(station_id: StringName) -> Dictionary:
 
 func command_permission(operator: StringName, command: Dictionary, session: Variant) -> Dictionary:
 	var kind := StringName(String(command.get("kind", "")))
-	if kind == &"military_order" or kind == &"garrison_update":
-		return super.command_permission(operator, command, session)
-	if defense == null or state == null:
-		return {"ok": false, "code": "no_defense", "reason": "未绑定 UniverseState/RpgDefense"}
-	if not operators.has(operator):
-		return {"ok": false, "code": "forbidden", "reason": "操作者未登记舰队/驻地"}
+	var permission := super.command_permission(operator, command, session)
+	if not permission.ok or kind in [&"military_order", &"garrison_update"]:
+		return permission
 	var payload: Dictionary = command.get("payload", {}) if command.get("payload", {}) is Dictionary else {}
 	match kind:
 		&"military_order_edit":
-			if not _has_permission(operator, &"order"):
-				return {"ok": false, "code": "forbidden", "reason": "无军令权限"}
 			var order_id := int(payload.get("order_id", 0))
 			var order: Dictionary = defense.order(order_id)
 			if order.is_empty():
 				return {"ok": true, "code": "ok", "reason": ""}
 			var op_name := StringName(String(payload.get("op", "")))
-			var auth_kind := op_name
-			if op_name == &"append" or op_name == &"replace":
-				var segs: Variant = payload.get("segments", payload.get("segment", {}))
-				var first_seg: Dictionary = _first_segment(segs)
-				auth_kind = StringName(String(first_seg.get("kind", &"")))
-				if auth_kind.is_empty():
-					auth_kind = &"any"
+			# 追加和替换按规范化后的目标井逐段鉴权，不能套用当前段的井。
+			if op_name in [&"append", &"replace"]:
+				return permission
 			var seg_now: Dictionary = defense.orders.current_segment(order)
 			var well_id := StringName(String(seg_now.get("well", &"")))
-			var auth: Dictionary = Access.military_authority(state, StringName(order.get("org", &"")), operator, auth_kind, well_id)
+			var auth: Dictionary = Access.military_authority(state, StringName(order.get("org", &"")), operator, op_name, well_id)
 			if not bool(auth.get("ok", false)):
 				return {"ok": false, "code": String(auth.get("code", "forbidden")), "reason": String(auth.get("reason", "无军令权限"))}
 			return {"ok": true, "code": "ok", "reason": ""}
@@ -1152,47 +1075,18 @@ func command_apply(operator: StringName, command: Dictionary, session: Variant) 
 			var order_id := int(payload.get("order_id", 0))
 			var order: Dictionary = defense.order(order_id)
 			if order.is_empty():
-				return {"ok": false, "code": "unknown_order", "reason": "军令不存在", "state": _order_edit_state(order_id, &"")}
+				return {"ok": false, "code": "unknown_order", "reason": "军令不存在", "state": _order_state(&"", order_id)}
 			var org_id := StringName(order.get("org", &""))
 			var current_ver := int(order.get("version", 0))
 			if expected != current_ver:
 				return {"ok": false, "code": "version_conflict",
 					"reason": "军令 #%d 版本已变化：当前 v%d，提交 v%d" % [order_id, current_ver, expected],
-					"state": _order_edit_state(order_id, org_id)}
+					"state": _order_state(org_id, order_id)}
 			var op_name := StringName(String(payload.get("op", "")))
 			var options: Dictionary = payload.get("options", {}) if payload.get("options", {}) is Dictionary else {}
-			var res: Dictionary = {}
-			match op_name:
-				&"append":
-					var segs: Variant = payload.get("segments", null)
-					var spec_rows: Array = []
-					if segs is Array:
-						spec_rows = segs as Array
-					else:
-						spec_rows = [payload.get("segment", {})]
-					if spec_rows.is_empty():
-						res = {"ok": false, "code": "bad_payload", "reason": "缺少追加的任务段"}
-					for spec in spec_rows:
-						if not (spec is Dictionary):
-							res = {"ok": false, "code": "bad_payload", "reason": "任务段必须为字典"}
-							break
-						res = defense.append_segment(state, operator, order_id, spec, options)
-						if not bool(res.get("ok", false)):
-							break
-				&"replace":
-					var spec2: Variant = payload.get("segment", payload.get("segments", {}))
-					if spec2 is Array:
-						var arr2: Array = spec2
-						spec2 = arr2[0] if not arr2.is_empty() else {}
-					res = defense.replace_segment(state, operator, order_id, int(payload.get("index", -1)), spec2, options)
-				&"reorder":
-					res = defense.reorder_segment(state, operator, order_id, int(payload.get("from_index", -1)), int(payload.get("to_index", -1)))
-				&"withdraw":
-					res = defense.withdraw_order(state, operator, order_id, options)
-				_:
-					res = {"ok": false, "code": "unsupported_edit", "reason": "未知军令编辑操作：" + String(op_name)}
+			var res: Dictionary = defense.edit_order(state, operator, op_name, order_id, payload, options)
 			var order_after: Dictionary = defense.order(order_id)
-			var state_after := _order_edit_state(order_id, org_id)
+			var state_after := _order_state(org_id, order_id)
 			if not bool(res.get("ok", false)):
 				return {"ok": false, "code": String(res.get("code", "rejected")), "reason": String(res.get("reason", "")), "state": state_after}
 			var well_id := &""
@@ -1225,7 +1119,7 @@ func command_apply(operator: StringName, command: Dictionary, session: Variant) 
 			var delegate := StringName(req_after.get("delegate", &""))
 			var r_well := StringName(req_after.get("well", &""))
 			return {"ok": true, "code": "ok", "reason": String(rres.get("reason", "")),
-				"result": {"order_id": int(rres.get("order_id", 0)), "segment_id": String(rres.get("segment_id", "")),
+				"result": {"order_id": rres.order_id, "order_version": rres.order.version, "segment_id": String(rres.get("segment_id", "")),
 					"state": String(rres.get("state", "")), "eta_tick": int(rres.get("eta_tick", -1)),
 					"delegate": delegate, "state_after": st_after},
 				"state": st_after,
@@ -1243,40 +1137,27 @@ func _is_host_op(operator: StringName) -> bool:
 	return operators.has(operator) and bool((operators[operator] as Dictionary).get("host_player", false))
 
 func _operator_well(operator: StringName) -> StringName:
-	if not operators.has(operator):
-		return &""
-	var w := StringName(String((operators[operator] as Dictionary).get("well", &"")))
-	if w.is_empty() and _is_host_op(operator) and state != null:
-		w = StringName(state.current_well_id)
-	return w
+	if _is_host_op(operator) and state != null:
+		return state.current_well_id
+	return operators[operator].well if operators.has(operator) else &""
 
 func _operator_docked(operator: StringName) -> StringName:
-	if not operators.has(operator):
-		return &""
 	if _is_host_op(operator) and state != null:
-		return StringName(state.docked_station_id)
-	return StringName(String(operator_docked_station.get(operator, &"")))
+		return state.docked_station_id
+	return _guest_economy[operator].docked_station if _guest_economy.has(operator) else &""
 
 func _operator_berth(operator: StringName) -> int:
-	if not operators.has(operator):
-		return -1
-	if _is_host_op(operator):
-		return -1
-	if StringName(String(operator_docked_station.get(operator, &""))).is_empty():
-		return -1
-	return int(operator_berth.get(operator, -1))
+	return _guest_economy[operator].berth if _guest_economy.has(operator) else -1
 
 func _operator_wallet(operator: StringName) -> int:
 	if _is_host_op(operator) and state != null:
-		return int(state.credits)
-	return int(operator_wallets.get(operator, DEFAULT_GUEST_WALLET))
+		return state.credits
+	return _guest_economy[operator].wallet if _guest_economy.has(operator) else DEFAULT_GUEST_WALLET
 
 func _operator_cargo_map(operator: StringName) -> Dictionary:
 	if _is_host_op(operator) and state != null:
 		return state.cargo
-	if not operator_cargo.has(operator):
-		operator_cargo[operator] = {}
-	return operator_cargo[operator]
+	return _guest_economy[operator].cargo if _guest_economy.has(operator) else {}
 
 func _operator_cargo_qty(operator: StringName, commodity: StringName) -> int:
 	return int(_operator_cargo_map(operator).get(commodity, 0))
@@ -1284,19 +1165,10 @@ func _operator_cargo_qty(operator: StringName, commodity: StringName) -> int:
 func _operator_cargo_cap(operator: StringName) -> int:
 	if _is_host_op(operator) and state != null:
 		return int(state.cargo_capacity())
-	return int(operator_cargo_capacity.get(operator, DEFAULT_GUEST_CARGO_CAPACITY))
+	return _guest_economy[operator].cargo_capacity if _guest_economy.has(operator) else DEFAULT_GUEST_CARGO_CAPACITY
 
 func _operator_used_cargo(operator: StringName) -> int:
-	var map := _operator_cargo_map(operator)
-	var total := 0
-	for cid in map:
-		var q := int(map[cid])
-		if q <= 0:
-			continue
-		var def: Variant = state.commodities.get(cid) if state != null else null
-		var vol := int(def.cargo_volume) if def != null else 1
-		total += q * vol
-	return total
+	return state.cargo_volume(_operator_cargo_map(operator))
 
 func _operator_cargo_snapshot(operator: StringName) -> Dictionary:
 	var out := {}
@@ -1333,68 +1205,34 @@ func _bump_market_version(station: StringName, commodity: StringName) -> int:
 func _market_snapshot(well_id: StringName, operator: StringName) -> Dictionary:
 	var markets := {}
 	var versions := {}
-	if state != null and state.has_method("get_well"):
-		var well: Variant = state.get_well(well_id)
-		if well != null:
-			var stations: Variant = well.get("stations")
-			if stations is Array:
-				for st in (stations as Array):
-					if st == null:
-						continue
-					var sid := StringName(String(st.get("station_id")))
-					var market := state.market_for(sid) as StationMarketState
-					if market == null:
-						continue
-					var rows := {}
-					var cids: Array = market.entries.keys()
-					cids.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
-					for cid in cids:
-						var v := _market_version(sid, StringName(cid))
-						rows[String(cid)] = {"stock": market.stock_of(cid), "buy_price": market.buy_price(cid), "sell_price": market.sell_price(cid), "version": v}
-						versions[_market_key(sid, StringName(cid))] = v
-					markets[String(sid)] = rows
+	var well: GravityWellDef = state.get_well(well_id) if state else null
+	if well:
+		for station in well.stations:
+			if not station: continue
+			var sid := station.station_id
+			var market: StationMarketState = state.market_for(sid)
+			if not market: continue
+			var rows := {}
+			var cids := market.entries.keys()
+			cids.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
+			for cid in cids:
+				var v := _market_version(sid, cid)
+				rows[String(cid)] = {"stock": market.stock_of(cid), "buy_price": market.buy_price(cid), "sell_price": market.sell_price(cid), "version": v}
+				versions[_market_key(sid, cid)] = v
+			markets[String(sid)] = rows
 	return {"markets": markets, "market_versions": versions, "wallet": _operator_wallet(operator),
 		"cargo": _operator_cargo_snapshot(operator), "cargo_capacity": _operator_cargo_cap(operator),
 		"used_cargo": _operator_used_cargo(operator), "docked_station": String(_operator_docked(operator)),
 		"berth": _operator_berth(operator),
 		"clock_cycle": int(state.clock.cycle) if state != null else 0}
 
-func _pending_count(r: RegionalState) -> int:
-	var pending: Variant = r.get("pending")
-	if pending is Dictionary and (pending as Dictionary).get("items") is Dictionary:
-		var items: Dictionary = (pending as Dictionary).items
-		var total := 0
-		for key in items:
-			var arr: Variant = items[key]
-			if arr is Array:
-				total += (arr as Array).size()
-		return total
-	return 0
+func _policy_signature(r: RegionalState) -> Dictionary:
+	return {"version": r.version, "term": r.term, "protect_trade": r.protect_trade, "pending": r.pending_count()}
 
 func _policy_state_row(r: RegionalState) -> Dictionary:
-	return {"version": int(r.version), "term": int(r.term), "protect_trade": bool(r.protect_trade), "pending": _pending_count(r),
-		"holder": String(r.holder), "kind": "government" if int(r.kind) == int(RegionalState.Authority.GOVERNMENT) else "enterprise",
-		"tax_rate": int(r.tax_bps), "service_level": int(r.service)}
-
-func _policy_versions_all() -> Dictionary:
-	var out := {}
-	if state == null or state.governance == null:
-		return out
-	for w in state.governance.regions:
-		var r: RegionalState = state.governance.regions[w] as RegionalState
-		if r != null:
-			out[String(w)] = int(r.version)
-	return out
-
-func _policy_state_all() -> Dictionary:
-	var out := {}
-	if state == null or state.governance == null:
-		return out
-	for w in state.governance.regions:
-		var r: RegionalState = state.governance.regions[w] as RegionalState
-		if r != null:
-			out[String(w)] = _policy_state_row(r)
-	return out
+	return _policy_signature(r).merged({"holder": String(r.holder),
+		"kind": "government" if r.kind == RegionalState.Authority.GOVERNMENT else "enterprise",
+		"tax_rate": r.tax_bps, "service_level": r.service})
 
 func _pending_batches_compact() -> Array:
 	var out: Array = []
@@ -1417,17 +1255,7 @@ func _pending_batches_compact() -> Array:
 			"status": String((b as Dictionary).get("status", "")), "issuer": String((b as Dictionary).get("issuer", "")), "changes": changes})
 	return out
 
-func _policy_wells_of_changes(changes: Variant) -> Array:
-	var wells: Array = []
-	if changes is Array:
-		for c in (changes as Array):
-			if c is Dictionary and (c as Dictionary).has("well"):
-				var w := StringName(String((c as Dictionary).get("well", "")))
-				if not w.is_empty() and not wells.has(w):
-					wells.append(w)
-	return wells
-
-func _policy_aggregate_version(wells: Array) -> int:
+func policy_aggregate_version(wells: Array) -> int:
 	var total := 0
 	if state == null or state.governance == null:
 		return 0
@@ -1449,13 +1277,6 @@ func _policy_state_for_wells(wells: Array) -> Dictionary:
 			rows[String(w)] = _policy_state_row(r)
 	return {"policy_versions": versions, "policy_state": rows}
 
-func _policy_snapshot(_well_id: StringName, _operator: StringName) -> Dictionary:
-	return {"policy_versions": _policy_versions_all(), "policy_state": _policy_state_all(), "pending_batches": _pending_batches_compact()}
-
-## 供网关/测试查询当前政策聚合版本（受影响井 version 之和）与市场版本。
-func policy_aggregate_version(wells: Array) -> int:
-	return _policy_aggregate_version(wells)
-
 # ---------------------------------------------------------------------------
 # 来宾靠泊 / 离泊（权威校验实际舰船位置/速度/站点/泊位；房间配置不能指定停靠）
 
@@ -1464,7 +1285,7 @@ func _station_berth_in_use(station: StringName, berth: int) -> bool:
 		var op_id := StringName(String(op_key))
 		if _is_host_op(op_id):
 			continue
-		if StringName(String(operator_docked_station.get(op_id, &""))) == station and int(operator_berth.get(op_id, -1)) == berth:
+		if _operator_docked(op_id) == station and _operator_berth(op_id) == berth:
 			return true
 	return false
 
@@ -1582,8 +1403,8 @@ func _apply_dock(operator: StringName, payload: Dictionary) -> Dictionary:
 	_offline_since.erase(ship_id)
 	pending_inputs.erase(ship_id)
 	_set_ship_control(ship_id, &"docked")
-	operator_docked_station[operator] = station
-	operator_berth[operator] = berth
+	_guest_economy[operator].docked_station = station
+	_guest_economy[operator].berth = berth
 	_set_net_space_player(operator, well, false)
 	_native_space_players.erase(operator)
 	if operators.has(operator):
@@ -1607,7 +1428,7 @@ func _apply_undock(operator: StringName) -> Dictionary:
 	var well := _operator_well(operator)
 	var op: Dictionary = operators[operator]
 	var ship_id := StringName(op.get("ship", &""))
-	var exit_pos := _station_position(station) + UNDOCK_EXIT_OFFSET
+	var exit_pos := _station_exit(well, _station_position(station))
 	var docked_entry: Dictionary = _docked_ships.get(ship_id, {})
 	var entry: Dictionary = {}
 	var spawned: Variant = null
@@ -1664,8 +1485,8 @@ func _apply_undock(operator: StringName) -> Dictionary:
 	if entry.is_empty() or spawned == null:
 		return {"ok": false, "code": "spawn_failed", "reason": "离泊时无法生成舰船", "state": _dock_state(operator)}
 	_docked_ships.erase(ship_id)
-	operator_docked_station[operator] = &""
-	operator_berth[operator] = -1
+	_guest_economy[operator].docked_station = &""
+	_guest_economy[operator].berth = -1
 	op.control_mode = &"player"
 	_net_ships[ship_id] = entry
 	_set_ship_control(ship_id, &"player")
@@ -1696,124 +1517,76 @@ func _apply_market_trade(operator: StringName, payload: Dictionary, expected: in
 	var def := state.commodities.get(commodity) as CommodityDef
 	if market == null or def == null or not market.has_commodity(commodity):
 		return {"ok": false, "code": "bad_payload", "reason": "站点未挂牌该商品", "state": _market_state(station, commodity)}
+	# 权威会话在同一 tick 紧接 command_permission 执行，井和实际泊位已复核。
 	var st_well := StringName(state.station_well(station))
-	if _operator_well(operator) != st_well:
-		return {"ok": false, "code": "wrong_well", "reason": "只能在本井空间站交易（当前井 %s，站点井 %s）" % [String(_operator_well(operator)), String(st_well)], "state": _market_state(station, commodity)}
-	if _operator_docked(operator) != station:
-		return {"ok": false, "code": "not_docked", "reason": "须停靠在目标空间站才能交易", "state": _market_state(station, commodity)}
 	var current := _market_version(station, commodity)
 	if expected != current:
 		return {"ok": false, "code": "version_conflict", "reason": "市场版本已变化：当前 v%d，提交 v%d" % [current, expected], "state": _market_state(station, commodity)}
-	var host_op := _is_host_op(operator)
-	if side == "buy":
-		var stock := market.stock_of(commodity)
-		if stock < qty:
-			var code_buy := "sold_out" if stock <= 0 else "insufficient_stock"
-			return {"ok": false, "code": code_buy, "reason": "站点库存不足（剩余 %d，需要 %d）" % [stock, qty], "state": _market_state(station, commodity)}
-		if host_op:
-			var res: Dictionary = PlayerMarketTrade.buy_commodity(state, station, commodity, qty)
-			if not bool(res.get("ok", false)):
-				var reason := String(res.get("reason", "购买失败"))
-				var code := "rejected"
-				if reason.contains("库存不足"):
-					code = "sold_out" if stock <= 0 else "insufficient_stock"
-				elif reason.contains("货舱"):
-					code = "cargo_full"
-				elif reason.contains("信用点"):
-					code = "insufficient_credits"
-				return {"ok": false, "code": code, "reason": reason, "state": _market_state(station, commodity)}
-			var ver := _bump_market_version(station, commodity)
-			var st_after := _market_state(station, commodity)
-			return {"ok": true, "code": "ok", "reason": "",
-				"result": {"side": "buy", "station": station, "commodity": commodity, "quantity": qty, "spent": int(res.get("spent", 0)),
-					"ref": String(res.get("ref", "")), "wallet": int(state.credits), "cargo": _operator_cargo_snapshot(operator),
-					"market_version": ver, "stock_after": int(st_after.stock)},
-				"state": st_after,
-				"events": [{"kind": &"market_trade", "well": st_well, "payload": {"station": station, "commodity": commodity, "side": "buy",
-					"quantity": qty, "total": int(res.get("spent", 0)), "operator": operator, "actor": operator, "market_version": ver,
-					"stock_after": int(st_after.stock), "ref": String(res.get("ref", ""))}}]}
-		var need_vol := qty * maxi(1, int(def.cargo_volume))
-		var cap := _operator_cargo_cap(operator)
-		var used := _operator_used_cargo(operator)
-		if used + need_vol > cap:
-			return {"ok": false, "code": "cargo_full", "reason": "货舱剩余空间不足（已用 %d/%d，需要 %d）" % [used, cap, need_vol], "state": _market_state(station, commodity)}
-		var preview_cost := int(market.preview_trade(commodity, qty, true).total)
-		var wallet := _operator_wallet(operator)
-		if preview_cost > wallet:
-			return {"ok": false, "code": "insufficient_credits", "reason": "信用点不足（需要 %d，持有 %d）" % [preview_cost, wallet], "state": _market_state(station, commodity)}
-		var spent := market.execute_buy(commodity, qty)
-		operator_wallets[operator] = wallet - spent
-		var cmap := _operator_cargo_map(operator)
-		cmap[commodity] = int(cmap.get(commodity, 0)) + qty
-		var ver2 := _bump_market_version(station, commodity)
-		var st_after2 := _market_state(station, commodity)
-		var ref := "net-buy/%s/%s/%s/%d" % [String(operator), String(station), String(commodity), ver2]
-		return {"ok": true, "code": "ok", "reason": "",
-			"result": {"side": "buy", "station": station, "commodity": commodity, "quantity": qty, "spent": spent, "ref": ref,
-				"wallet": int(operator_wallets[operator]), "cargo": _operator_cargo_snapshot(operator), "market_version": ver2,
-				"stock_after": int(st_after2.stock)},
-			"state": st_after2,
-			"events": [{"kind": &"market_trade", "well": st_well, "payload": {"station": station, "commodity": commodity, "side": "buy",
-				"quantity": qty, "total": spent, "operator": operator, "actor": operator, "market_version": ver2,
-				"stock_after": int(st_after2.stock), "ref": ref}}]}
-	var owned := _operator_cargo_qty(operator, commodity)
-	if owned < qty:
-		return {"ok": false, "code": "insufficient_cargo", "reason": "货舱内数量不足（持有 %d，需要 %d）" % [owned, qty], "state": _market_state(station, commodity)}
-	if host_op:
-		if qty > PlayerMarketTrade.sell_limit(state, station, commodity):
-			return {"ok": false, "code": "cargo_blocked", "reason": "燃料原料仓位不足（已预留在途货物）", "state": _market_state(station, commodity)}
-		var res2: Dictionary = PlayerMarketTrade.sell_commodity(state, station, commodity, qty, [], UniverseState.SaleIntent.MARKET)
-		if not bool(res2.get("ok", false)):
-			return {"ok": false, "code": "rejected", "reason": String(res2.get("reason", "出售失败")), "state": _market_state(station, commodity)}
-		var ver3 := _bump_market_version(station, commodity)
-		var st_after3 := _market_state(station, commodity)
-		return {"ok": true, "code": "ok", "reason": "",
-			"result": {"side": "sell", "station": station, "commodity": commodity, "quantity": qty, "gain": int(res2.get("gain", 0)),
-				"gross": int(res2.get("gross", 0)), "tax": int(res2.get("tax", 0)), "ref": String(res2.get("ref", "")),
-				"wallet": int(state.credits), "cargo": _operator_cargo_snapshot(operator), "market_version": ver3, "stock_after": int(st_after3.stock)},
-			"state": st_after3,
-			"events": [{"kind": &"market_trade", "well": st_well, "payload": {"station": station, "commodity": commodity, "side": "sell",
-				"quantity": qty, "total": int(res2.get("gain", 0)), "operator": operator, "actor": operator, "market_version": ver3,
-				"stock_after": int(st_after3.stock), "ref": String(res2.get("ref", ""))}}]}
-	var allowed := owned
-	if FreightRoutes.bounded_material(commodity):
-		allowed = mini(owned, FreightRoutes.material_room(state, market, commodity))
-	if qty > allowed:
-		return {"ok": false, "code": "cargo_blocked", "reason": "燃料原料仓位不足（已预留在途货物，可卖 %d）" % allowed, "state": _market_state(station, commodity)}
-	var quote := market.preview_trade(commodity, qty, false)
-	var gain := int(quote.total)
-	market.execute_sell(commodity, qty)
-	var cmap2 := _operator_cargo_map(operator)
-	var left := int(cmap2.get(commodity, 0)) - qty
-	if left <= 0:
-		cmap2.erase(commodity)
+	var result: Dictionary
+	if _is_host_op(operator):
+		var quote: Variant = payload.get("expected_quote", [])
+		if not quote is Array:
+			return {"ok": false, "code": "bad_payload", "reason": "交易报价格式无效"}
+		result = PlayerMarketTrade.market_trade(state, station, commodity, side, qty, quote)
 	else:
-		cmap2[commodity] = left
-	operator_wallets[operator] = _operator_wallet(operator) + gain
-	var ver4 := _bump_market_version(station, commodity)
-	var st_after4 := _market_state(station, commodity)
-	var ref2 := "net-sell/%s/%s/%s/%d" % [String(operator), String(station), String(commodity), ver4]
-	return {"ok": true, "code": "ok", "reason": "",
-		"result": {"side": "sell", "station": station, "commodity": commodity, "quantity": qty, "gain": gain, "gross": gain, "tax": 0,
-			"ref": ref2, "wallet": int(operator_wallets[operator]), "cargo": _operator_cargo_snapshot(operator), "market_version": ver4,
-			"stock_after": int(st_after4.stock)},
-		"state": st_after4,
-		"events": [{"kind": &"market_trade", "well": st_well, "payload": {"station": station, "commodity": commodity, "side": "sell",
-			"quantity": qty, "total": gain, "operator": operator, "actor": operator, "market_version": ver4,
-			"stock_after": int(st_after4.stock), "ref": ref2}}]}
+		result = _guest_trade(_guest_economy[operator], market, commodity, qty, side == "buy")
+	if not result.ok:
+		return {"ok": false, "code": result.get("code", "rejected"), "reason": result.reason, "state": _market_state(station, commodity)}
+	var detail := {"spent": result.spent} if side == "buy" else {"gain": result.gain, "gross": result.gross, "tax": result.tax}
+	if result.has("ref"):
+		detail.ref = result.ref
+	return _market_trade_receipt(operator, st_well, station, commodity, side, qty, detail)
+
+## 来宾共用市场校验和库存，独立结算，不向房主的账本、税款或任务写入交易。
+func _guest_trade(account: Dictionary, market: StationMarketState, item: StringName, qty: int, buying: bool) -> Dictionary:
+	var owned := int(account.cargo.get(item, 0))
+	if buying:
+		var free := int(account.cargo_capacity) - int(state.cargo_volume(account.cargo))
+		var quote := PlayerMarketTrade.check_purchase(state, market.station_id, item, qty, free, account.wallet)
+		if not quote.ok:
+			return quote
+		var spent := market.execute_buy(item, qty)
+		account.wallet -= spent
+		account.cargo[item] = owned + qty
+		return {"ok": true, "spent": spent}
+	var sale := PlayerMarketTrade.check_sale(state, market, item, qty, owned)
+	if not sale.ok:
+		return sale
+	var gain := market.execute_sell(item, qty)
+	PlayerMarketTrade.remove_cargo(account.cargo, item, qty)
+	account.wallet += gain
+	return {"ok": true, "gain": gain, "gross": gain, "tax": 0}
+
+
+func _market_trade_receipt(operator: StringName, well: StringName, station: StringName, commodity: StringName,
+		side: String, quantity: int, result: Dictionary) -> Dictionary:
+	var version := _bump_market_version(station, commodity)
+	var market_state := _market_state(station, commodity)
+	var ref := String(result.get("ref", "net-%s/%s/%s/%s/%d" % [side, operator, station, commodity, version]))
+	var trade := {"station": station, "commodity": commodity, "side": side, "quantity": quantity,
+		"market_version": version, "stock_after": int(market_state.stock), "ref": ref}
+	result.merge(trade)
+	result["wallet"] = _operator_wallet(operator)
+	result["cargo"] = _operator_cargo_snapshot(operator)
+	result["used_cargo"] = _operator_used_cargo(operator)
+	var event := trade.merged({"operator": operator, "actor": operator, "total": result.get("spent" if side == "buy" else "gain", 0)})
+	return {"ok": true, "code": "ok", "reason": "", "result": result, "state": market_state,
+		"events": [{"kind": &"market_trade", "well": well, "payload": event}]}
+
 
 func _apply_policy_batch_submit(operator: StringName, command: Dictionary, payload: Dictionary, expected: int) -> Dictionary:
 	var gov := StringName(String(payload.get("government", "")))
 	var changes: Variant = payload.get("changes", [])
 	if gov.is_empty() or not (changes is Array) or (changes as Array).is_empty():
 		return {"ok": false, "code": "bad_payload", "reason": "政策命令缺少 government 或 changes"}
-	var wells := _policy_wells_of_changes(changes)
+	var wells := RpgPolicyBook.affected_wells(changes)
 	if wells.is_empty():
 		return {"ok": false, "code": "bad_payload", "reason": "政策改动项格式无效"}
-	var agg := _policy_aggregate_version(wells)
+	var agg := policy_aggregate_version(wells)
 	if expected != agg:
 		return {"ok": false, "code": "version_conflict", "reason": "政策版本已变化：当前 v%d，提交 v%d" % [agg, expected], "state": _policy_state_for_wells(wells)}
-	var base_versions_in: Variant = payload.get("base_versions", null)
+	var opts_in: Dictionary = payload.options if payload.get("options") is Dictionary else {}
+	var base_versions_in: Variant = payload.get("base_versions", opts_in.get("base_versions"))
 	if base_versions_in is Dictionary:
 		for w in wells:
 			var r: RegionalState = state.governance.region(StringName(String(w))) as RegionalState
@@ -1823,15 +1596,9 @@ func _apply_policy_batch_submit(operator: StringName, command: Dictionary, paylo
 				return {"ok": false, "code": "version_conflict",
 					"reason": "井 %s 政策版本已变化：当前 v%d，提交 v%d" % [String(w), int(r.version), int((base_versions_in as Dictionary)[String(w)])],
 					"state": _policy_state_for_wells(wells)}
-	var opts_in: Dictionary = payload.get("options", {}) if payload.get("options", {}) is Dictionary else {}
-	var opts := {"effective_cycle": int(opts_in.get("effective_cycle", int(state.clock.cycle) + 1)),
-		"reason": String(opts_in.get("reason", "")), "source": "net_gateway"}
-	var base_now := {}
-	for w in wells:
-		var r2: RegionalState = state.governance.region(StringName(String(w))) as RegionalState
-		if r2 != null:
-			base_now[String(w)] = int(r2.version)
-	opts["base_versions"] = base_now
+	var opts := {"reason": String(opts_in.get("reason", "")), "source": "net_gateway"}
+	if opts_in.has("effective_cycle"):
+		opts["effective_cycle"] = int(opts_in.effective_cycle)
 	var cid := String(command.get("command_id", ""))
 	if not cid.is_empty():
 		opts["command_id"] = "net:" + cid
@@ -1882,14 +1649,12 @@ func _apply_policy_batch_withdraw(operator: StringName, payload: Dictionary, exp
 	var book: Variant = state.governance.policy_book(state)
 	var batch: Dictionary = book.find_batch(batch_id) if book != null else {}
 	if batch.is_empty() or StringName(String(batch.get("government", ""))) != gov:
-		return {"ok": false, "code": "unknown_batch", "reason": "政策批次不存在", "state": _policy_state_all()}
-	var wells: Array = []
-	for w in batch.get("wells", []):
-		wells.append(StringName(String(w)))
+		return {"ok": false, "code": "unknown_batch", "reason": "政策批次不存在", "state": _policy_state_for_wells(state.governance.regions.keys())}
+	var wells := RpgPolicyBook.batch_wells(batch)
 	var state_now := _policy_state_for_wells(wells)
 	if String(batch.get("status", "")) != "pending":
 		return {"ok": false, "code": "not_pending", "reason": "批次已不是待生效状态（当前 %s）" % String(batch.get("status", "")), "state": state_now}
-	var agg := _policy_aggregate_version(wells)
+	var agg := policy_aggregate_version(wells)
 	if expected != agg:
 		return {"ok": false, "code": "version_conflict", "reason": "政策版本已变化：当前 v%d，提交 v%d" % [agg, expected], "state": state_now}
 	var reason := String(payload.get("reason", ""))
@@ -1897,7 +1662,7 @@ func _apply_policy_batch_withdraw(operator: StringName, payload: Dictionary, exp
 	var state_after := _policy_state_for_wells(wells)
 	if not bool(res.get("ok", false)):
 		var rsn := String(res.get("reason", "撤回失败"))
-		return {"ok": false, "code": "forbidden" if rsn.contains("无权") else "rejected", "reason": rsn, "state": state_after}
+		return {"ok": false, "code": res.get("code", "rejected"), "reason": rsn, "state": state_after}
 	var events: Array = []
 	for w in wells:
 		events.append({"kind": &"policy_batch_withdrawn", "well": w,

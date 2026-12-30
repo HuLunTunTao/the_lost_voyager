@@ -590,13 +590,135 @@ func _fleet_of(state_obj: Object) -> Variant:
 
 
 func _reconcile(host: Variant, s: Variant, wid: int, layer: int, allow_materialize: bool, pull_pose: bool) -> void:
+	# 物理层只查本井名册；L3 与旧运行时沿用逐舰查询，空名册也算有效批次。
+	var facts: Variant = null
 	var w: Variant = runtime()
 	if layer <= 2 and w != null and w.has_method(&"well_managed_facts"):
-		var raw: Variant = w.call(&"well_managed_facts", host.get("well_id"))
-		if raw is Dictionary:
-			_reconcile_physical_facts(host, s, wid, layer, allow_materialize, pull_pose, raw as Dictionary)
-			return
-	_reconcile_legacy(host, s, wid, layer, allow_materialize, pull_pose)
+		facts = w.call(&"well_managed_facts", host.get("well_id"))
+	var state_obj := s as Object
+	var fleet: Variant = _fleet_of(state_obj)
+	var fleet_ships: Variant = fleet.get("ships") if fleet != null else null
+	var defense: Variant = state_obj.get("defense")
+	var defense_ships: Variant = defense.get("ships") if defense != null and defense is Object else null
+	var batch := facts is Dictionary
+	var active: Dictionary = {}
+	if batch:
+		active = _facts_rows(facts as Dictionary)
+		_active_keys[String(host.get("well_id"))] = active
+	var existing: Dictionary = {}
+	var ships: Array = host.call(&"ships")
+	for item: Variant in ships:
+		if not is_instance_valid(item):
+			continue
+		var ship := item as Ship
+		if ship == null:
+			continue
+		var role := StringName(ship.get_meta(&"battle_role", &""))
+		var key := _Scope.entity_id_of(ship)
+		if not key.is_empty():
+			existing[key] = ship
+		if ship.is_dead:
+			continue
+		if role != &"convoy" and role != &"defense" and role != &"pirate":
+			continue
+		var row: Variant = active.get(key, null)
+		if role == &"convoy":
+			var c: ConvoyState = null
+			if fleet_ships is Dictionary and (fleet_ships as Dictionary).has(key):
+				c = (fleet_ships as Dictionary)[key] as ConvoyState
+			if c == null:
+				_remove_host_ship(host, ship, null)
+				existing.erase(key)
+				continue
+			var info: Dictionary = {}
+			if not batch or row == null:
+				info = _ship_info("convoy:%s" % String(key))
+				if not batch and _flying_in_well(info, wid):
+					row = info
+			if row == null:
+				# 未登记的本地在航商船仍由 ConvoyTraffic 管理。
+				var managed := bool(runtime().call(&"manages_convoy", key))
+				if info.is_empty() and not managed and c.airborne():
+					continue
+				_remove_host_ship(host, ship, c)
+				existing.erase(key)
+				continue
+			c.physical = true
+		else:
+			var row_def: Dictionary = {}
+			if defense_ships is Dictionary and (defense_ships as Dictionary).has(key):
+				row_def = (defense_ships as Dictionary)[key] as Dictionary
+			var st := StringName(row_def.get("state", &""))
+			if not batch:
+				var info2 := _ship_info("defense:%s" % String(key))
+				if _flying_in_well(info2, wid):
+					row = info2
+			if row_def.is_empty() or st in [&"destroyed", &"lost", &"surrender", &"disabled"] or row == null:
+				_remove_host_ship(host, ship, null)
+				existing.erase(key)
+				continue
+		if pull_pose:
+			var rd := row as Dictionary
+			ship.position = Vector2(float(rd.get("x", 0.0)), float(rd.get("y", 0.0)))
+			ship.velocity = Vector2(float(rd.get("vx", 0.0)), float(rd.get("vy", 0.0)))
+	if not allow_materialize or layer > 2:
+		return
+	if batch:
+		for raw_key: Variant in active.keys():
+			var row2: Dictionary = active[raw_key]
+			var role2 := StringName(row2.get("role", &""))
+			if role2 != &"convoy" and role2 != &"defense" and role2 != &"pirate":
+				continue
+			var ship_key := StringName(String(raw_key))
+			if existing.has(ship_key):
+				continue
+			if role2 == &"convoy":
+				var c2: ConvoyState = null
+				if fleet_ships is Dictionary and (fleet_ships as Dictionary).has(ship_key):
+					c2 = (fleet_ships as Dictionary)[ship_key] as ConvoyState
+				if c2 == null:
+					continue
+				_spawn_convoy_ship(host, s, c2, row2)
+			else:
+				var row3: Dictionary = {}
+				if defense_ships is Dictionary and (defense_ships as Dictionary).has(ship_key):
+					row3 = (defense_ships as Dictionary)[ship_key] as Dictionary
+				if row3.is_empty():
+					continue
+				var st3 := StringName(row3.get("state", &""))
+				if st3 in [&"destroyed", &"lost", &"surrender", &"disabled"]:
+					continue
+				_spawn_defense_ship(host, s, ship_key, row3, row2)
+		return
+	if fleet_ships is Dictionary:
+		for raw_id: Variant in (fleet_ships as Dictionary).keys():
+			var c2 := (fleet_ships as Dictionary)[raw_id] as ConvoyState
+			if c2 == null:
+				continue
+			var key2 := StringName(String(raw_id))
+			if existing.has(key2):
+				continue
+			var info3 := _ship_info("convoy:%s" % String(raw_id))
+			if not _flying_in_well(info3, wid):
+				continue
+			var spawned := _spawn_convoy_ship(host, s, c2, info3)
+			if spawned != null:
+				existing[key2] = spawned
+	if defense_ships is Dictionary:
+		for raw_sid: Variant in (defense_ships as Dictionary).keys():
+			var sid := StringName(String(raw_sid))
+			if existing.has(sid):
+				continue
+			var row2: Dictionary = (defense_ships as Dictionary)[raw_sid] as Dictionary
+			var st2 := StringName(row2.get("state", &""))
+			if st2 in [&"destroyed", &"lost", &"surrender", &"disabled"]:
+				continue
+			var info4 := _ship_info("defense:%s" % String(raw_sid))
+			if not _flying_in_well(info4, wid):
+				continue
+			var spawned2 := _spawn_defense_ship(host, s, sid, row2, info4)
+			if spawned2 != null:
+				existing[sid] = spawned2
 
 
 ## 按井批量事实行：keys/roles/x/y/vx/vy 并行数组 -> host 实体键到行（player:<id> 归一为 player）。
@@ -637,186 +759,6 @@ func _facts_rows(facts: Dictionary) -> Dictionary:
 			row["vy"] = float(vys[i])
 		rows[host_key] = row
 	return rows
-
-
-## 物理层按井活动名册对齐：只处理该井实际在航船，不扫全世界商船/防务。
-func _reconcile_physical_facts(host: Variant, s: Variant, wid: int, layer: int,
-		allow_materialize: bool, pull_pose: bool, facts: Dictionary) -> void:
-	var state_obj := s as Object
-	var fleet: Variant = _fleet_of(state_obj)
-	var fleet_ships: Variant = fleet.get("ships") if fleet != null else null
-	var defense: Variant = state_obj.get("defense")
-	var defense_ships: Variant = defense.get("ships") if defense != null and defense is Object else null
-	var active := _facts_rows(facts)
-	_active_keys[String(host.get("well_id"))] = active
-	var existing: Dictionary = {}
-	var ships: Array = host.call(&"ships")
-	for item: Variant in ships:
-		if not is_instance_valid(item):
-			continue
-		var ship := item as Ship
-		if ship == null:
-			continue
-		var role := StringName(ship.get_meta(&"battle_role", &""))
-		var key := _Scope.entity_id_of(ship)
-		if not key.is_empty():
-			existing[key] = ship
-		if ship.is_dead:
-			continue
-		if role != &"convoy" and role != &"defense" and role != &"pirate":
-			continue
-		var row: Variant = active.get(key, null)
-		if role == &"convoy":
-			var c: ConvoyState = null
-			if fleet_ships is Dictionary and (fleet_ships as Dictionary).has(key):
-				c = (fleet_ships as Dictionary)[key] as ConvoyState
-			if c == null:
-				_remove_host_ship(host, ship, null)
-				existing.erase(key)
-				continue
-			if row == null:
-				# 未由原生世界接管的旧路径商船（世界权威关闭或测试后加船未登记）由 ConvoyTraffic 本地管理，桥不回收。
-				var info := _ship_info("convoy:%s" % String(key))
-				var managed := bool(runtime().call(&"manages_convoy", key))
-				if info.is_empty() and not managed and c.airborne():
-					continue
-				_remove_host_ship(host, ship, c)
-				existing.erase(key)
-				continue
-			if pull_pose:
-				var rd := row as Dictionary
-				ship.position = Vector2(float(rd.get("x", 0.0)), float(rd.get("y", 0.0)))
-				ship.velocity = Vector2(float(rd.get("vx", 0.0)), float(rd.get("vy", 0.0)))
-			c.physical = true
-		else:
-			var row_def: Dictionary = {}
-			if defense_ships is Dictionary and (defense_ships as Dictionary).has(key):
-				row_def = (defense_ships as Dictionary)[key] as Dictionary
-			var st := StringName(row_def.get("state", &""))
-			if row_def.is_empty() or st in [&"destroyed", &"lost", &"surrender", &"disabled"] or row == null:
-				_remove_host_ship(host, ship, null)
-				existing.erase(key)
-				continue
-			if pull_pose:
-				var rd2 := row as Dictionary
-				ship.position = Vector2(float(rd2.get("x", 0.0)), float(rd2.get("y", 0.0)))
-				ship.velocity = Vector2(float(rd2.get("vx", 0.0)), float(rd2.get("vy", 0.0)))
-	if not allow_materialize or layer > 2:
-		return
-	for raw_key: Variant in active.keys():
-		var row2: Dictionary = active[raw_key]
-		var role2 := StringName(row2.get("role", &""))
-		if role2 != &"convoy" and role2 != &"defense" and role2 != &"pirate":
-			continue
-		var ship_key := StringName(String(raw_key))
-		if existing.has(ship_key):
-			continue
-		if role2 == &"convoy":
-			var c2: ConvoyState = null
-			if fleet_ships is Dictionary and (fleet_ships as Dictionary).has(ship_key):
-				c2 = (fleet_ships as Dictionary)[ship_key] as ConvoyState
-			if c2 == null:
-				continue
-			_spawn_convoy_ship(host, s, c2, row2)
-		else:
-			var row3: Dictionary = {}
-			if defense_ships is Dictionary and (defense_ships as Dictionary).has(ship_key):
-				row3 = (defense_ships as Dictionary)[ship_key] as Dictionary
-			if row3.is_empty():
-				continue
-			var st3 := StringName(row3.get("state", &""))
-			if st3 in [&"destroyed", &"lost", &"surrender", &"disabled"]:
-				continue
-			_spawn_defense_ship(host, s, ship_key, row3, row2)
-
-
-## 兼容回退/ L3 休眠对齐：沿用逐舰原生 ship_info，但用一次宿主名册映射避免 O(船数²) 查找。
-func _reconcile_legacy(host: Variant, s: Variant, wid: int, layer: int, allow_materialize: bool, pull_pose: bool) -> void:
-	var state_obj := s as Object
-	var fleet: Variant = _fleet_of(state_obj)
-	var fleet_ships: Variant = fleet.get("ships") if fleet != null else null
-	var defense: Variant = state_obj.get("defense")
-	var defense_ships: Variant = defense.get("ships") if defense != null and defense is Object else null
-	var existing: Dictionary = {}
-	var ships: Array = host.call(&"ships")
-	for item: Variant in ships:
-		if not is_instance_valid(item):
-			continue
-		var ship := item as Ship
-		if ship == null:
-			continue
-		var key := _Scope.entity_id_of(ship)
-		if not key.is_empty():
-			existing[key] = ship
-		if ship.is_dead:
-			continue
-		var role := StringName(ship.get_meta(&"battle_role", &""))
-		if role == &"convoy":
-			var c: ConvoyState = null
-			if fleet_ships is Dictionary and (fleet_ships as Dictionary).has(key):
-				c = (fleet_ships as Dictionary)[key] as ConvoyState
-			if c == null:
-				_remove_host_ship(host, ship, null)
-				existing.erase(key)
-				continue
-			var info := _ship_info("convoy:%s" % String(key))
-			if not _flying_in_well(info, wid):
-				# 未由原生世界接管的旧路径商船（世界权威关闭或测试后加船未登记）由 ConvoyTraffic 本地管理，桥不回收。
-				var managed := bool(runtime().call(&"manages_convoy", key))
-				if info.is_empty() and not managed and c.airborne():
-					continue
-				_remove_host_ship(host, ship, c)
-				existing.erase(key)
-				continue
-			if pull_pose:
-				ship.position = Vector2(float(info.get("x", 0.0)), float(info.get("y", 0.0)))
-				ship.velocity = Vector2(float(info.get("vx", 0.0)), float(info.get("vy", 0.0)))
-			c.physical = true
-		elif role == &"defense" or role == &"pirate":
-			var row: Dictionary = {}
-			if defense_ships is Dictionary and (defense_ships as Dictionary).has(key):
-				row = (defense_ships as Dictionary)[key] as Dictionary
-			var st := StringName(row.get("state", &""))
-			var info2 := _ship_info("defense:%s" % String(key))
-			if row.is_empty() or st in [&"destroyed", &"lost", &"surrender", &"disabled"] or not _flying_in_well(info2, wid):
-				_remove_host_ship(host, ship, null)
-				existing.erase(key)
-				continue
-			if pull_pose:
-				ship.position = Vector2(float(info2.get("x", 0.0)), float(info2.get("y", 0.0)))
-				ship.velocity = Vector2(float(info2.get("vx", 0.0)), float(info2.get("vy", 0.0)))
-	# 2) 缺失的托管实体：仅在物理层 0/1/2 生成真实舰船（L3 不生成，由原生航迹推进）。
-	if not allow_materialize or layer > 2:
-		return
-	if fleet_ships is Dictionary:
-		for raw_id: Variant in (fleet_ships as Dictionary).keys():
-			var c2 := (fleet_ships as Dictionary)[raw_id] as ConvoyState
-			if c2 == null:
-				continue
-			var key2 := StringName(String(raw_id))
-			if existing.has(key2):
-				continue
-			var info3 := _ship_info("convoy:%s" % String(raw_id))
-			if not _flying_in_well(info3, wid):
-				continue
-			var spawned := _spawn_convoy_ship(host, s, c2, info3)
-			if spawned != null:
-				existing[key2] = spawned
-	if defense_ships is Dictionary:
-		for raw_sid: Variant in (defense_ships as Dictionary).keys():
-			var sid := StringName(String(raw_sid))
-			if existing.has(sid):
-				continue
-			var row2: Dictionary = (defense_ships as Dictionary)[raw_sid] as Dictionary
-			var st2 := StringName(row2.get("state", &""))
-			if st2 in [&"destroyed", &"lost", &"surrender", &"disabled"]:
-				continue
-			var info4 := _ship_info("defense:%s" % String(raw_sid))
-			if not _flying_in_well(info4, wid):
-				continue
-			var spawned2 := _spawn_defense_ship(host, s, sid, row2, info4)
-			if spawned2 != null:
-				existing[sid] = spawned2
 
 
 func _remove_host_ship(host: Variant, ship: Ship, convoy: ConvoyState) -> void:

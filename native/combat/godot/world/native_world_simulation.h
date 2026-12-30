@@ -73,6 +73,7 @@ public:
 	int32_t set_hostility(int64_t token, int64_t org_a, int64_t org_b, bool hostile);
 	int32_t set_well_danger(int64_t token, int64_t well_id, bool danger);
 	bool is_hostile(int64_t org_a, int64_t org_b) const;
+	godot::PackedInt64Array hostile_pairs() const;
 
 	// 调船与推进
 	int32_t order_move_to_station(int64_t token, int64_t ship_id, int64_t station_id, int64_t task_id = 0,

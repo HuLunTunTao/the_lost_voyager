@@ -54,6 +54,14 @@ func _init(id: StringName, control: StringName, bps: int) -> void:
 	tax_bps = bps
 	open_period(0,0)
 
+func pending_count() -> int:
+	var total := 0
+	var items: Variant = pending.get("items")
+	if items is Dictionary:
+		for key in items:
+			if items[key] is Array: total += items[key].size()
+	return total
+
 func open_period(cycle: int, balance: int) -> void:
 	activity = {"cycle":cycle,"opening":balance,"sales":0,"units":0,"arrivals":0,"gross":0,
 		"tax":0,"share":0,"retained":0,"cost":0,"procurement_reserved":0,"procurement_refund":0,

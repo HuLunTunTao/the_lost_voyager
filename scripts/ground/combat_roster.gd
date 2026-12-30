@@ -44,7 +44,6 @@ var _combat_cells: Dictionary = {}
 var _pending_transforms: Dictionary = {}
 var _pending_states: Dictionary = {}
 var _order_counter := 0
-var _spatial_revision: int = 0
 
 
 ## 候选查询只有原生索引。类缺失或协议外范围直接失败，不扫描脚本网格。
@@ -494,7 +493,6 @@ func _clear_index() -> void:
 
 
 func _mark_index_changed() -> void:
-	_spatial_revision += 1
 	if detailed_stats_enabled:
 		query_stats["index_updates"] += 1
 

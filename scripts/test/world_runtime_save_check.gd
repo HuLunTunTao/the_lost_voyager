@@ -9,8 +9,8 @@ const WorldRuntime := preload("res://scripts/rpg/world_runtime.gd")
 
 
 func _run() -> void:
-	check(CivilFields.audit_registry(RpgSaveGraph.new().SCHEMA).is_empty(),
-		"存档权属审计通过（protect_trade / defense / trade_policy / world）")
+	var errors := CivilFields.audit_registry(RpgSaveGraph.new().SCHEMA)
+	check(errors.is_empty(), "存档权属审计（protect_trade / defense / trade_policy / world）：" + "; ".join(errors))
 	var s := UniverseState.create_new()
 	check(s.world != null and s.world is WorldRuntime, "UniverseState 注入 RpgWorldRuntime")
 	check(s.defense != null and s.defense is RpgDefense, "UniverseState 注入 RpgDefense")
@@ -60,7 +60,7 @@ func _run() -> void:
 		check(int(well.get("player_count", 0)) == 1, "L0 井记录一名太空玩家")
 	else:
 		check(not s.world.native_available(), "未加载原生类时运行时安全空转")
-		check(s.world.last_error().contains("unavailable"), "空转原因可诊断")
+		check(s.world.last_error.contains("unavailable"), "空转原因可诊断")
 		check(before.has("well_ids") and before.well_ids.size() == s.wells.size(), "空转时仍保存井映射")
 	# 主线存档往返。
 	var saved := RpgSaveStore.snapshot(s)
@@ -71,6 +71,8 @@ func _run() -> void:
 		done("world_runtime_save")
 		return
 	var s2: UniverseState = loaded.state
+	check(s2.get_meta("defense") == s2.defense and s2.get_meta("trade_policy") == s2.trade_policy,
+		"读档后兼容入口与权威服务一致")
 	var w1: Dictionary = s.world.snapshot()
 	var w2: Dictionary = s2.world.snapshot()
 	check(w1.last_tick == w2.last_tick and w1.well_ids == w2.well_ids and w1.station_ids == w2.station_ids \
@@ -97,5 +99,25 @@ func _run() -> void:
 	fields.world.fields.native = "broken"
 	var rejected := RpgSaveStore.from_snapshot(bad)
 	check(not rejected.ok, "损坏的世界运行时快照被拒绝")
+	for service in RpgSaveGraph.SERVICE_RECORDS:
+		var missing: Dictionary = saved.data.duplicate(true)
+		missing.state.fields.erase(service)
+		check(not RpgSaveStore.from_snapshot(missing).ok, "当前格式必须包含服务：" + service)
 	check(s2.world.last_tick() == s.absolute_tick(), "拒绝损坏存档不影响当前世界")
+	if native:
+		var resumed := WorldRuntime.new()
+		check(resumed.restore(s2, w2), "读档恢复太空玩家")
+		var hub_id := resumed.well_native_id(&"qiming_hub")
+		var guest_id := WorldRuntime.PLAYER_SPACE_ID + 100
+		var native_world: Variant = resumed.native_simulation()
+		check(native_world.set_space_player(resumed.writer_token(), hub_id, guest_id, true) == 0
+			and native_world.well_info(hub_id).player_count == 2, "同井登记另一个独立玩家")
+		s2.docked_station_id = &"qiming_station"
+		resumed.advance(s2, s2.absolute_tick() + 1)
+		check(native_world.well_info(hub_id).player_count == 1, "读档后首步进站只移除本地太空玩家登记")
+		native_world.set_space_player(resumed.writer_token(), hub_id, guest_id, false)
+		check(native_world.well_info(hub_id).player_count == 0, "剩余登记确为来宾")
+		var ids: Dictionary = before.ship_ids
+		ids[ids.keys()[0]] = ids.values()[1]
+		check(not WorldRuntime.new().restore(s, before), "拒绝两艘舰船共用同一原生 ID 的存档")
 	done("world_runtime_save")

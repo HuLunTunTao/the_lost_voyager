@@ -29,7 +29,8 @@ func _run() -> void:
 	m.configure_entry(&"fusion_cell",140,12,16)
 	s.markets[PORT] = m
 	check(s.set_operator(PORT,&"red_iron_mining"),"真实运行时运营主体变更")
-	var position := Vector2(-690,823)
+	# 避开冶炼站巡逻轨道，恢复后仍要正常执行碰撞和位移。
+	var position := Vector2(490,823)
 	ground._player.position = position
 	ground._player.velocity = Vector2.ZERO
 	ground._player.rotation = 0.5
@@ -40,18 +41,29 @@ func _run() -> void:
 	var data: Dictionary = outgoing.data
 	data.state.fields.tablet.fields.pages = {&"profile":{"focus":NodePath("/root/Global")}}
 	check(not RpgSaveStore.from_snapshot(data).ok,"拒绝含跨页面绝对节点路径的损坏快照")
+	var previous_flight := s.saved_flight
+	check(not RpgSession.save_manual_slot(0).ok and is_same(s.saved_flight, previous_flight),
+		"槽位写入失败后保留原航行检查点")
+	var container := root.get_node("RpgBattleHosts")
+	var active_nodes := container.get_children()
 	var saved := RpgSession.save_game(SAVE)
+	check(is_same(s.saved_flight, previous_flight), "存盘后保留原航行检查点")
 	check(saved.ok,"实际轨道场景可写盘：" + String(saved.get("reason","")))
 	if not saved.ok:
 		done("rpg_flight_save")
 		return
+	await process_frame
+	check(container.get_children() == active_nodes, "写盘回读校验释放临时宿主和时钟，保留当前战场")
 	ground._player.position = Vector2(400,400)
 	var previous_session := s
 	check(RpgSession.continue_saved_game(SAVE).ok,"从磁盘读档跳回轨道")
 	var candidate := RpgSession.state
 	check(candidate != null and not is_same(candidate, previous_session), "续档调用返回即发布新会话对象")
-	for i in 6: await process_frame
+	await scene_changed
 	ground = current_scene as GravityWellGround
+	check(ground != null and ground._player.position.is_equal_approx(position) and ground._player.velocity.is_zero_approx(),
+		"恢复场景就绪时，首个物理步之前的位姿与存盘相符")
+	for i in 6: await process_frame
 	s = RpgSession.state
 	check(ground != null and is_same(ground._state, candidate) and is_same(s, candidate)
 		and ground._well.well_id == WELL, "续档 Ground、会话与目标井身份一致")

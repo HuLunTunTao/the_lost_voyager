@@ -8,7 +8,6 @@ extends RefCounted
 ## - 按接收 tick 与稳定顺序（tick, operator, seq）提交：同 tick 抢同一舰/最后一件货仅一份成功，另一份收到拒绝与当前状态；
 ## - 按井快照（仅操作者当前井，附 online/control/viewer_controls）、可靠事件流（按井或 targets 过滤）、
 ## - 断线留船（标记离线 + 托管控制，不删除实体，照常受击）与重连（快照优先 + 缺失事件回放/缺口全量重同步）。
-const PortBase := preload("res://scripts/net/rpg_authority_port.gd")
 const MemoryPort := preload("res://scripts/net/rpg_memory_authority_port.gd")
 const Protocol := preload("res://scripts/net/rpg_auth_protocol.gd")
 const HostSnapshot := preload("res://scripts/net/rpg_host_session_snapshot.gd")
@@ -41,6 +40,8 @@ var command_ids: Dictionary = {}
 var last_seq: Dictionary = {}
 var last_ship_seq: Dictionary = {}
 var queue: Array[Dictionary] = []
+## 领域信号可在成交中同步重试。提交中的命令在回执写入前也属于待处理项。
+var _committing: Array[Dictionary] = []
 var events: Array[Dictionary] = []
 var event_seq: int = 0
 var oldest_event_seq: int = 1
@@ -96,6 +97,7 @@ func setup(p_port: Variant = null, p_options: Dictionary = {}) -> void:
 ## 导出权威会话的纯数据状态：未提交命令、回执去重表、序号、事件环与操作者位置/控制；
 ## 不包含任何令牌/凭据或连接 peer 键（凭据由重开房间时重新配置）。
 func export_state() -> Dictionary:
+	if _in_step: return {} # 当前 tick 的世界、命令回执和事件还未全部落定。
 	var opt_copy := {}
 	for key in HostSnapshot.OPTION_KEYS:
 		if options.has(key):
@@ -118,26 +120,6 @@ func export_state() -> Dictionary:
 			"last_event_seq": int(op.get("last_event_seq", 0)),
 			"last_seen_tick": int(op.get("last_seen_tick", 0)),
 		}
-	var receipt_rows := {}
-	for op_key in receipts:
-		var table: Dictionary = receipts[op_key]
-		var row := {}
-		for seq_key in table:
-			var receipt: Dictionary = table[seq_key]
-			row[int(seq_key)] = _plain_copy(receipt)
-		receipt_rows[StringName(String(op_key))] = row
-	var cmd_id_rows := {}
-	for op_key in command_ids:
-		var row := {}
-		for cid in command_ids[op_key]:
-			row[String(cid)] = int(command_ids[op_key][cid])
-		cmd_id_rows[StringName(String(op_key))] = row
-	var last_rows := {}
-	for op_key in last_seq:
-		last_rows[StringName(String(op_key))] = int(last_seq[op_key])
-	var ship_seq_rows := {}
-	for op_key in last_ship_seq:
-		ship_seq_rows[StringName(String(op_key))] = int(last_ship_seq[op_key])
 	var queue_rows: Array = []
 	for item in queue:
 		var row := {}
@@ -151,22 +133,17 @@ func export_state() -> Dictionary:
 				"payload": _plain_copy(item.payload), "command_id": String(item.get("command_id", "")),
 				"recv_tick": int(item.recv_tick), "recv_order": int(item.recv_order)}
 		queue_rows.append(row)
-	var event_rows: Array = []
-	for ev in events:
-		var targets: Array = []
-		for target in ev.get("targets", []):
-			targets.append(StringName(String(target)))
-		event_rows.append({"seq": int(ev.seq), "tick": int(ev.tick), "kind": StringName(String(ev.kind)),
-			"well": StringName(String(ev.get("well", &""))), "payload": _plain_copy(ev.get("payload", {})),
-			"targets": targets})
 	return {"version": HostSnapshot.VERSION, "tick": tick, "options": opt_copy, "operators": op_rows,
-		"receipts": receipt_rows, "command_ids": cmd_id_rows, "last_seq": last_rows,
-		"last_ship_seq": ship_seq_rows, "queue": queue_rows, "events": event_rows,
+		"receipts": _plain_copy(receipts), "command_ids": command_ids.duplicate(true), "last_seq": last_seq.duplicate(),
+		"last_ship_seq": last_ship_seq.duplicate(), "queue": queue_rows, "events": _plain_copy(events),
 		"event_seq": event_seq, "oldest_event_seq": oldest_event_seq, "recv_order": recv_order,
 		"snapshot_serial": snapshot_serial}
 
 ## 导入权威会话状态（先由端口导入端口占用，再调用本方法）；成功返回 true，失败保留原状态并写入 last_error。
 func import_state(data: Dictionary) -> bool:
+	if _in_step:
+		last_error = "tick_in_progress"
+		return false
 	last_error = ""
 	var err := HostSnapshot.validate_session(data)
 	if not err.is_empty():
@@ -204,28 +181,25 @@ func import_state(data: Dictionary) -> bool:
 			receipt["kind"] = StringName(String(receipt.kind))
 			table[int(seq_key)] = receipt
 		new_receipts[op_id] = table
+	# 旧房间可能残留已断线撤单的命令号。仅恢复确有成交/拒绝回执或队列项的映射。
 	var new_command_ids := {}
 	for op_key in data.command_ids:
+		var table: Dictionary = new_receipts.get(op_key, {})
 		var row := {}
 		for cid in data.command_ids[op_key]:
-			row[String(cid)] = int(data.command_ids[op_key][cid])
-		new_command_ids[StringName(String(op_key))] = row
-	var new_last := {}
-	for op_key in data.last_seq:
-		new_last[StringName(String(op_key))] = int(data.last_seq[op_key])
-	var new_ship_seq := {}
-	for op_key in data.last_ship_seq:
-		new_ship_seq[StringName(String(op_key))] = int(data.last_ship_seq[op_key])
+			var seq: int = data.command_ids[op_key][cid]
+			if table.has(seq) and table[seq].code not in ["stale_sequence", "cancelled_disconnect"]:
+				row[cid] = seq
+		new_command_ids[StringName(op_key)] = row
 	var new_queue: Array[Dictionary] = []
 	for item in data.queue:
-		var q: Dictionary = (item as Dictionary).duplicate(true)
+		var q: Dictionary = _plain_copy(item)
 		q["operator"] = StringName(String(q.operator))
 		if String(q.type) == "ship":
 			q["ship"] = StringName(String(q.ship))
-			q["input"] = _plain_copy(q.input)
 		else:
 			q["kind"] = StringName(String(q.kind))
-			q["payload"] = _plain_copy(q.payload)
+			if not q.command_id.is_empty(): new_command_ids[q.operator][q.command_id] = q.seq
 		q["peer"] = ""
 		q["restored"] = true
 		new_queue.append(q)
@@ -243,8 +217,8 @@ func import_state(data: Dictionary) -> bool:
 	operators = new_operators
 	receipts = new_receipts
 	command_ids = new_command_ids
-	last_seq = new_last
-	last_ship_seq = new_ship_seq
+	last_seq = data.last_seq.duplicate()
+	last_ship_seq = data.last_ship_seq.duplicate()
 	queue = new_queue
 	events = new_events
 	event_seq = int(data.event_seq)
@@ -265,12 +239,7 @@ func import_state(data: Dictionary) -> bool:
 		var restored_ids: Array = operators.keys()
 		restored_ids.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
 		for op_id in restored_ids:
-			var was_online := bool((data.operators as Dictionary).get(op_id, {}).get("online", false)) \
-				if (data.operators as Dictionary).has(op_id) else false
-			if not was_online:
-				if (data.operators as Dictionary).has(String(op_id)):
-					was_online = bool((data.operators as Dictionary)[String(op_id)].get("online", false))
-			if not was_online:
+			if not data.operators[op_id].online:
 				continue
 			var hook: Variant = port.on_operator_offline(StringName(op_id), &"host_restart", self)
 			if hook is Dictionary and hook.has("control"):
@@ -389,7 +358,8 @@ func bind_peer(peer_key: Variant, hello: Dictionary, remote: Dictionary = {}) ->
 		stats.rejected_binds = int(stats.rejected_binds) + 1
 		_emit(key, {"t": "welcome", "v": VERSION, "ok": false, "code": "bad_client", "reason": "客户端标识过长（上限 %d 字符）" % Protocol.MAX_CLIENT_LEN})
 		return {"ok": false, "code": "bad_client", "reason": "客户端标识过长"}
-	var last_event := maxi(0, int(hello.get("last_event_seq", 0)))
+	# 房主可能从较早的存档重开。超前游标须全量同步，不能写进下次存档。
+	var last_event := _event_cursor(hello.get("last_event_seq"))
 	var pre_tokens: Dictionary = options.get("operator_tokens", {})
 	var pre_registered := pre_tokens.has(operator_id)
 	var require_token := bool(options.get("require_token", false)) or pre_registered
@@ -443,7 +413,7 @@ func bind_peer(peer_key: Variant, hello: Dictionary, remote: Dictionary = {}) ->
 		peers.erase(old_peer)
 		peer_info.erase(old_peer)
 		_emit(old_peer, {"t": "kicked", "v": VERSION, "reason": "replaced_by_reconnect", "operator": operator_id}, true)
-		_drop_queued_for_peer(old_peer)
+		_drop_queued(&"peer", old_peer)
 		stats.takeovers = int(stats.takeovers) + 1
 	# 绑定
 	peers[key] = operator_id
@@ -513,7 +483,7 @@ func unbind_peer(peer_key: Variant, reason: String = "disconnected") -> Dictiona
 	op.peer = ""
 	op.disconnected_tick = tick
 	op.last_seen_tick = tick
-	var dropped := _drop_queued_for_operator(operator_id)
+	var dropped := _drop_queued(&"operator", operator_id)
 	# 领域回调：舰船保留，转入托管（自动规避/撤离），照常参与 tick 与受击。
 	var control: StringName = &"autopilot_evacuate"
 	if port != null and port.has_method("on_operator_offline"):
@@ -529,21 +499,19 @@ func unbind_peer(peer_key: Variant, reason: String = "disconnected") -> Dictiona
 	return {"ok": true, "operator": operator_id, "ship": StringName(op.ship), "well": StringName(op.well),
 		"control": control, "dropped_commands": dropped, "event": Protocol.public_event(event)}
 
-func _drop_queued_for_peer(peer_key: String) -> int:
-	var dropped := 0
+func _drop_queued(field: StringName, value: StringName) -> int:
+	var before := queue.size()
 	for i in range(queue.size() - 1, -1, -1):
-		if String(queue[i].peer) == peer_key:
-			queue.remove_at(i)
-			dropped += 1
-	return dropped
+		var item := queue[i]
+		if item[field] != value: continue
+		if item.type == "command": _release_command_id(item)
+		queue.remove_at(i)
+	return before - queue.size()
 
-func _drop_queued_for_operator(operator_id: StringName) -> int:
-	var dropped := 0
-	for i in range(queue.size() - 1, -1, -1):
-		if StringName(queue[i].operator) == operator_id:
-			queue.remove_at(i)
-			dropped += 1
-	return dropped
+func _release_command_id(item: Dictionary) -> void:
+	# 被取消的序号已消耗，但用新序号重发该命令号应能正常排队。
+	var ids: Dictionary = command_ids.get(item.operator, {})
+	if ids.get(item.command_id) == item.seq: ids.erase(item.command_id)
 
 func _sync_operator_context(operator_id: StringName) -> void:
 	if not operators.has(operator_id) or port == null or not port.has_method("operator_context"):
@@ -589,18 +557,22 @@ func handle_packet(peer_key: Variant, message: Dictionary) -> Dictionary:
 	_error(String(peer_key), "unknown_type", "未知消息类型：" + type)
 	return {"ok": false, "code": "unknown_type"}
 
+func _event_cursor(value: Variant) -> int:
+	return value if value is int and value > 0 and value <= event_seq else 0
+
 func _handle_ack(peer_key: Variant, message: Dictionary) -> Dictionary:
 	var operator_id := operator_of_peer(peer_key)
 	if operator_id.is_empty():
 		return {"ok": false, "code": "unbound_peer"}
 	var op: Dictionary = operators[operator_id]
-	op.last_event_seq = maxi(int(op.get("last_event_seq", 0)), int(message.get("seq", 0)))
+	op.last_event_seq = maxi(op.last_event_seq, _event_cursor(message.get("seq")))
 	return {"ok": true, "code": "ok"}
 
 func _pending_item(operator_id: StringName, seq: int) -> Dictionary:
-	for item in queue:
-		if StringName(item.operator) == operator_id and int(item.seq) == seq and String(item.type) == "command":
-			return item
+	for batch: Array in [queue, _committing]:
+		for item: Dictionary in batch:
+			if item.operator == operator_id and item.seq == seq and item.type == "command":
+				return item
 	return {}
 
 ## 业务命令入站：{t:"cmd", seq, kind, target_version, payload, command_id?}。立即做绑定/格式/幂等/序号校验并入队。
@@ -615,57 +587,49 @@ func receive_command(peer_key: Variant, envelope: Dictionary) -> Dictionary:
 	var seq := int(envelope.get("seq", -1))
 	var kind := StringName(String(envelope.get("kind", "")))
 	if kind.length() > Protocol.MAX_KIND_LEN:
-		return _reject_and_store(key, operator_id, seq, StringName(kind.substr(0, Protocol.MAX_KIND_LEN)), -1, "bad_command",
+		return _reject_envelope(key, operator_id, seq, StringName(kind.substr(0, Protocol.MAX_KIND_LEN)), -1, "bad_command",
 			"命令类型过长（上限 %d 字符）" % Protocol.MAX_KIND_LEN)
 	if seq <= 0:
-		var bad := _make_receipt(operator_id, seq, kind, false, "bad_seq", "序号必须为正整数", -1, {}, {})
-		_emit(key, bad)
-		return bad
+		return _reject_envelope(key, operator_id, seq, kind, -1, "bad_seq", "序号必须为正整数")
 	if kind.is_empty():
-		return _reject_and_store(key, operator_id, seq, kind, -1, "bad_command", "缺少命令类型")
+		return _reject_envelope(key, operator_id, seq, kind, -1, "bad_command", "缺少命令类型")
 	var raw_version: Variant = envelope.get("target_version", null)
-	if raw_version == null or not (raw_version is int) or int(raw_version) < 0:
-		return _reject_and_store(key, operator_id, seq, kind, -1, "bad_target_version", "缺少有效的 target_version")
+	if not raw_version is int or raw_version < 0:
+		return _reject_envelope(key, operator_id, seq, kind, -1, "bad_target_version", "缺少有效的 target_version")
 	var target_version := int(raw_version)
 	var payload: Dictionary = {}
 	if envelope.has("payload"):
 		if not envelope.payload is Dictionary:
-			return _reject_and_store(key, operator_id, seq, kind, target_version, "bad_payload", "payload 必须为字典")
+			return _reject_envelope(key, operator_id, seq, kind, target_version, "bad_payload", "payload 必须为字典")
 		payload = envelope.payload
 		if not Protocol.valid_plain(payload):
-			return _reject_and_store(key, operator_id, seq, kind, target_version, "bad_payload",
+			return _reject_envelope(key, operator_id, seq, kind, target_version, "bad_payload",
 				"payload 含非法值：仅允许纯数据，字符串值≤%d、StringName≤%d、键≤%d" % [Protocol.MAX_STRING_LEN, Protocol.MAX_NAME_LEN, Protocol.MAX_KEY_LEN])
 	var command_id := String(envelope.get("command_id", ""))
 	if command_id.length() > Protocol.MAX_COMMAND_ID_LEN:
-		return _reject_and_store(key, operator_id, seq, kind, target_version, "bad_command_id",
+		return _reject_envelope(key, operator_id, seq, kind, target_version, "bad_command_id",
 			"command_id 过长（上限 %d 字符）" % Protocol.MAX_COMMAND_ID_LEN)
-	# 幂等 1：command_id 已提交过（即使客户端换了 seq）→ 返回原回执 duplicate。
-	if not command_id.is_empty() and command_ids.has(operator_id) and (command_ids[operator_id] as Dictionary).has(command_id):
-		var prev_seq := int(command_ids[operator_id][command_id])
-		var prior: Dictionary = receipts.get(operator_id, {}).get(prev_seq, {})
-		if not prior.is_empty():
-			var dup_id := _duplicate_receipt(prior, seq, command_id)
-			_emit(key, dup_id)
-			stats.duplicates = int(stats.duplicates) + 1
-			return dup_id
-	# 幂等 2：同序号已处理（成功或失败回执）→ 原回执 duplicate。
+	# 已占用的序号优先。只有新序号才按 command_id 关联原命令。
 	var op_receipts: Dictionary = receipts.get(operator_id, {})
-	if op_receipts.has(seq):
-		var dup := _duplicate_receipt(op_receipts[seq], seq, command_id)
+	var original_seq := seq
+	var last := int(last_seq.get(operator_id, 0))
+	if seq > last and not command_id.is_empty():
+		original_seq = command_ids.get(operator_id, {}).get(command_id, seq)
+	if op_receipts.has(original_seq):
+		var dup := _duplicate_receipt(op_receipts[original_seq], seq, command_id)
 		_emit(key, dup)
 		stats.duplicates = int(stats.duplicates) + 1
 		return dup
-	# 幂等 3：同序号正在队列等待本 tick 提交（提交前重试）→ 返回 pending 幂等占位，不重复入队。
-	var pending := _pending_item(operator_id, seq)
+	var pending := _pending_item(operator_id, original_seq) if original_seq <= last else {}
 	if not pending.is_empty():
 		var pend := {"t": "receipt", "v": VERSION, "seq": seq, "operator": operator_id, "kind": pending.kind,
+			"duplicate_original_seq": original_seq,
 			"target_version": int(pending.target_version), "duplicate": true, "pending": true, "ok": true, "code": "pending",
 			"reason": "命令已在等待 tick 提交，不重复入队", "tick": tick, "event_seq": event_seq, "result": {}, "state": {}}
 		_emit(key, pend)
 		stats.duplicates = int(stats.duplicates) + 1
 		return pend
 	# 序号单调：小于等于已接受的最大序号视为过期（乱序/重放/换命令重试）。
-	var last := int(last_seq.get(operator_id, 0))
 	if seq <= last:
 		stats.stale_sequences = int(stats.stale_sequences) + 1
 		var stale := _make_receipt(operator_id, seq, kind, false, "stale_sequence",
@@ -737,7 +701,7 @@ func _make_receipt(operator_id: StringName, seq: int, kind: StringName, ok: bool
 		"duplicate": false, "pending": false, "ok": ok, "code": code, "reason": reason, "tick": tick,
 		"event_seq": event_seq, "result": result.duplicate(true), "state": state.duplicate(true)}
 
-func _reject_and_store(key: String, operator_id: StringName, seq: int, kind: StringName, target_version: int,
+func _reject_envelope(key: String, operator_id: StringName, seq: int, kind: StringName, target_version: int,
 		code: String, reason: String) -> Dictionary:
 	# 信封级格式错误（缺类型/payload 非字典/target_version 非法）即时拒绝但不占用序号/不写回执表，
 	# 客户端修正后可用同一序号重发（避免畸形包污染正常序号空间）。
@@ -776,6 +740,7 @@ func _store_receipt(operator_id: StringName, seq: int, receipt: Dictionary) -> v
 
 ## 推进到目标 tick（默认下一 tick）；每步一次。返回本次推进报告（含回执摘要）。
 func advance_tick(target_tick: int = -1) -> Dictionary:
+	if _in_step: return {"ok": false, "code": "tick_in_progress", "tick": tick}
 	var from := tick
 	var to := target_tick if target_tick >= 0 else tick + 1
 	if to <= tick:
@@ -788,6 +753,9 @@ func advance_tick(target_tick: int = -1) -> Dictionary:
 		rejected += int(step.rejected)
 	return {"ok": true, "from": from, "to": tick, "applied": applied, "rejected": rejected, "tick": tick}
 
+func is_stepping() -> bool:
+	return _in_step
+
 func _step(t: int) -> Dictionary:
 	tick = t
 	stats.ticks = int(stats.ticks) + 1
@@ -795,19 +763,18 @@ func _step(t: int) -> Dictionary:
 	_step_events.clear()
 	_in_step = true
 	var ships: Array = []
-	var commands: Array = []
 	for item in queue:
 		if String(item.type) == "ship":
 			ships.append(item)
 		else:
-			commands.append(item)
+			_committing.append(item)
 	queue.clear()
 	# 稳定顺序：ShipCommand 按到达顺序（recv_tick, recv_order）；业务命令按 (recv_tick, operator, seq)。
 	ships.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if int(a.recv_tick) != int(b.recv_tick):
 			return int(a.recv_tick) < int(b.recv_tick)
 		return int(a.recv_order) < int(b.recv_order))
-	commands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+	_committing.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if int(a.recv_tick) != int(b.recv_tick):
 			return int(a.recv_tick) < int(b.recv_tick)
 		if String(a.operator) != String(b.operator):
@@ -820,11 +787,12 @@ func _step(t: int) -> Dictionary:
 			applied += 1
 		else:
 			rejected += 1
-	for item in commands:
+	for item in _committing:
 		if _commit_command(item, t):
 			applied += 1
 		else:
 			rejected += 1
+	_committing.clear()
 	# 同步操作者上下文（位置/所驾舰/控制方式变化）。
 	var op_ids: Array = operators.keys()
 	op_ids.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
@@ -832,16 +800,7 @@ func _step(t: int) -> Dictionary:
 		_sync_operator_context(StringName(op_id))
 	# 领域 tick（世界推进/环境/托管受击等），事件立即入环并按井/定向广播。
 	if port != null and port.has_method("tick"):
-		var specs: Variant = port.tick(t, self)
-		if specs is Array:
-			for spec in specs:
-				if spec is Dictionary:
-					var targets: Array = []
-					var raw_targets: Variant = spec.get("targets", [])
-					if raw_targets is Array:
-						for target in raw_targets:
-							targets.append(StringName(target))
-					record_event(StringName(spec.get("kind", &"event")), StringName(spec.get("well", &"")), spec.get("payload", {}), targets)
+		_record_events(port.tick(t, self))
 	# 快照：新井/脏井/心跳间隔。
 	_broadcast_snapshots(t)
 	# 刷新本 tick 累积的事件消息（每连接一条批量 events）。
@@ -897,6 +856,7 @@ func _commit_command(item: Dictionary, t: int) -> bool:
 	var alive: bool = not op.is_empty() and (restored or (online and peer == String(item.peer)))
 	var target_peer := peer if online else ""
 	if not alive:
+		_release_command_id(item)
 		var cancelled := _make_receipt(operator_id, seq, kind, false, "cancelled_disconnect", "命令排队期间连接已断开/被接管，未执行", int(item.target_version), {}, {})
 		_store_receipt(operator_id, seq, cancelled)
 		stats.commands_rejected = int(stats.commands_rejected) + 1
@@ -936,28 +896,14 @@ func _commit_command(item: Dictionary, t: int) -> bool:
 			elif code in ["ship_busy", "sold_out", "already_claimed"]:
 				stats.conflicts = int(stats.conflicts) + 1
 		# 先发布命令产生的事件，再生成回执（回执 event_seq 覆盖本命令事件之后）。
-		var produced: Variant = applied.get("events", [])
-		if produced is Array:
-			for spec in produced:
-				if spec is Dictionary:
-					var targets: Array = []
-					var raw_targets: Variant = spec.get("targets", [])
-					if raw_targets is Array:
-						for target in raw_targets:
-							targets.append(StringName(target))
-					record_event(StringName(spec.get("kind", &"event")), StringName(spec.get("well", &"")), spec.get("payload", {}), targets)
+		_record_events(applied.get("events"))
 		var result_dict: Dictionary = applied.get("result", {}) if applied.get("result", {}) is Dictionary else {}
 		var state_dict: Dictionary = applied.get("state", {}) if applied.get("state", {}) is Dictionary else {}
 		if state_dict.is_empty() and not ok:
 			state_dict = _command_state(operator_id, command)
 		receipt = _make_receipt(operator_id, seq, kind, ok, String(applied.get("code", "ok" if ok else "rejected")),
 			String(applied.get("reason", "")), int(item.target_version), result_dict, state_dict)
-		receipt["event_seq"] = event_seq
 		if ok:
-			# 成功命令影响的目标井立即标脏：同井观察者下一次快照即可看到新归属/库存。
-			for ev_spec in produced:
-				if ev_spec is Dictionary and not StringName(ev_spec.get("well", &"")).is_empty():
-					_dirty_wells[StringName(ev_spec.well)] = true
 			if receipt.state.has("well"):
 				_dirty_wells[StringName(receipt.state.well)] = true
 			_sync_operator_context(operator_id)
@@ -973,6 +919,15 @@ func _command_state(operator_id: StringName, command: Dictionary) -> Dictionary:
 
 # ---------------------------------------------------------------------------
 # 可靠事件环与广播
+
+func _record_events(specs: Variant) -> void:
+	if not specs is Array: return
+	for spec in specs:
+		if not spec is Dictionary: continue
+		var targets: Array = []
+		if spec.get("targets") is Array:
+			for target in spec.targets: targets.append(StringName(target))
+		record_event(spec.get("kind", &"event"), spec.get("well", &""), spec.get("payload", {}), targets)
 
 ## 记录可靠事件：入全局环（供重连回放），并按井/定向投递给在线操作者。返回事件本身。
 ## 去重：payload["event_key"]（String/StringName，非空且 ≤64 字符）在同一事件环内唯一；
@@ -1076,7 +1031,7 @@ func build_snapshot(operator_id: StringName) -> Dictionary:
 		if raw is Dictionary:
 			data = raw
 	var ships: Array = []
-	if data.get("ships", []) is Array:
+	if data.get("ships") is Array:
 		for row in data.ships:
 			if not row is Dictionary:
 				continue

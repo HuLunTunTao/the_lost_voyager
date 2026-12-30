@@ -1,4 +1,4 @@
-extends "res://scripts/test/counted_check_tree.gd"
+extends "res://scripts/test/rpg_net_dock_support.gd"
 
 ## 真实四进程（房主 A + 来宾 A → 存档 → 房主 B 读档恢复 → 来宾 B 新进程重连）靠泊/买入/重启恢复验收端点
 ## （由 tools/testing/rpg_net/run_dock_restart.py 启动）：
@@ -37,37 +37,6 @@ func _run() -> void:
 		_:
 			print("RPG_DR_ERROR unknown role ", role)
 			quit(2)
-
-func _env(key: String, fallback: String) -> String:
-	var value := OS.get_environment(key)
-	return value if not value.is_empty() else fallback
-
-func _clean(value: Variant) -> Variant:
-	match typeof(value):
-		TYPE_STRING_NAME:
-			return String(value)
-		TYPE_VECTOR2:
-			var vec: Vector2 = value
-			return [vec.x, vec.y]
-		TYPE_DICTIONARY:
-			var out := {}
-			for k in (value as Dictionary):
-				out[String(k)] = _clean((value as Dictionary)[k])
-			return out
-		TYPE_ARRAY:
-			var arr: Array = []
-			for item in (value as Array):
-				arr.append(_clean(item))
-			return arr
-	return value
-
-func _wait(cond: Callable, timeout_ms: int) -> bool:
-	var deadline := Time.get_ticks_msec() + timeout_ms
-	while Time.get_ticks_msec() < deadline:
-		if bool(cond.call()):
-			return true
-		await process_frame
-	return bool(cond.call())
 
 ## host_b 冻结世界时钟下的按需泵：每轮只轮询网络/出站；仅当权威会话队列有命令时推进 1 tick（世界时钟约只走命令数 tick，
 ## 避免 12s 星历周期商船补给改变库存，保证重启后库存/版本/重复回执断言确定性）。
@@ -144,126 +113,6 @@ func _new_token_c() -> String:
 
 # ---------------------------------------------------------------------------
 # 来宾飞行/靠泊辅助（真实 ShipCommand + 同一网关 dock/undock）
-
-func _own_row(v: Variant, guest: Node) -> Dictionary:
-	var sid: StringName = guest.own_ship_id()
-	if sid.is_empty() and v != null:
-		sid = v.own_ship_id()
-	if sid.is_empty():
-		return {}
-	return v.ship(sid)
-
-func _station_row(v: Variant, station_id: StringName) -> Dictionary:
-	var rows: Variant = v.snapshot.get("stations", [])
-	if rows is Array:
-		for st in (rows as Array):
-			if st is Dictionary and StringName(st.get("id", &"")) == station_id:
-				return st
-	return {}
-
-func _fly_and_dock(guest: Node, room: Node, station_id: StringName, target_dist: float = 150.0, timeout_ms: int = 10000) -> Dictionary:
-	var v: Variant = room.view
-	var st_row := _station_row(v, station_id)
-	if st_row.is_empty():
-		return {"ok": false, "reason": "no_station_row"}
-	var st_pos := Vector2(float(st_row.get("x", 0.0)), float(st_row.get("y", 0.0)))
-	var start_ms := Time.get_ticks_msec()
-	var deadline := start_ms + timeout_ms
-	var phase := "approach"
-	var last_send := -1000
-	var next_dock_ms := 0
-	var sent := 0
-	var last_dist := -1.0
-	var last_speed := -1.0
-	var last_code := ""
-	var cmd := ShipCommand.new()
-	while Time.get_ticks_msec() < deadline:
-		if v.is_docked() and String(v.docked_station) == String(station_id):
-			return {"ok": true, "sent": sent, "ms": Time.get_ticks_msec() - start_ms, "distance": last_dist, "speed": last_speed, "last_code": last_code}
-		var row := _own_row(v, guest)
-		if not row.is_empty():
-			var pos := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
-			var vel := Vector2(float(row.get("vx", 0.0)), float(row.get("vy", 0.0)))
-			var to_station := st_pos - pos
-			var dist := to_station.length()
-			var speed := vel.length()
-			last_dist = dist
-			last_speed = speed
-			if phase == "approach" and dist <= target_dist:
-				phase = "brake"
-			if phase == "brake" and speed <= 12.0:
-				phase = "ready"
-			if phase == "approach":
-				cmd.aim_direction = to_station.normalized() if dist > 0.001 else Vector2.RIGHT
-				cmd.thrusting = true
-				cmd.thrust_strength = 1.0
-				cmd.brake_strength = 0.0
-				cmd.brake_only = false
-			elif phase == "brake":
-				cmd.thrusting = false
-				cmd.thrust_strength = 0.0
-				cmd.brake_strength = 1.0
-				cmd.brake_only = false
-			else:
-				cmd.thrusting = false
-				cmd.thrust_strength = 0.0
-				cmd.brake_strength = 0.0
-				cmd.brake_only = false
-			var now := Time.get_ticks_msec()
-			if phase == "ready":
-				if now >= next_dock_ms:
-					guest.send_command_now(cmd)
-					sent += 1
-					var dock_req: Dictionary = guest.request_dock(station_id)
-					var seq := int(dock_req.get("seq", 0))
-					next_dock_ms = now + 600
-					var wait_until := Time.get_ticks_msec() + 700
-					var receipt: Dictionary = {}
-					while Time.get_ticks_msec() < wait_until:
-						if seq > 0:
-							receipt = v.last_receipt_for(seq)
-						if not receipt.is_empty():
-							break
-						await process_frame
-					if bool(receipt.get("ok", false)):
-						return {"ok": true, "sent": sent, "ms": Time.get_ticks_msec() - start_ms, "distance": dist, "speed": speed,
-							"receipt": receipt, "last_code": String(receipt.get("code", ""))}
-					last_code = String(receipt.get("code", "timeout"))
-					if last_code == "too_far":
-						phase = "approach"
-					elif last_code == "too_fast":
-						phase = "brake"
-			elif now - last_send >= 40:
-				guest.send_command_now(cmd)
-				sent += 1
-				last_send = now
-		await process_frame
-	return {"ok": false, "sent": sent, "ms": Time.get_ticks_msec() - start_ms, "distance": last_dist, "speed": last_speed, "last_code": last_code}
-
-func _wait_panel_receipt(panel: Variant, seq: int, timeout_ms: int = 6000) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + timeout_ms
-	while Time.get_ticks_msec() < deadline:
-		if int(panel.last_receipt.get("seq", 0)) == seq and not panel.last_receipt.is_empty():
-			return panel.last_receipt
-		await process_frame
-	return {}
-
-func _wait_view_receipt(room: Node, seq: int, timeout_ms: int = 6000) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + timeout_ms
-	while Time.get_ticks_msec() < deadline:
-		var r: Dictionary = room.view.last_receipt_for(seq)
-		if not r.is_empty():
-			return r
-		await process_frame
-	return {}
-
-func _wait_guest_cond(_guest: Node, cond: Callable, timeout_ms: int = 8000) -> bool:
-	var deadline := Time.get_ticks_msec() + timeout_ms
-	while Time.get_ticks_msec() < deadline:
-		if bool(cond.call()):
-			return true
-		await process_frame
-	return bool(cond.call())
 
 ## 房间页正常入口加入并进入 RpgGuestWell；返回 guest 节点或 null。
 func _join_via_room_page(port: int, operator: String, token: String) -> Node:
@@ -375,7 +224,7 @@ func _run_host_a() -> void:
 	check(dup_seen, "host_a: guest 同 command_id 幂等重放已到达（duplicates=%d）" % int(session.stats.duplicates))
 	await create_timer(0.25).timeout
 	var guest_wallet := int(rt.port_obj._operator_wallet(op_name))
-	var guest_cargo: Dictionary = _clean(rt.port_obj.operator_cargo.get(op_name, {}))
+	var guest_cargo: Dictionary = _clean(rt.port_obj._operator_cargo_map(op_name))
 	var guest_berth := int(rt.port_obj._operator_berth(op_name))
 	var guest_docked := String(rt.port_obj._operator_docked(op_name))
 	var mv: Dictionary = _clean(rt.port_obj.market_versions)
@@ -435,17 +284,17 @@ func _run_guest_a() -> void:
 	var room: Node = guest.room()
 	check(room != null and room.is_client() and Gateway.is_networked(), "guest_a: 客户端运行时与网关房间模式就绪")
 	var panel: Variant = guest.trade_policy_panel()
-	var ready_ok := await _wait_guest_cond(guest, func() -> bool: return guest.status() == &"connected" and guest.own_ship_id() == &"guest_ship", 12000)
+	var ready_ok := await _wait(func() -> bool: return guest.status() == &"connected" and guest.own_ship_id() == &"guest_ship", 12000)
 	check(ready_ok, "guest_a: 连接就绪并识别本机舰 guest_ship")
 	var v: Variant = room.view
-	var snap_ok := await _wait_guest_cond(guest, func() -> bool: return int(v.wallet) == 1000 and not v.markets.is_empty() and int(v.market_version(&"qiming_station", &"compute_chip")) == 0, 6000)
+	var snap_ok := await _wait(func() -> bool: return int(v.wallet) == 1000 and not v.markets.is_empty() and int(v.market_version(&"qiming_station", &"compute_chip")) == 0, 6000)
 	check(snap_ok and v.docked_station == "" and int(v.berth) == -1 and int(v.market_row(&"qiming_station", &"compute_chip").get("stock", -1)) > 0, "guest_a: 初始未停靠（泊位 -1），compute_chip v0 有库存")
 	var stock_chip0 := int(v.market_row(&"qiming_station", &"compute_chip").get("stock", -1))
 	var dock_flow: Dictionary = await _fly_and_dock(guest, room, &"qiming_station")
 	var dock_receipt: Dictionary = dock_flow.get("receipt", {}) if dock_flow.get("receipt", {}) is Dictionary else {}
 	check(bool(dock_flow.get("ok", false)) and bool(dock_receipt.get("ok", false)) and StringName(dock_receipt.get("result", {}).get("station", &"")) == &"qiming_station" and int(dock_receipt.get("result", {}).get("berth", -1)) == 0,
 		"guest_a: 正常飞行到站并靠泊成功（输入 %d 条，%.1fs，泊位 #%d）" % [int(dock_flow.get("sent", 0)), float(dock_flow.get("ms", 0)) / 1000.0, int(dock_receipt.get("result", {}).get("berth", -1))])
-	var docked_sync := await _wait_guest_cond(guest, func() -> bool: return v.is_docked() and String(v.docked_station) == "qiming_station" and int(v.berth) == 0 and v.ship(guest.own_ship_id()).is_empty(), 4000)
+	var docked_sync := await _wait(func() -> bool: return v.is_docked() and String(v.docked_station) == "qiming_station" and int(v.berth) == 0 and v.ship(guest.own_ship_id()).is_empty(), 4000)
 	check(docked_sync and guest.is_docked() and int(guest.berth()) == 0, "guest_a: 快照/场景确认停靠启明站/泊位 #0，本机舰行移除")
 	var buy_sub: Dictionary = panel.submit_buy(&"qiming_station", &"compute_chip", 1, -1, {"command_id": "dr-buy-1"})
 	var buy_seq := int(buy_sub.get("seq", 0))
@@ -475,7 +324,7 @@ func _run_guest_a() -> void:
 		"checks": checks, "failures": failures}
 	print("RPG_DR_RESULT ", JSON.stringify(summary))
 	# 等房主 A 存档后离开（服务器停止 → 客户端断开）再退出。
-	var gone := await _wait_guest_cond(guest, func() -> bool: return guest.status() != &"connected" and not room.is_client_ready(), 14000)
+	var gone := await _wait(func() -> bool: return guest.status() != &"connected" and not room.is_client_ready(), 14000)
 	check(gone, "guest_a: 房主离开房间后客户端断开")
 	guest.leave_to_title()
 	for i in 30:
@@ -605,7 +454,7 @@ func _run_host_b() -> void:
 		"dup_ok": dup_seen and not orig_receipt.is_empty() and bool(orig_receipt.get("ok", false)) and int(session.command_ids.get(op_name, {}).get("dr-buy-1", 0)) == exp_buy_seq,
 		"dup_original_seq": exp_buy_seq, "dup_spent": int(orig_receipt.get("result", {}).get("spent", -1)),
 		"wallet_after_dup": exp_wallet, "fusion_seq": fusion_seq, "fusion_spent": fusion_spent,
-		"wallet_after": wallet_after, "cargo_after": _clean(port_obj.operator_cargo.get(op_name, {})),
+		"wallet_after": wallet_after, "cargo_after": _clean(port_obj._operator_cargo_map(op_name)),
 		"market_versions_after": _clean(port_obj.market_versions), "stock_chip_after": market.stock_of(&"compute_chip"),
 		"stock_cell_after": market.stock_of(&"fusion_cell"), "undock_ok": undocked, "ship_dist": ship_dist,
 		"docked_after": String(port_obj._operator_docked(op_name)), "berth_after": int(port_obj._operator_berth(op_name)),
@@ -644,11 +493,11 @@ func _run_guest_b() -> void:
 	var room: Node = guest.room()
 	check(room != null and room.is_client() and Gateway.is_networked(), "guest_b: 客户端运行时与网关房间模式就绪")
 	var panel: Variant = guest.trade_policy_panel()
-	var ready_ok := await _wait_guest_cond(guest, func() -> bool: return guest.status() == &"connected" and guest.own_ship_id() == &"guest_ship", 12000)
+	var ready_ok := await _wait(func() -> bool: return guest.status() == &"connected" and guest.own_ship_id() == &"guest_ship", 12000)
 	check(ready_ok, "guest_b: 连接就绪并识别本机舰 guest_ship")
 	var v: Variant = room.view
 	check(bool(v.welcome.get("resume", false)) and StringName(v.welcome.get("operator", &"")) == op_name, "guest_b: 新进程重连为恢复会话（welcome resume=true）")
-	var snap_ok := await _wait_guest_cond(guest, func() -> bool: return int(v.wallet) == exp_wallet and not v.markets.is_empty() and v.is_docked(), 6000)
+	var snap_ok := await _wait(func() -> bool: return int(v.wallet) == exp_wallet and not v.markets.is_empty() and v.is_docked(), 6000)
 	var restored_wallet := int(v.wallet)
 	var restored_cargo: Dictionary = _clean(v.cargo)
 	var restored_ver_compute := int(v.market_version(&"qiming_station", &"compute_chip"))
@@ -686,13 +535,13 @@ func _run_guest_b() -> void:
 	var undock_receipt: Dictionary = await _wait_view_receipt(room, undock_seq)
 	check(bool(undock_receipt.get("ok", false)) and StringName(undock_receipt.get("kind", &"")) == &"undock" and int(undock_receipt.get("result", {}).get("previous_berth", -1)) == exp_berth and int(undock_receipt.get("result", {}).get("berth", 0)) == -1,
 		"guest_b: 重启后离泊成功（释放泊位 #%d，当前泊位 -1）" % exp_berth)
-	var undocked_sync := await _wait_guest_cond(guest, func() -> bool: return not v.is_docked() and int(v.berth) == -1 and not v.ship(guest.own_ship_id()).is_empty() and not guest.is_docked(), 5000)
+	var undocked_sync := await _wait(func() -> bool: return not v.is_docked() and int(v.berth) == -1 and not v.ship(guest.own_ship_id()).is_empty() and not guest.is_docked(), 5000)
 	var undock_row := _own_row(v, guest)
 	var undock_st := _station_row(v, &"qiming_station")
 	var undock_pos := Vector2(float(undock_row.get("x", 0.0)), float(undock_row.get("y", 0.0)))
 	var undock_st_pos := Vector2(float(undock_st.get("x", 0.0)), float(undock_st.get("y", 0.0)))
 	check(undocked_sync and undock_row.has("x") and undock_pos.distance_to(undock_st_pos + Vector2(-280.0, -200.0)) < 12.0, "guest_b: 离泊快照未停靠/泊位 -1，本机舰在站外对角锚位 344px 重生（偏差 %.0f px）" % undock_pos.distance_to(undock_st_pos + Vector2(-280.0, -200.0)))
-	var own_attached := await _wait_guest_cond(guest, func() -> bool: return guest.own_node() != null and is_instance_valid(guest.own_node()) and guest.own_node().visible, 4000)
+	var own_attached := await _wait(func() -> bool: return guest.own_node() != null and is_instance_valid(guest.own_node()) and guest.own_node().visible, 4000)
 	check(own_attached and guest.ship_node(guest.own_ship_id()) == guest.own_node(), "guest_b: 离泊后场景接回本机舰呈现节点（docked 重连后首次出现行）")
 	var undock_hp := int(undock_row.get("hp", -1))
 	var undock_shield := float(undock_row.get("shield", -1.0))
@@ -844,11 +693,11 @@ func _run_guest_c() -> void:
 	check(RpgSession.state == null and RpgSession.net_client_active and root.get_node_or_null("RpgBattleHosts") == null, "guest_c: 不持有本地 UniverseState / 无本地战斗宿主")
 	var room: Node = guest.room()
 	check(room != null and room.is_client() and Gateway.is_networked(), "guest_c: 客户端运行时与网关房间模式就绪")
-	var ready_ok := await _wait_guest_cond(guest, func() -> bool: return guest.status() == &"connected" and guest.own_ship_id() == &"guest_ship", 12000)
+	var ready_ok := await _wait(func() -> bool: return guest.status() == &"connected" and guest.own_ship_id() == &"guest_ship", 12000)
 	check(ready_ok, "guest_c: 连接就绪并识别本机舰 guest_ship")
 	var v: Variant = room.view
 	check(bool(v.welcome.get("resume", false)) and StringName(v.welcome.get("operator", &"")) == StringName(operator), "guest_c: 新进程重连为恢复会话（welcome resume=true）")
-	var snap_ok := await _wait_guest_cond(guest, func() -> bool: return not v.ship(guest.own_ship_id()).is_empty(), 6000)
+	var snap_ok := await _wait(func() -> bool: return not v.ship(guest.own_ship_id()).is_empty(), 6000)
 	var row: Dictionary = _own_row(v, guest)
 	var pos := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
 	var vel := Vector2(float(row.get("vx", 0.0)), float(row.get("vy", 0.0)))
@@ -857,14 +706,14 @@ func _run_guest_c() -> void:
 	check(pos.distance_to(Vector2(exp_px, exp_py)) < 6.0 and vel.distance_to(Vector2(exp_vx, exp_vy)) < 4.0, "guest_c: 重启重连快照恢复太空姿态位置/速度（位置偏差 %.1f px）" % pos.distance_to(Vector2(exp_px, exp_py)))
 	check(absf(float(row.get("rotation", -999.0)) - exp_rot_node) < 0.1 and bool(row.get("alive", false)) and bool(row.get("viewer_controls", false)) and String(v.docked_station) == "" and int(v.berth) == -1,
 		"guest_c: 重启重连快照恢复朝向 %.2f/存活/可操作且未停靠" % float(row.get("rotation", -999.0)))
-	var node_ok := await _wait_guest_cond(guest, func() -> bool: return guest.own_node() != null and is_instance_valid(guest.own_node()) and guest.own_node().visible and not guest.own_node().is_dead, 4000)
+	var node_ok := await _wait(func() -> bool: return guest.own_node() != null and is_instance_valid(guest.own_node()) and guest.own_node().visible and not guest.own_node().is_dead, 4000)
 	check(node_ok and int(guest.own_node().hp) == exp_hp, "guest_c: 重启重连后本机舰呈现节点有效且 HP 保持 %d" % int(guest.own_node().hp))
 	var summary := {"role": "guest_c", "ok": true, "operator": operator, "resume": bool(v.welcome.get("resume", false)),
 		"row": _clean(row), "own_hp": int(guest.own_node().hp) if guest.own_node() != null else -1,
 		"local_state_null": RpgSession.state == null, "no_battle_hosts": root.get_node_or_null("RpgBattleHosts") == null,
 		"checks": checks, "failures": failures}
 	print("RPG_DR_RESULT ", JSON.stringify(summary))
-	var gone := await _wait_guest_cond(guest, func() -> bool: return guest.status() != &"connected" and not room.is_client_ready(), 14000)
+	var gone := await _wait(func() -> bool: return guest.status() != &"connected" and not room.is_client_ready(), 14000)
 	check(gone, "guest_c: 房主离开房间后客户端断开")
 	guest.leave_to_title()
 	for i in 30:

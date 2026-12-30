@@ -55,8 +55,8 @@ bool MissileSimulation::launch_volley(Vector2 origin, Vector2 velocity, Object *
 	++_last_volley;
 	for (int i = 0; i < count; ++i) {
 		const double angle = (i - 2.5) * Math::PI / 6.0;
-		_live.push_back(
-			{origin, velocity.rotated(npc::to_real(angle)), npc::id(target), _last_volley, 0, proximity, team, damage, type, ray});
+		_live.push_back({origin, velocity.rotated(npc::to_real(angle)), npc::id(target), _last_volley, 0, proximity,
+						 team, damage, type, ray});
 	}
 	_launched += count;
 	_peak = std::max(_peak, get_live_count());

@@ -8,6 +8,7 @@ extends "res://scripts/test/counted_check_tree.gd"
 ##   Godot --headless --path . -s res://scripts/test/deferred_check_runner.gd
 const TradeTicketScene: PackedScene = preload("res://scene/ui/component/tablet/app/trade/ticket.tscn")
 const PolicyPanelScene: PackedScene = preload("res://scene/ui/component/tablet/app/governance/policy_panel.tscn")
+const Gateway := preload("res://scripts/net/rpg_net_gateway.gd")
 
 func _run() -> void:
 	if OS.get_environment("VOYAGER_TEST_USER_DIR_ISOLATED") != "1":
@@ -53,6 +54,7 @@ func _run() -> void:
 	await process_frame
 	ticket._set_mode(true)
 	await process_frame
+	await _check_requote(ticket, rt, s, market)
 	var req0 := int(rt.local_next_seq) + 1
 	ticket._do_trade()
 	var fb_buy := String(ticket._feedback_label.text)
@@ -68,6 +70,7 @@ func _run() -> void:
 	check(int(rt.local_snapshot.get("market_versions", {}).get("qiming_station/fusion_cell", -1)) >= 1 or int(rt.port_obj.market_versions.get("qiming_station/fusion_cell", -1)) == 1, "房主市场版本 fusion_cell 推进到 v1")
 	ticket._set_mode(false)
 	await process_frame
+	await _check_requote(ticket, rt, s, market)
 	ticket._do_trade()
 	var fb_sell := String(ticket._feedback_label.text)
 	check(fb_sell.contains("已提交至权威端") and fb_sell.contains("目标版本 1"), "交易单卖出先提交至权威端（市场版本 1）")
@@ -118,8 +121,68 @@ func _run() -> void:
 			wd_ok = true
 			break
 	check(wd_ok and s.governance.policy_batches(s, gov, "withdrawn").size() == 1, "权威回执到达后政策面板提示已撤回，真实批次转 withdrawn")
+	var draft := {"qiming_hub|protect_trade": {"value": true}}
+	panel._drafts[String(gov)] = draft.duplicate(true)
+	panel._drafts[String(gov)]["qiming_hub|protect_trade"].value = false
+	panel._finish_submit({"ok": true}, gov, draft)
+	check(panel.draft_count(gov) == 1, "排队期间修改的草案不能被上一次成功回执删除")
+	panel._drafts[String(gov)] = draft.duplicate(true)
+	panel.bind(s, &"iron_civil")
+	var current_tab: String = panel._tab
+	panel._finish_submit({"ok": true}, gov, draft)
+	check(panel._gov == &"iron_civil" and panel._tab == current_tab and panel.draft_count(gov) == 0,
+		"切换政府后只清理原政府已提交的草稿，保留当前页签")
 	panel.queue_free()
 	await process_frame
+	var calls := []
+	var retry_opts := {"command_id": "host-panel-retry"}
+	var request := Gateway.market_buy(s, null, &"player", &"qiming_station", &"fusion_cell", 1, -1, retry_opts)
+	var in_trade := []
+	s.market_changed.connect(func() -> void:
+		in_trade.append(Gateway.market_buy(s, null, &"player", &"qiming_station", &"fusion_cell", 1, -1, retry_opts))
+		in_trade.append(rt.session.export_state().is_empty())
+		in_trade.append(rt.session.advance_tick().get("code")), CONNECT_ONE_SHOT)
+	var callback := func(msg: Dictionary) -> void:
+		calls.append(msg.seq)
+		if calls.size() == 1:
+			rt._notify_receipt(msg)
+	check(Gateway.await_receipt(request, callback) and not Gateway.await_receipt({"ok": false}, callback), "仅排队成功的命令等待回执")
+	var retry := Gateway.market_buy(s, null, &"player", &"qiming_station", &"fusion_cell", 1, -1, retry_opts)
+	check(retry.queued and retry.seq == request.seq and Gateway.await_receipt(retry, callback), "房主换序号重试仍等待首次提交，不把 pending 当成交")
+	var repeated := []
+	var alias := request.merged({"seq": request.seq + 20}, true)
+	Gateway.await_receipt(alias, func(msg: Dictionary) -> void: repeated.append(msg.seq))
+	rt._notify_receipt(alias.merged({"pending": true, "duplicate_original_seq": request.seq}))
+	rt._notify_receipt(request.merged({"kind": &"dock"}, true))
+	rt._notify_receipt(request.merged({"operator": &"guest"}, true))
+	rt._notify_receipt(request.merged({"pending": true}))
+	check(calls.is_empty(), "同序号不同类别、操作者或 pending 通知不消费等待项")
+	for i in 80:
+		await process_frame
+		if not calls.is_empty(): break
+	check(calls == [request.seq] and repeated == calls, "不同订阅者均收到原序号最终回执，重复订阅和回调重入只交付一次")
+	check(in_trade.size() == 3 and in_trade[0].seq == request.seq and in_trade[1] and in_trade[2] == "tick_in_progress"
+		and rt.session.queued_count() == 0, "成交信号同步重试关联原单，不导出半步快照或重入推进")
+	var late := Gateway.market_sell(s, null, &"player", &"qiming_station", &"fusion_cell", 1)
+	check(Gateway.await_receipt(late, callback), "退出前存在尚未结算的交易")
 	RpgSession.leave_net_room("host_panels_done")
+	rt._notify_receipt(late)
+	check(calls.size() == 1 and not Gateway.await_receipt(late, callback), "离房清除回调且不能重新订阅旧请求")
 	check(RpgSession.net_mode() == &"off" and RpgSession.state == s, "退出房间后本地会话保留")
 	done("rpg_net_host_panels")
+
+func _check_requote(ticket: TradeTicketPanel, rt: Node, s: UniverseState, market: StationMarketState) -> void:
+	var cash := s.credits
+	var held := s.cargo_qty(&"fusion_cell")
+	var stock := market.stock_of(&"fusion_cell")
+	var seq := int(rt.local_next_seq) + 1
+	ticket._do_trade()
+	# 模拟等待权威 tick 期间的商船到货。网络市场版本未变，交易单仍须重新确认。
+	market.execute_sell(&"fusion_cell", 1)
+	for i in 80:
+		await process_frame
+		if rt.local_receipts.has(seq): break
+	check(rt.local_receipts.get(seq, {}).get("code") == "stale_quote" and s.credits == cash and s.cargo_qty(&"fusion_cell") == held
+		and market.stock_of(&"fusion_cell") == stock + 1, "排队期间库存变化，拒绝过期%s报价且不动账" % ("买入" if ticket._buy_mode else "卖出"))
+	market.execute_buy(&"fusion_cell", 1)
+	ticket.refresh()

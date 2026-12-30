@@ -493,6 +493,36 @@ void test_contact_prediction_example() {
 }
 
 // 视野不足时不提前排程；策略复核/改道使井变脏后重算；改道使旧预警失效。
+// 同一对船分别跨过直接遍历、网格和增量缓存的规模边界。改道后原候选必须失效。
+void test_prediction_thresholds() {
+	for (int count : {48, 49, 128, 129}) {
+		for (bool hostile : {false, true}) {
+			TestWorld w;
+			w.add_well(1);
+			w.add_flying(10, 1, 1, hostile ? 700.0 : 132.0, 0.0, 0.0, 0.0);
+			w.add_flying(20, 2, 1, 0.0, 0.0, 100.0, 0.0);
+			for (int i = 2; i < count; ++i) {
+				w.add_flying(100 + i, 3, 1, 0.0, 2000.0 * i, 0.0, 0.0);
+			}
+			if (hostile) {
+				CHECK(w.sim.set_hostility(w.token, 1, 2, true) == Status::OK);
+			}
+			w.advance(1);
+			const WellView before = w.well(1);
+			CHECK(w.healthy && before.ship_count == count && before.predicted_wake_tick == 48);
+			CHECK(before.wake_a == 10 && before.wake_b == 20 && before.wake_kind == (hostile ? 1 : 2));
+			CHECK(w.sim.set_trajectory(w.token, 20, -100.0, 0.0, -1) == Status::OK);
+			CHECK(w.well(1).predicted_wake_tick == -1);
+			CHECK(w.sim.set_trajectory(w.token, 20, 100.0, 0.0, -1) == Status::OK);
+			CHECK(w.well(1).predicted_wake_tick == 48 && w.well(1).wake_kind == before.wake_kind);
+			w.advance(47);
+			CHECK(w.well(1).layer == 3 && w.sim.last_report().work.incremental_predictions == 2);
+			w.advance(48);
+			CHECK(w.healthy && w.well(1).layer == 2 && w.sim.last_report().work.wakes == 1);
+		}
+	}
+}
+
 void test_prediction_horizon_and_reroute() {
 	Options opt;
 	opt.contact_horizon_steps = 300;
@@ -1126,6 +1156,11 @@ void test_rest_recall_and_stale_person_event() {
 	w.add_person(3);
 	CHECK(w.sim.place_person_aboard(w.token, 1, 100, true) == Status::OK);
 	CHECK(w.sim.place_person_aboard(w.token, 3, 101, true) == Status::OK);
+	CHECK(w.sim.place_person_aboard(w.token, 1, 101, true) == Status::INVALID_STATE);
+	CHECK(w.ship(100).pilot == 1 && w.ship(101).pilot == 3 && w.person(1).ship == 100);
+	CHECK(w.sim.place_person_aboard(w.token, 1, 100, false) == Status::OK);
+	CHECK(w.ship(100).pilot == NO_ID && w.person(1).ship == 100);
+	CHECK(w.sim.place_person_aboard(w.token, 1, 100, true) == Status::OK);
 
 	// 船长去酒吧休息 120 秒：离开驾驶席，船不能出港。
 	CHECK(w.sim.person_go_rest(w.token, 1, 10, 5, w.sim.now() + 7200) == Status::OK);
@@ -1145,6 +1180,8 @@ void test_rest_recall_and_stale_person_event() {
 	w.advance(2401);
 	ShipView v = w.ship(100);
 	CHECK(v.loc == LocationKind::FLYING && v.order_phase == OrderPhase::DOCKING && near(v.x, 100.0));
+	CHECK(w.sim.place_person_aboard(w.token, 1, 100, false) == Status::INVALID_STATE);
+	CHECK(w.ship(100).pilot == 1);
 	const int64_t eta = v.trajectory_end_tick;
 	// 100 → 600，接舷目标 79：行程 421 → 211 步。
 	CHECK(eta == 2401 + 211);
@@ -1552,8 +1589,8 @@ void test_dense_queries_and_batch_poses() {
 		  dense.well == 1 && near(dense.x, v10.x) && near(dense.y, v10.y) && near(dense.vx, v10.vx) &&
 		  near(dense.vy, v10.vy));
 	CHECK(w.sim.get_ship_dense(30, dense));
-	CHECK(dense.loc == LocationKind::BERTH && dense.layer == 4 && dense.station == 11 &&
-		  near(dense.x, 500.0) && near(dense.vx, 0.0));
+	CHECK(dense.loc == LocationKind::BERTH && dense.layer == 4 && dense.station == 11 && near(dense.x, 500.0) &&
+		  near(dense.vx, 0.0));
 	CHECK(w.sim.get_ship_dense(999, dense) == false);
 
 	std::vector<ShipDense> rows;
@@ -1585,8 +1622,7 @@ void test_dense_queries_and_batch_poses() {
 	double bad_ys[2] = {0.0, 0.0};
 	double bad_vxs[2] = {0.0, 0.0};
 	double bad_vys[2] = {0.0, 0.0};
-	CHECK(w.sim.set_ship_poses_batch(w.token, bad_ids, bad_xs, bad_ys, bad_vxs, bad_vys, 2) ==
-		  Status::INVALID_STATE);
+	CHECK(w.sim.set_ship_poses_batch(w.token, bad_ids, bad_xs, bad_ys, bad_vxs, bad_vys, 2) == Status::INVALID_STATE);
 	CHECK(near(w.ship(10).x, 1500.0));
 	// L3 井在航船拒绝批量写回；不存在 ID/非法浮点/坏令牌各自返回稳定状态。
 	Id l3_ids[1] = {40};
@@ -1597,8 +1633,7 @@ void test_dense_queries_and_batch_poses() {
 	const double nan_value = std::nan("");
 	double nan_v[1] = {nan_value};
 	Id ok_ids[1] = {10};
-	CHECK(w.sim.set_ship_poses_batch(w.token, ok_ids, nan_v, l3_v, l3_v, l3_v, 1) ==
-		  Status::INVALID_ARGUMENT);
+	CHECK(w.sim.set_ship_poses_batch(w.token, ok_ids, nan_v, l3_v, l3_v, l3_v, 1) == Status::INVALID_ARGUMENT);
 	CHECK(w.sim.set_ship_poses_batch(w.token + 1, ok_ids, l3_v, l3_v, l3_v, l3_v, 1) == Status::STALE_WRITER);
 	CHECK(w.sim.set_ship_poses_batch(w.token, ok_ids, l3_v, l3_v, l3_v, l3_v, 0) == Status::OK);
 	CHECK(w.sim.set_ship_poses_batch(w.token, nullptr, nullptr, nullptr, nullptr, nullptr, 1) ==
@@ -1646,6 +1681,12 @@ void test_writer_lease_and_limits() {
 	Options bad;
 	bad.jump_steps = 0;
 	CHECK(!w.sim.configure(5, bad));
+	CHECK(!w.sim.configure(5, Options{}, -1));
+	CHECK(!w.sim.configure(5, Options{}, INT64_MAX));
+	WorldSimulation migrated;
+	CHECK(migrated.configure(5, Options{}, 123456789));
+	CHECK(migrated.now() == 123456789);
+	CHECK(migrated.advance(migrated.acquire_writer(1), 123456790) == Status::OK);
 	CHECK(w.sim.now() == keep_tick && w.sim.holds_writer(keep_token));
 	CHECK(w.sim.advance(t3, 5) == Status::OK);
 	// 参数边界：NaN/Inf、负半径、非法时间、超限跨度。
@@ -1670,6 +1711,7 @@ int main(int argc, char **argv) {
 	test_two_wells_prediction_isolation();
 	test_layer_lifecycle();
 	test_contact_prediction_example();
+	test_prediction_thresholds();
 	test_prediction_horizon_and_reroute();
 	test_crossing_collision_and_static_bodies();
 	test_inside_contact_rule();

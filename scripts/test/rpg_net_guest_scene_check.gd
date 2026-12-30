@@ -57,6 +57,9 @@ func _run() -> void:
 	# 超出 200ms > 140ms → 外推封顶 140ms → x = 60 + 60*0.14 = 68.4 并保持
 	check(r_cap.mode == "hold" and absf(r_cap.pos.x - 68.4) < 0.6, "外推超过上限后保持封顶位置（不无限漂移/不跳变）")
 	check(is_equal_approx(float(r_cap.rot), 0.5), "外推/保持阶段朝向取末样本朝向")
+	samples.append({"tick": 112, "recv_ms": 1100, "x": 120.0, "y": 0.0, "vx": 60.0, "vy": 0.0, "rotation": 1.0})
+	var earlier: Dictionary = guest._sample_at(samples, 1100)
+	check(earlier.pos.is_equal_approx(r_buf2.pos), "新快照到达时渲染时钟仍在前一对样本之间，位置连续")
 	# ---- 只读呈现舰船：关闭处理、不注册战斗宿主、无本地结算 ----
 	var row := {"id": &"guest_ship", "name": "NetPlayer_guest_ship", "x": 120.0, "y": -40.0, "vx": 10.0, "vy": 0.0, "rotation": 0.3,
 		"hp": 480, "max_hp": 500, "shield": 120.0, "alive": true, "operator": &"guest", "role": &"player", "viewer_controls": true,
@@ -103,6 +106,37 @@ func _run() -> void:
 	var g_res: Dictionary = panel.submit_order(&"qiming_guard", [&"qiming_guard_b"], &"qiming_hub", &"patrol", 300)
 	check(not bool(g_res.get("ok", true)) and StringName(g_res.get("code", &"")) == &"not_in_room", "未入房时客户端防务网关拒绝 not_in_room（同一 RpgNetGateway）")
 	check(not Gateway.is_networked(), "未入房时网关 is_networked=false")
+	var view := preload("res://scripts/net/rpg_net_client_view.gd").new()
+	view.apply_snapshot({"tick": 10, "wallet": 81, "cargo": {"ore": 2}, "market_versions": {"port/ore": 3}})
+	var old := {"seq": 2, "tick": 10, "ok": true, "duplicate": true, "result": {"wallet": 1, "cargo": {}},
+		"state": {"market_key": "port/ore", "version": 1}}
+	view.apply_receipt(old)
+	view.apply_receipt(old.merged({"seq": 3, "tick": 9, "duplicate": false}, true))
+	check(view.receipts.size() == 2 and view.wallet == 81 and view.cargo == {"ore": 2} and view.market_versions["port/ore"] == 3,
+		"幂等重放和早于快照的回执可查询，不能回滚钱包、货物或市场版本")
+	var submit := {"seq": 4, "tick": 11, "kind": &"policy_batch_submit", "ok": true,
+		"result": {"batch_id": 7, "wells": ["qiming_hub"], "status": "pending"}, "state": {"policy_versions": {"qiming_hub": 2}}}
+	view.apply_receipt(submit)
+	check(RpgPolicyBook.batch_wells(view.pending_batch(7)) == [&"qiming_hub"] and view.policy_version(&"qiming_hub") == 2,
+		"下一份快照到达前也能按提交回执计算撤回版本")
+	view.apply_snapshot({"tick": 11, "pending_batches": [{"id": 7, "wells": ["qiming_hub"]}]})
+	view.apply_receipt({"seq": 5, "tick": 12, "kind": &"policy_batch_withdraw", "ok": true, "result": {"batch_id": 7}})
+	view.apply_receipt(submit.merged({"duplicate": true}))
+	check(view.pending_batches.is_empty(), "撤回清除快照中的批次，重放原提交回执不会重建它")
+	var packet := {"t": "events", "events": [{"seq": 3}, {"seq": 1}, {"seq": 3}, null], "latest_seq": 7, "replay": true}
+	var client := RpgAuthorityClient.new()
+	client._handle_message(packet)
+	var added := view.apply_events(packet)
+	check(added.size() == 2 and added[0].seq == 3 and view.apply_events(packet).is_empty() and view.events[0].seq == 1
+		and view.events == client.event_log and view.replay_events == 2 and client.stats.replays == 2
+		and view.event_seq == 7 and client.last_event_seq == 3, "事件只通知新增行，按序归档，重连游标只记录已收到的事件")
+	var full := {"t": "welcome", "ok": true, "resync": "full", "event_seq": 1, "tick": 1}
+	client._handle_message(full)
+	view.apply_welcome(full)
+	client._handle_message({"t": "snapshot", "event_seq": 1})
+	check(client.last_event_seq == 1 and view.event_seq == 1 and client.event_log.is_empty() and view.events.is_empty(),
+		"房主读回较早存档，全量重同步重置来宾事件游标和日志")
+	client.free()
 	guest.queue_free()
 	await process_frame
 	check(RpgSession.state == null, "全程无本地 UniverseState")

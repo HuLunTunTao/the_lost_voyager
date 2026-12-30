@@ -21,7 +21,7 @@ func bind_runtime(runtime: Variant) -> void:
 func deactivate(runtime: Variant = null) -> void:
 	if runtime != null and _runtime != null:
 		var current: Variant = _runtime.get_ref()
-		if current != null and is_instance_valid(current) and current != runtime:
+		if current != null and current != runtime:
 			return
 	_runtime = null
 	active = false
@@ -29,77 +29,45 @@ func deactivate(runtime: Variant = null) -> void:
 	last_error = ""
 
 func refresh() -> String:
-	last_error = ""
-	if _runtime == null:
-		return ""
-	var runtime: Variant = _runtime.get_ref()
-	if runtime == null or not is_instance_valid(runtime):
-		_runtime = null
-		return ""
-	if not runtime.has_method("is_host") or not runtime.has_method("export_host_session"):
-		return ""
-	if not bool(runtime.is_host()):
-		return ""
-	var snapshot: Variant = runtime.export_host_session()
-	if not snapshot is Dictionary:
-		last_error = "host_session_export_not_dict"
-		return last_error
-	var err := Codec.validate(snapshot)
-	if not err.is_empty():
-		last_error = err
-		return err
-	data = (snapshot as Dictionary).duplicate(true)
-	active = true
-	return ""
+	var runtime: Variant = _runtime.get_ref() if _runtime else null
+	if runtime and runtime.is_host():
+		var captured: Variant = runtime.export_host_session()
+		last_error = Codec.validate(captured)
+		if last_error.is_empty():
+			data = captured.duplicate(true)
+			active = true
+	else:
+		last_error = _validate(active, data)
+	return last_error
 
 func snapshot() -> Dictionary:
-	var err := refresh()
-	if not err.is_empty():
-		return {"version": VERSION, "active": active, "data": data.duplicate(true)}
+	# 校验并写出同一次导出的结果；失败不能把上次缓存伪装成当前房间。
+	if not refresh().is_empty(): return {}
 	return {"version": VERSION, "active": active, "data": data.duplicate(true)}
 
 func restore(_state: Variant, blob: Dictionary) -> bool:
-	last_error = ""
-	_runtime = null
-	if not blob is Dictionary:
-		last_error = "host_session_blob_not_dict"
-		return false
-	var dict: Dictionary = blob
-	if dict.size() != 3 or not dict.has("version") or not dict.has("active") or not dict.has("data"):
+	if blob.size() != 3 or not blob.has_all(["version", "active", "data"]):
 		last_error = "host_session_blob_keys"
 		return false
-	if not (dict.version is int) or int(dict.version) != VERSION:
+	if not blob.version is int or blob.version != VERSION:
 		last_error = "host_session_blob_version"
 		return false
-	if not (dict.active is bool) or not dict.data is Dictionary:
+	if not blob.active is bool or not blob.data is Dictionary:
 		last_error = "host_session_blob_fields"
 		return false
-	if bool(dict.active):
-		var err := Codec.validate(dict.data)
-		if not err.is_empty():
-			last_error = err
-			return false
-		active = true
-		data = (dict.data as Dictionary).duplicate(true)
-	else:
-		if not (dict.data as Dictionary).is_empty():
-			last_error = "host_session_inactive_data"
-			return false
-		active = false
-		data = {}
+	last_error = _validate(blob.active, blob.data)
+	if not last_error.is_empty(): return false
+	_runtime = null
+	active = blob.active
+	data = blob.data.duplicate(true)
 	return true
 
+static func _validate(enabled: bool, payload: Dictionary) -> String:
+	if enabled: return Codec.validate(payload)
+	return "" if payload.is_empty() else "host_session_inactive_data"
+
 func validate_state(_state: Variant) -> String:
-	var err := refresh()
-	if not err.is_empty():
-		return err
-	if active:
-		err = Codec.validate(data)
-		if not err.is_empty():
-			return err
-	elif not data.is_empty():
-		return "host_session_inactive_data"
-	return ""
+	return refresh()
 
 func is_active() -> bool:
 	return active

@@ -127,9 +127,15 @@ func _normalize_segment(s: UniverseState, d: Variant, org: Dictionary, spec: Dic
 		"relief": bool(spec.get("relief", kind == KIND_GUARD)),
 	}
 
-func _segment_errors(s: UniverseState, d: Variant, org: Dictionary, seg: Dictionary, options: Dictionary) -> Array[Dictionary]:
+func _segment_errors(s: UniverseState, d: Variant, org: Dictionary, seg: Dictionary, actor: StringName, system: bool) -> Array[Dictionary]:
 	var errors: Array[Dictionary] = []
 	var kind: StringName = seg.kind
+	if not system:
+		var auth := OrganizationAccess.military_authority(s, org.id, actor, kind, seg.well)
+		if not auth.ok:
+			errors.append({"code": auth.code, "reason": auth.reason})
+		else:
+			seg.authority_basis = auth.basis
 	if not KINDS.has(kind):
 		errors.append({"code": "bad_kind", "reason": "未知任务类型：" + String(kind)})
 		return errors
@@ -171,7 +177,7 @@ func _segment_errors(s: UniverseState, d: Variant, org: Dictionary, seg: Diction
 	if bool(seg.emergency):
 		if int(seg.emergency_until) <= d.tick:
 			errors.append({"code": "emergency_invalid", "reason": "紧急权限必须带明确且未过期的期限"})
-		elif not bool(options.get("system", false)) and not _superior_authority(s, d, org, StringName(options.get("actor", &""))):
+		elif not system and not _superior_authority(s, org, actor):
 			errors.append({"code": "emergency_forbidden", "reason": "突破最低驻防须上级（政府/公司控制者）紧急命令"})
 	return errors
 
@@ -183,7 +189,7 @@ func garrison_note_risk(shortage: Dictionary, until: int, order_id: int, reason:
 ## 由 RpgDefense 在创建后注入驻防服务引用（避免子服务互相持有）。
 var _garrison_ref: Variant
 
-static func _superior_authority(s: UniverseState, d: Variant, org: Dictionary, actor: StringName) -> bool:
+static func _superior_authority(s: UniverseState, org: Dictionary, actor: StringName) -> bool:
 	if actor.is_empty():
 		return false
 	var superior: StringName = org.get("superior", &"")
@@ -192,14 +198,14 @@ static func _superior_authority(s: UniverseState, d: Variant, org: Dictionary, a
 	# 独立组织由直接长官以紧急权限自决。
 	return org.get("commander", &"") == actor and superior.is_empty()
 
-func _ship_problem(s: UniverseState, d: Variant, org_id: StringName, ship: Dictionary) -> String:
+func _ship_problem(d: Variant, org_id: StringName, ship: Dictionary, order_id: int = 0) -> String:
 	if ship.is_empty():
 		return "missing"
 	if ship.get("org", &"") != org_id:
 		return "fleet"
 	if not GarrisonUtil._capable(ship):
 		return "damage"
-	if int(ship.get("order_id", 0)) != 0:
+	if ship.order_id != 0 and ship.order_id != order_id:
 		# 守站舰可被明确点名调走（受最低驻防/紧急权限约束）；其他任务中的舰才是 busy。
 		if _guard_assignment(d, StringName(ship.get("id", &""))).is_empty():
 			return "busy"
@@ -244,98 +250,64 @@ static func problem_label(code: String) -> String:
 		"busy": return "已被其他任务占用"
 	return "不可用"
 
-## 预览（纯函数，不占船、不改状态）。options: {count, ships, emergency, emergency_until, system, actor}
+## 预览不占船、不改状态。权限取显式操作者，不能由任务选项覆盖。
 func preview(s: UniverseState, d: Variant, actor: StringName, org_id: StringName, raw: Variant,
 		options: Dictionary = {}) -> Dictionary:
+	return _prepare(s, d, actor, org_id, raw, options, [])
+
+func _prepare(s: UniverseState, d: Variant, actor: StringName, org_id: StringName, raw: Variant,
+		options: Dictionary, segments: Array) -> Dictionary:
 	var meta := OrganizationAccess.org_meta(s, org_id)
 	if meta.is_empty():
 		return _err("unknown_org", "未知组织")
-	var opts := options.duplicate()
-	if not opts.has("actor"):
-		opts["actor"] = actor
+	var system := actor == &"system" and bool(options.get("system", false))
 	var specs := _specs(raw)
 	if specs.is_empty():
 		return _err("bad_segment", "缺少任务段")
 	var tick: int = d.tick
-	var segments: Array = []
 	var errors: Array[Dictionary] = []
 	for i in specs.size():
 		if not specs[i] is Dictionary:
 			errors.append({"code": "bad_segment", "reason": "任务段格式无效"})
 			continue
-		segments.append(_normalize_segment(s, d, meta, specs[i], tick, opts, 0, i))
+		segments.append(_normalize_segment(s, d, meta, specs[i], tick, options, next_id, i))
 	if not errors.is_empty():
 		return _err("bad_segment", String(errors[0].reason), {"errors": errors})
 	if StringName(meta.get("status", &"active")) == &"collapsed":
 		return _err("org_collapsed", "组织已经覆灭，不能下达军令")
-	# 权限：系统/紧急增援可内部发令；否则按实际操作者与军令类型校验。
 	var first: Dictionary = segments[0]
-	if not bool(opts.get("system", false)):
-		var authority: Dictionary = OrganizationAccess.military_authority(s, org_id, actor, first.kind, first.well)
-		if not bool(authority.get("ok", false)):
-			errors.append({"code": String(authority.get("code", "forbidden")), "reason": String(authority.get("reason", "无军令权限"))})
-		else:
-			first.authority_basis = String(authority.get("basis", ""))
-	else:
-		first.authority_basis = "system"
 	for seg in segments:
-		for item in _segment_errors(s, d, meta, seg, opts):
-			errors.append(item)
-	# 指定舰船校验（全部段；后段显式舰也要可用或已属本单，此处只对首段与自由舰做预留前检查）。
-	var first_ships: Array = (first.ships as Array).duplicate()
-	var first_count := int(first.get("count", 0))
-	var first_kind: StringName = first.kind
-	var first_station: StringName = first.station if first_kind == KIND_GUARD else &""
+		errors.append_array(_segment_errors(s, d, meta, seg, actor, system))
 	for seg in segments:
-		if seg == first:
-			continue
 		for sid in seg.ships:
-			var ship: Dictionary = d.ships.get(sid, {})
-			var problem := _ship_problem(s, d, org_id, ship)
+			var problem := _ship_problem(d, org_id, d.ships.get(sid, {}))
 			if not problem.is_empty():
 				errors.append({"code": "ship_unavailable", "reason": "%s：%s（%s）" % [String(sid), problem_label(problem), problem]})
 	# 自动选舰（首段）：按预计耗时/ ID 稳定排序，优先当前不守站或守站后不乏编的舰。
+	var first_ships: Array = first.ships
 	if first_ships.is_empty():
-		var candidates: Array = _candidate_ships(s, d, org_id, first, tick)
-		var need := maxi(1, first_count if first_count > 0 else 1)
-		var guards: Array = []
-		for sid in d.org_ships(org_id):
-			if not d.garrison.guarding_station(d, sid, tick).is_empty() and int(d.ships[sid].get("order_id", 0)) != 0:
-				guards.append(sid)
+		var candidates := _candidate_ships(d, org_id, first)
+		var need := maxi(1, first.count)
 		if candidates.size() < need:
+			var guards: Array = []
+			for sid in d.org_ships(org_id):
+				if d.ships[sid].order_id != 0 and not d.garrison.guarding_station(d, sid, tick).is_empty():
+					guards.append(sid)
 			var note := "空闲舰不足：需要 %d 艘，可用 %d 艘" % [need, candidates.size()]
 			if not guards.is_empty():
 				note += "（另有 %d 艘在守站；明确点名调离守站舰需上级紧急权限与期限）" % guards.size()
 			errors.append({"code": "insufficient_ships", "reason": note,
-				"shortage": {"need": need, "free": candidates.size(), "guarding": guards, "station": first_station}})
+				"shortage": {"need": need, "free": candidates.size(), "guarding": guards, "station": first.station if first.kind == KIND_GUARD else &""}})
 		for row in candidates:
 			if first_ships.size() >= need:
 				break
 			first_ships.append(row.ship)
-	else:
-		for sid in first_ships:
-			var ship: Dictionary = d.ships.get(sid, {})
-			var problem := _ship_problem(s, d, org_id, ship)
-			if not problem.is_empty():
-				errors.append({"code": "ship_unavailable", "reason": "%s：%s（%s）" % [String(sid), problem_label(problem), problem]})
-	if first_ships.is_empty() and errors.is_empty():
-		errors.append({"code": "insufficient_ships", "reason": "没有可用舰船"})
-	# 驻防缺口：调走当前守站舰且首段不是同站守站。紧急权限（已校验期限与上级）才允许，并记录风险。
-	var removed: Array = []
-	for sid in first_ships:
-		if first_ships.has(sid):
-			var station_now: StringName = d.garrison.guarding_station(d, sid, tick)
-			if station_now.is_empty():
-				continue
-			if first_kind == KIND_GUARD and first_station == station_now:
-				continue
-			removed.append(sid)
-	var shortage: Dictionary = d.garrison.shortage_if_removed(s, d, removed, tick) if not removed.is_empty() else {}
+	var shortage := _reservation_shortage(s, d, segments, 0)
 	var emergency := bool(first.emergency)
 	if not shortage.is_empty() and not emergency:
 		errors.append({"code": "garrison_shortage", "reason": String(shortage.reason), "shortage": shortage})
 	# 预览：路线、预计抵达、追击边界、失败分支、交战权限、调走后驻防数、补给费用。
-	var preview := _build_preview(s, d, org_id, segments, first_ships, first, tick, shortage, emergency)
+	var preview := _build_preview(s, d, org_id, segments, tick, shortage)
 	var risk := ""
 	if not shortage.is_empty() and emergency:
 		risk = "突破最低驻防：%s（至 tick %d）" % [String(shortage.reason), int(first.emergency_until)]
@@ -352,7 +324,7 @@ func preview(s: UniverseState, d: Variant, actor: StringName, org_id: StringName
 		return _err(String(errors[0].code), String(errors[0].reason), {"errors": errors, "shortage": top_shortage, "preview": preview})
 	return _ok({"preview": preview, "shortage": top_shortage, "risk": risk})
 
-func _candidate_ships(s: UniverseState, d: Variant, org_id: StringName, seg: Dictionary, tick: int) -> Array:
+func _candidate_ships(d: Variant, org_id: StringName, seg: Dictionary) -> Array:
 	var rows: Array = []
 	for sid in d.org_ships(org_id):
 		var ship: Dictionary = d.ships[sid]
@@ -363,16 +335,16 @@ func _candidate_ships(s: UniverseState, d: Variant, org_id: StringName, seg: Dic
 		var eta: int = d.travel_ticks(StringName(ship.get("well", &"")), StringName(ship.get("station", &"")), seg.well, seg.station)
 		if eta < 0:
 			continue
-		var guarding: StringName = d.garrison.guarding_station(d, sid, tick)
-		rows.append({"ship": sid, "eta_ticks": eta, "guarding": guarding})
+		rows.append({"ship": sid, "eta_ticks": eta})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.eta_ticks != b.eta_ticks:
 			return a.eta_ticks < b.eta_ticks
 		return String(a.ship) < String(b.ship))
 	return rows
 
-func _build_preview(s: UniverseState, d: Variant, org_id: StringName, segments: Array, first_ships: Array,
-		first: Dictionary, tick: int, shortage: Dictionary, emergency: bool) -> Dictionary:
+func _build_preview(s: UniverseState, d: Variant, org_id: StringName, segments: Array, tick: int, shortage: Dictionary) -> Dictionary:
+	var first: Dictionary = segments[0]
+	var first_ships: Array = first.ships.duplicate()
 	var ship_rows: Array = []
 	var eta := tick
 	var route: Array = []
@@ -434,41 +406,28 @@ func _build_preview(s: UniverseState, d: Variant, org_id: StringName, segments: 
 ## 下达军令（含任务链）。原子预留舰船；两玩家同 tick 抢同一舰只有先到者成功。
 func issue(s: UniverseState, d: Variant, actor: StringName, org_id: StringName, raw: Variant,
 		options: Dictionary = {}) -> Dictionary:
-	var check := preview(s, d, actor, org_id, raw, options)
+	var segments: Array = []
+	var check := _prepare(s, d, actor, org_id, raw, options, segments)
 	if not bool(check.ok):
 		return check
 	var tick: int = d.tick
 	var meta := OrganizationAccess.org_meta(s, org_id)
-	var opts := options.duplicate()
-	if not opts.has("actor"):
-		opts["actor"] = actor
-	var system_order := bool(opts.get("system", false))
-	var specs := _specs(raw)
+	var system_order := actor == &"system" and bool(options.get("system", false))
 	var order_id := next_id
 	next_id += 1
-	var segments: Array = []
-	for i in specs.size():
-		var seg := _normalize_segment(s, d, meta, specs[i], tick, opts, order_id, i)
-		if i == 0:
-			seg.ships = (check.preview.ships as Array).duplicate()
-		segments.append(seg)
 	# 预留所有显式舰（含后段）；明确点名的守站舰先从旧守站段调离（已通过驻防缺口/紧急权限校验）。
 	for seg in segments:
-		for sid in seg.ships:
-			if d.ships.has(sid):
-				if int(d.ships[sid].order_id) != 0 and int(d.ships[sid].order_id) != order_id:
-					detach_for_transfer(s, d, sid, tick)
-				d.ships[sid].order_id = order_id
+		_assign_segment(s, d, seg, order_id)
 	var first: Dictionary = segments[0]
 	var order := {
-		"id": order_id, "org": org_id, "issuer": &"system" if system_order else actor,
-		"title": String(opts.get("title", kind_label(first.kind))), "state": &"active",
+		"id": order_id, "org": org_id, "issuer": actor,
+		"title": String(options.get("title", kind_label(first.kind))), "state": &"active",
 		"created_tick": tick, "updated_tick": tick, "segments": segments, "current": -1, "history": [],
 		"emergency": bool(first.emergency), "emergency_until": int(first.emergency_until),
 		"org_version": int(meta.get("version", 1)),
 		"authority": {"superior": meta.get("superior", &""), "commander": meta.get("commander", &"")},
 		"version": 1, "type": first.kind, "risk": String(check.get("risk", "")), "system": system_order,
-		"relief_of": int(opts.get("relief_of", 0)), "supply_cost": int(check.preview.get("supply_cost", 0)),
+		"relief_of": int(options.get("relief_of", 0)), "supply_cost": int(check.preview.get("supply_cost", 0)),
 		"fail_reason": "",
 	}
 	orders[order_id] = order
@@ -487,8 +446,11 @@ func issue(s: UniverseState, d: Variant, actor: StringName, org_id: StringName, 
 		"eta_tick": int(first.eta_tick), "preview": check.preview, "risk": String(order.risk),
 		"shortage": check.get("shortage", {}), "order": view(s, d, order_id)})
 
-func append(s: UniverseState, d: Variant, actor: StringName, order_id: int, spec: Dictionary,
+func append(s: UniverseState, d: Variant, actor: StringName, order_id: int, raw: Variant,
 		options: Dictionary = {}) -> Dictionary:
+	var specs := _specs(raw)
+	if specs.is_empty():
+		return _err("bad_payload", "缺少追加的任务段")
 	var order: Dictionary = orders.get(order_id, {})
 	if order.is_empty():
 		return _err("unknown_order", "军令不存在")
@@ -496,35 +458,68 @@ func append(s: UniverseState, d: Variant, actor: StringName, order_id: int, spec
 		return _err("not_active", "只能向执行中的军令追加任务段（当前：%s）" % String(ORDER_STATE_LABELS.get(String(order.state), order.state)))
 	var tick: int = d.tick
 	var meta := OrganizationAccess.org_meta(s, StringName(order.org))
-	var opts := options.duplicate()
-	if not opts.has("actor"):
-		opts["actor"] = actor
-	if not bool(order.system):
-		var kind := StringName(spec.get("kind", &"return"))
-		var authority: Dictionary = OrganizationAccess.military_authority(s, StringName(order.org), actor, kind, StringName(spec.get("well", &"")))
-		if not bool(authority.get("ok", false)):
-			return _err(String(authority.get("code", "forbidden")), String(authority.get("reason", "无追加权限")))
-	var index: int = (order.segments as Array).size()
-	var seg := _normalize_segment(s, d, meta, spec, tick, opts, order_id, index)
-	var errors := _segment_errors(s, d, meta, seg, {"system": true, "actor": actor})
+	# 整批通过后才能调离驻防舰、写历史或递增版本。
+	var prepared: Array[Dictionary] = []
+	for spec in specs:
+		if not spec is Dictionary:
+			return _err("bad_payload", "任务段必须为字典")
+		var index: int = order.segments.size() + prepared.size()
+		var seg := _normalize_segment(s, d, meta, spec, tick, options, order_id, index)
+		var failure := _edit_error(s, d, order, actor, meta, seg)
+		if not failure.is_empty():
+			return failure
+		prepared.append(seg)
+	var shortage := _edit_shortage(s, d, order, prepared)
+	if not shortage.is_empty():
+		return shortage
+	for seg in prepared:
+		_assign_segment(s, d, seg, order_id)
+		order.segments.append(seg)
+		order.version += 1
+		_log(order, tick, "appended", "追加任务段 %s（第 %d 段）" % [kind_label(seg.kind), seg.index + 1], {"segment_id": String(seg.id)})
+	var last: Dictionary = prepared.back()
+	return _ok({"order_id": order_id, "segment_index": last.index, "segment_id": String(last.id), "order": view(s, d, order_id)})
+
+func _edit_error(s: UniverseState, d: Variant, order: Dictionary, actor: StringName, meta: Dictionary, seg: Dictionary) -> Dictionary:
+	# 原签发者即使是系统，编辑仍须检查当前操作者。
+	var errors := _segment_errors(s, d, meta, seg, actor, false)
 	if not errors.is_empty():
 		return _err(String(errors[0].code), String(errors[0].reason), {"errors": errors})
 	for sid in seg.ships:
-		var ship: Dictionary = d.ships.get(sid, {})
-		if ship.is_empty():
-			return _err("ship_unavailable", "舰船不存在：" + String(sid))
-		if int(ship.order_id) != 0 and int(ship.order_id) != order_id and _guard_assignment(d, sid).is_empty():
-			return _err("ship_busy", "%s：%s" % [String(sid), problem_label("busy")])
-		if ship.get("org", &"") != order.org or not GarrisonUtil._capable(ship):
-			return _err("ship_unavailable", "%s 不可用" % String(sid))
+		var problem := _ship_problem(d, order.org, d.ships.get(sid, {}), order.id)
+		if not problem.is_empty():
+			return _err("ship_busy" if problem == "busy" else "ship_unavailable", "%s：%s" % [sid, problem_label(problem)])
+	return {}
+
+## 后段点名也会立即调离守军；同舰只计一次。仅首段原站接防能保持在岗。
+func _reservation_shortage(s: UniverseState, d: Variant, segments: Array, order_id: int) -> Dictionary:
+	var removed := {}
+	var first: Dictionary = segments[0]
+	for seg in segments:
+		for sid in seg.ships:
+			if not d.ships.has(sid) or d.ships[sid].order_id in [0, order_id]:
+				continue
+			if order_id == 0 and first.kind == KIND_GUARD and sid in first.ships and first.station == d.garrison.guarding_station(d, sid, d.tick):
+				continue
+			removed[sid] = true
+	return d.garrison.shortage_if_removed(s, d, removed.keys(), d.tick) if not removed.is_empty() else {}
+
+func _edit_shortage(s: UniverseState, d: Variant, order: Dictionary, segments: Array) -> Dictionary:
+	var shortage := _reservation_shortage(s, d, segments, order.id)
+	if shortage.is_empty():
+		return {}
+	var first: Dictionary = segments[0]
+	if not first.emergency:
+		return _err("garrison_shortage", shortage.reason, {"shortage": shortage})
+	_log(order, d.tick, "risk", shortage.reason)
+	garrison_note_risk(shortage, first.emergency_until, order.id, shortage.reason, d.tick)
+	return {}
+
+func _assign_segment(s: UniverseState, d: Variant, seg: Dictionary, order_id: int) -> void:
 	for sid in seg.ships:
 		if int(d.ships[sid].order_id) != 0 and int(d.ships[sid].order_id) != order_id:
-			detach_for_transfer(s, d, sid, tick)
+			detach_for_transfer(s, d, sid, d.tick)
 		d.ships[sid].order_id = order_id
-	order.segments.append(seg)
-	order.version += 1
-	_log(order, tick, "appended", "追加任务段 %s（第 %d 段）" % [kind_label(seg.kind), index + 1], {"segment_id": String(seg.id)})
-	return _ok({"order_id": order_id, "segment_index": index, "segment_id": String(seg.id), "order": view(s, d, order_id)})
 
 ## 仅重排/替换待执行段（完整 segments 下标，必须 > current 且状态 pending）。
 func _pending_index_ok(order: Dictionary, index: int) -> bool:
@@ -539,10 +534,9 @@ func reorder(s: UniverseState, d: Variant, actor: StringName, order_id: int, fro
 		return _err("unknown_order", "军令不存在")
 	if order.state != &"active":
 		return _err("not_active", "只能重排执行中军令的待执行段")
-	if not bool(order.system):
-		var authority: Dictionary = OrganizationAccess.military_authority(s, StringName(order.org), actor, &"reorder", &"")
-		if not bool(authority.get("ok", false)):
-			return _err(String(authority.get("code", "forbidden")), String(authority.get("reason", "无重排权限")))
+	var authority := OrganizationAccess.military_authority(s, order.org, actor, &"reorder", current_segment(order).get("well", &""))
+	if not authority.ok:
+		return _err(authority.code, authority.reason)
 	if not _pending_index_ok(order, from_index) or not _pending_index_ok(order, to_index):
 		return _err("bad_index", "只能重排待执行段")
 	if from_index == to_index:
@@ -566,42 +560,20 @@ func replace(s: UniverseState, d: Variant, actor: StringName, order_id: int, ind
 	if order.state != &"active":
 		return _err("not_active", "只能替换执行中军令的待执行段")
 	var meta := OrganizationAccess.org_meta(s, StringName(order.org))
-	var opts := options.duplicate()
-	if not opts.has("actor"):
-		opts["actor"] = actor
-	if not bool(order.system):
-		var kind := StringName(spec.get("kind", &"return"))
-		var authority: Dictionary = OrganizationAccess.military_authority(s, StringName(order.org), actor, kind, StringName(spec.get("well", &"")))
-		if not bool(authority.get("ok", false)):
-			return _err(String(authority.get("code", "forbidden")), String(authority.get("reason", "无替换权限")))
 	if not _pending_index_ok(order, index):
 		return _err("bad_index", "只能替换待执行段")
-	var fresh := _normalize_segment(s, d, meta, spec, d.tick, opts, order_id, index)
+	var fresh := _normalize_segment(s, d, meta, spec, d.tick, options, order_id, index)
 	fresh.id = String(order.segments[index].id)
-	var errors := _segment_errors(s, d, meta, fresh, {"system": true, "actor": actor})
-	if not errors.is_empty():
-		return _err(String(errors[0].code), String(errors[0].reason), {"errors": errors})
-	for sid in fresh.ships:
-		var ship: Dictionary = d.ships.get(sid, {})
-		if ship.is_empty() or ship.get("org", &"") != order.org or not GarrisonUtil._capable(ship):
-			return _err("ship_unavailable", "舰船不可用：" + String(sid))
-		if int(ship.order_id) != 0 and int(ship.order_id) != order_id and _guard_assignment(d, sid).is_empty():
-			return _err("ship_busy", "%s：%s" % [String(sid), problem_label("busy")])
+	var failure := _edit_error(s, d, order, actor, meta, fresh)
+	if not failure.is_empty():
+		return failure
+	var shortage := _edit_shortage(s, d, order, [fresh])
+	if not shortage.is_empty():
+		return shortage
 	var old: Dictionary = order.segments[index]
-	for sid in old.ships:
-		if not (fresh.ships as Array).has(sid) and d.ships.has(sid) and int(d.ships[sid].order_id) == order_id:
-			# 仅当没有其他未执行段仍预留该舰时释放。
-			var still := false
-			for i in range(index + 1, (order.segments as Array).size()):
-				if order.segments[i].state == &"pending" and (order.segments[i].ships as Array).has(sid):
-					still = true
-			if not still:
-				d.ships[sid].order_id = 0
-	for sid in fresh.ships:
-		if int(d.ships[sid].order_id) != 0 and int(d.ships[sid].order_id) != order_id:
-			detach_for_transfer(s, d, sid, d.tick)
-		d.ships[sid].order_id = order_id
+	_assign_segment(s, d, fresh, order_id)
 	order.segments[index] = fresh
+	_release_ships(d, order, old)
 	order.version += 1
 	_log(order, d.tick, "replaced", "替换待执行段 %d 为 %s" % [index + 1, kind_label(fresh.kind)])
 	return _ok({"order_id": order_id, "segment_id": String(fresh.id), "order": view(s, d, order_id)})
@@ -614,7 +586,7 @@ func withdraw(s: UniverseState, d: Variant, actor: StringName, order_id: int, op
 	if not (order.state in [&"active", &"withdrawing"]):
 		return _err("not_active", "军令已经结束：" + String(ORDER_STATE_LABELS.get(String(order.state), order.state)))
 	var tick: int = d.tick
-	var system_withdraw := bool(options.get("system", false))
+	var system_withdraw := actor == &"system" and bool(options.get("system", false))
 	var seg := current_segment(order)
 	if not system_withdraw:
 		var authority: Dictionary = OrganizationAccess.military_authority(s, StringName(order.org), actor, &"withdraw",
@@ -629,7 +601,7 @@ func withdraw(s: UniverseState, d: Variant, actor: StringName, order_id: int, op
 		var shortage: Dictionary = d.garrison.shortage_if_removed(s, d, _ships_capable(d, seg.ships), tick)
 		if not shortage.is_empty():
 			var emergency := bool(options.get("emergency", false)) and int(options.get("emergency_until", -1)) > tick \
-				and _superior_authority(s, d, OrganizationAccess.org_meta(s, StringName(order.org)), actor)
+				and _superior_authority(s, OrganizationAccess.org_meta(s, StringName(order.org)), actor)
 			if not emergency and not system_withdraw:
 				return _err("garrison_shortage", String(shortage.reason), {"shortage": shortage})
 			if emergency:
@@ -642,17 +614,17 @@ func withdraw(s: UniverseState, d: Variant, actor: StringName, order_id: int, op
 		if pending.state == &"pending":
 			pending.state = &"withdrawn"
 			pending.note = "随军令撤回撤销"
-			_release_ships(d, order, pending, false)
+			_release_ships(d, order, pending)
 	# 当前段撤销，记录并准备返航。
 	var capable: Array = []
-	if not seg.is_empty() and seg.state in [&"pending", &"assemble", &"execute", &"paused"] and seg.state != &"withdrawn":
+	if not seg.is_empty() and seg.state in [&"pending", &"assemble", &"execute", &"paused"]:
 		capable = _ships_capable(d, seg.ships)
 		if seg.state == &"paused":
 			seg.preempt = {}
 		seg.state = &"withdrawn"
 		seg.note = String(options.get("reason", "指挥层撤回"))
 		_log(order, tick, "segment_withdrawn", "撤回当前段 %s：%s" % [kind_label(seg.kind), String(seg.note)], {"segment_id": String(seg.id)})
-		_release_ships(d, order, seg, false)
+		_release_ships(d, order, seg)
 	order.current = -1
 	# 返航：把实际在途/在场舰送回组织母港；期间状态为 withdrawing。
 	if not capable.is_empty():
@@ -692,32 +664,23 @@ func _finish_order(s: UniverseState, d: Variant, order: Dictionary, state: Strin
 	if state == &"completed" and order.state == &"withdrawing":
 		final_state = &"withdrawn"
 	for seg in order.segments:
-		_release_ships(d, order, seg, false, true)
+		_release_ships(d, order, seg, true)
 	order.state = final_state
 	order.current = -1
 	if final_state in [&"failed", &"withdrawn"]:
 		order.fail_reason = reason
 	_log(order, tick, "order_" + String(final_state), reason if not reason.is_empty() else String(ORDER_STATE_LABELS.get(String(final_state), final_state)))
 
-## 释放某段预留舰；保留仍被本单后续待执行段显式列出的舰。
-func _release_ships(d: Variant, order: Dictionary, seg: Dictionary, _all: bool, force_all: bool = false) -> void:
+## 段已结束或被替换，仍被当前段或待执行段使用的舰船继续预留。
+func _release_ships(d: Variant, order: Dictionary, seg: Dictionary, force_all: bool = false) -> void:
 	for sid in seg.ships:
 		if not d.ships.has(sid):
 			continue
 		var ship: Dictionary = d.ships[sid]
 		if int(ship.get("order_id", 0)) != int(order.id):
 			continue
-		if force_all:
-			ship.order_id = 0
-			continue
-		var keep := false
-		for other in order.segments:
-			if other == seg:
-				continue
-			if other.state == &"pending" and (other.ships as Array).has(sid):
-				keep = true
-				break
-		if not keep:
+		if force_all or not order.segments.any(func(other: Dictionary) -> bool:
+			return other.state in [&"pending", &"assemble", &"execute", &"paused"] and sid in other.ships):
 			ship.order_id = 0
 
 func _start_segment(s: UniverseState, d: Variant, order: Dictionary, start_index: int, tick: int) -> bool:
@@ -733,17 +696,17 @@ func _start_segment(s: UniverseState, d: Variant, order: Dictionary, start_index
 	seg.index = index
 	var meta := OrganizationAccess.org_meta(s, StringName(order.org))
 	if seg.ships.is_empty():
-		var need := maxi(1, int(seg.get("count", 0)) if int(seg.get("count", 0)) > 0 else 1)
-		var candidates := _candidate_ships(s, d, StringName(order.org), seg, tick)
+		var need := maxi(1, seg.count)
+		var candidates := _candidate_ships(d, order.org, seg)
 		for row in candidates:
 			if seg.ships.size() >= need:
 				break
 			seg.ships.append(row.ship)
 			d.ships[row.ship].order_id = order.id
-		if seg.ships.is_empty() or (int(seg.get("count", 0)) > 0 and (seg.ships as Array).size() < need):
+		if seg.ships.size() < need:
 			_fail_segment(s, d, order, seg, tick, "可用舰船不足（需要 %d，可用 %d）" % [need, (seg.ships as Array).size()])
 			return false
-	var errors := _segment_errors(s, d, meta, seg, {"system": true, "actor": order.issuer})
+	var errors := _segment_errors(s, d, meta, seg, order.issuer, true)
 	if not errors.is_empty():
 		_fail_segment(s, d, order, seg, tick, String(errors[0].reason))
 		return false
@@ -794,7 +757,6 @@ func _abort_order(s: UniverseState, d: Variant, order: Dictionary, tick: int, re
 		if pending.state == &"pending":
 			pending.state = &"cancelled"
 			pending.note = "军令失败，未执行段作废"
-			_release_ships(d, order, pending, false)
 	order.current = -1
 	_finish_order(s, d, order, &"failed", tick, reason)
 
@@ -806,7 +768,7 @@ func _fail_segment(s: UniverseState, d: Variant, order: Dictionary, seg: Diction
 	seg.note = reason
 	_log(order, tick, "segment_failed", "%s失败：%s" % [kind_label(seg.kind), reason],
 		{"segment_id": String(seg.id), "reason": reason})
-	_release_ships(d, order, seg, false)
+	_release_ships(d, order, seg)
 	var current_index := int(seg.index)
 	var branch: Variant = seg.on_fail
 	if branch is String and branch == "next":
@@ -819,7 +781,7 @@ func _fail_segment(s: UniverseState, d: Variant, order: Dictionary, seg: Diction
 				if skipped.state == &"pending":
 					skipped.state = &"cancelled"
 					skipped.note = "失败分支跳过"
-					_release_ships(d, order, skipped, false)
+					_release_ships(d, order, skipped)
 			_start_segment(s, d, order, goto, tick)
 		else:
 			_abort_order(s, d, order, tick, reason)
@@ -833,13 +795,12 @@ func _complete_segment(s: UniverseState, d: Variant, order: Dictionary, seg: Dic
 	seg.note = reason
 	_log(order, tick, "segment_completed", "%s完成：%s" % [kind_label(seg.kind), reason],
 		{"segment_id": String(seg.id), "reason": reason})
-	_release_ships(d, order, seg, false)
+	_release_ships(d, order, seg)
 	order.current = -1
 	if order.state == &"withdrawing":
 		for item in order.segments:
 			if item.state == &"pending":
 				item.state = &"withdrawn"
-				_release_ships(d, order, item, false)
 		_finish_order(s, d, order, &"withdrawn", tick, reason)
 		return
 	_start_segment(s, d, order, int(seg.index) + 1, tick)
@@ -1049,7 +1010,7 @@ func _cancel_whole(s: UniverseState, d: Variant, order: Dictionary, tick: int, r
 	order.fail_reason = reason
 	# 释放本单所有预留舰（位置保持在实际所在地，不瞬移）。
 	for item in order.segments:
-		_release_ships(d, order, item, false, true)
+		_release_ships(d, order, item, true)
 	_log(order, tick, "order_failed", reason)
 	cancelled.append(int(order.id))
 
@@ -1089,7 +1050,7 @@ func resume(s: UniverseState, d: Variant, order_id: int, tick: int = -1) -> Dict
 	var pre: Dictionary = seg.preempt
 	seg.preempt = {}
 	var meta := OrganizationAccess.org_meta(s, StringName(order.org))
-	var errors := _segment_errors(s, d, meta, seg, {"system": true, "actor": order.issuer})
+	var errors := _segment_errors(s, d, meta, seg, order.issuer, true)
 	if not errors.is_empty():
 		var why := "恢复校验失败：" + String(errors[0].reason)
 		_fail_segment(s, d, order, seg, now, why)
@@ -1232,7 +1193,7 @@ func cancel_for_org(s: UniverseState, d: Variant, org_id: StringName, tick: int,
 			if item != seg and item.state == &"pending":
 				item.state = &"cancelled"
 				item.note = "组织覆灭，未执行段作废"
-			_release_ships(d, order, item, false, true)
+			_release_ships(d, order, item, true)
 		order.current = -1
 		order.state = &"failed"
 		order.fail_reason = reason

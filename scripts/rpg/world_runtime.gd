@@ -34,16 +34,6 @@ const PLAYER_CRUISE := 120.0
 const NATIVE_CLASS := &"NativeWorldSimulation"
 const BATTLE_SCRIPT := preload("res://scripts/ground/rpg_battle_service.gd")
 const _ShipLoadouts := preload("res://scripts/rpg/defense/ship_loadouts.gd")
-const CI_LOC := 0
-const CI_WELL := 1
-const CI_STATION := 2
-const CI_X := 3
-const CI_Y := 4
-const CI_VX := 5
-const CI_VY := 6
-const CI_ARRIVE := 7
-const CI_END := 8
-
 var last_error := ""
 
 var _state_ref: WeakRef
@@ -74,41 +64,27 @@ var _last_report: Dictionary = {}
 var _spawn_ring: Dictionary = {}
 ## 原生 L3 接触预警的敌对组织对缓存（只存组织原生 ID 对；关系版本/同井组织签名变化才重下发）。
 var _hostility_revision := -1
-var _hostility_sig := ""
+var _hostility_sig: Dictionary = {}
 var _hostility_pairs: Dictionary = {}
-## 每 tick 同步缓存：商船同步签名/原生 info、防务装配绑定、在航组织脏标记（只加速扫描，不改变权威语义）。
+## 每 tick 同步缓存：商船同步签名、防务装配绑定、在航组织脏标记（只加速扫描，不改变权威语义）。
 var _convoy_sync_sig: Dictionary = {}
-var _convoy_native_info: Dictionary = {}
-var _convoy_phase_cache: Dictionary = {}
-var _convoy_sync_count_snapshot := -1
 var _convoy_keys_count_snapshot := -1
-var _convoy_sorted_keys: Array = []
-var _convoy_scan_rows: Array = []
-var _convoy_scan_cache: Dictionary = {}
 var _convoy_dirty_keys: Dictionary = {}
 var _convoy_last_sync_tick := 0
 var _convoy_last_full_scan_tick := 0
-var _convoy_force_full_scan := true
-## 原生商船 ID ↔ ConvoyState 的稠密映射与在航名册（仅在名册/阶段变化时重建）。
-var _convoy_by_native: Dictionary = {}
+
+## 只登记原生世界仍持有的商船；_ship_ids 则保留退役 ID，读档后也不能重用。
 var _convoy_ship_ids: Dictionary = {}
-var _managed_convoy_ids: Dictionary = {}
-var _convoy_key_cache: Dictionary = {}
 var _active_convoy_ids: PackedInt64Array = PackedInt64Array()
 var _active_convoy_refs: Array = []
 var _active_convoys_dirty := true
 var _org_names: Dictionary = {}
 var _pending_orders: Dictionary = {}
 var _depart_cursor: Dictionary = {}
-var _ship_gone: Dictionary = {}
-var _authored_person_entries: Array = []
-var _authored_person_refs: Array = []
-var _authored_person_vessels: Array = []
-var _person_vessel_cache: Dictionary = {}
-var _convoy_captain_snapshot: Dictionary = {}
+var _crew_changes: Dictionary = {}
+var _crew_dirty := false
 var _defense_loadout_cache: Dictionary = {}
 var _flying_orgs_dirty := true
-var _hostility_dyn_sig := ""
 
 
 static func native_class_available() -> bool:
@@ -172,51 +148,35 @@ func _reset_maps() -> void:
 	_last_report = {}
 	_spawn_ring.clear()
 	_hostility_revision = -1
-	_hostility_sig = ""
+	_hostility_sig.clear()
 	_hostility_pairs.clear()
 	_convoy_sync_sig.clear()
-	_convoy_native_info.clear()
-	_convoy_phase_cache.clear()
-	_convoy_sync_count_snapshot = -1
 	_convoy_keys_count_snapshot = -1
-	_convoy_sorted_keys.clear()
-	_convoy_scan_rows.clear()
-	_convoy_scan_cache.clear()
 	_convoy_dirty_keys.clear()
 	_convoy_last_sync_tick = 0
 	_convoy_last_full_scan_tick = 0
-	_convoy_force_full_scan = true
-	_convoy_by_native.clear()
 	_convoy_ship_ids.clear()
-	_managed_convoy_ids.clear()
-	_convoy_key_cache.clear()
 	_active_convoy_ids = PackedInt64Array()
 	_active_convoy_refs.clear()
 	_active_convoys_dirty = true
 	_org_names.clear()
 	_pending_orders.clear()
 	_depart_cursor.clear()
-	_ship_gone.clear()
-	_authored_person_entries.clear()
-	_authored_person_refs.clear()
-	_authored_person_vessels.clear()
-	_person_vessel_cache.clear()
-	_convoy_captain_snapshot.clear()
+	_crew_changes.clear()
+	_crew_dirty = false
 	_defense_loadout_cache.clear()
 	_flying_orgs_dirty = true
-	_hostility_dyn_sig = ""
 	_token = 0
 
 
-func _bind_battle(s: Variant, externally: bool = true) -> Variant:
-	var service: Variant = _battle_of(s)
-	if service != null and externally:
-		service.set("externally_driven", true)
+func _bind_battle(s: Variant) -> RpgBattleService:
+	var service := BATTLE_SCRIPT.existing(s)
+	if service: service.externally_driven = true
 	return service
 
 
 ## 新局初始化：映射当前 UniverseState 的全部静态与初始实体。可重复调用（会重建）。
-func setup(s: Variant = null) -> bool:
+func setup(s: Variant = null, migrating := false) -> bool:
 	last_error = ""
 	_state_ref = weakref(s) if s != null and s is Object else null
 	_reset_maps()
@@ -227,10 +187,11 @@ func setup(s: Variant = null) -> bool:
 			_sim.configure(_seed)
 		return true
 	var state := s as Object
+	if migrating: _last_tick = state.absolute_tick()
 	var seed_value: Variant = state.get("world_seed")
 	_seed = int(seed_value) if seed_value is int else 47
 	if _available:
-		if not bool(_sim.configure(_seed)):
+		if not bool(_sim.configure(_seed, {"initial_tick": _last_tick})):
 			last_error = "configure failed: " + String(_sim.get_last_error())
 			_available = false
 			_sim = null
@@ -246,8 +207,8 @@ func setup(s: Variant = null) -> bool:
 		last_error = "NativeWorldSimulation unavailable; world runtime idle"
 		return true
 	_register_static(state)
-	_register_initial(state)
-	_bind_battle(state, true)
+	_register_initial(state, migrating)
+	_bind_battle(state)
 	return true
 
 
@@ -365,77 +326,55 @@ func _station_for(station_id: StringName) -> int:
 
 
 func _well_int(well_id: Variant) -> int:
-	return int(_well_ids.get(String(StringName(String(well_id))), 0))
+	return int(_well_ids.get(well_id, 0))
 
 
 func _set_ship_key(key: String, ship_id: int) -> void:
 	_ship_ids[key] = ship_id
 	_ship_keys[ship_id] = key
-	for old: Variant in _ship_keys.keys():
-		if int(old) == ship_id and String(_ship_keys[old]) != key:
-			_ship_keys.erase(old)
+	if key.begins_with("convoy:"):
+		_convoy_ship_ids[StringName(key.substr(7))] = ship_id
 
 
-func _invalidate_ship_key(key: String) -> void:
+func _invalidate_ship_key(key: String, retired := false) -> void:
 	var old_id := int(_ship_ids.get(key, 0))
-	if _ship_ids.has(key):
+	if not retired:
 		_ship_keys.erase(old_id)
 		_ship_ids.erase(key)
 	if key.begins_with("convoy:"):
 		var raw_id := StringName(key.substr(7))
-		if int(_convoy_ship_ids.get(raw_id, 0)) == old_id:
-			_convoy_ship_ids.erase(raw_id)
-			_managed_convoy_ids.erase(raw_id)
-		if old_id > 0 and _convoy_by_native.has(old_id):
-			_convoy_by_native.erase(old_id)
-		if old_id > 0 and not _active_convoys_dirty:
-			var ai := _active_convoy_ids.find(old_id)
-			if ai >= 0:
-				_active_convoy_ids.remove_at(ai)
-				_active_convoy_refs.remove_at(ai)
-		var inv_row: Variant = _convoy_scan_cache.get(raw_id)
-		if inv_row is Array:
-			var ir: Array = inv_row
-			ir[4] = 0
-			ir[2] = -999
-			ir[3] = null
+		_convoy_ship_ids.erase(raw_id)
+		if old_id > 0: _active_convoy_remove(old_id, null)
 		_convoy_dirty_keys[raw_id] = true
 	_convoy_sync_sig.erase(key)
-	_convoy_native_info.erase(key)
-	_convoy_phase_cache.erase(key)
-	_ship_gone.erase(key)
 	_defense_loadout_cache.erase(key)
 	_flying_orgs_dirty = true
 
 func _convoy_sig(c: ConvoyState) -> Array:
 	return [int(c.phase), c.well, c.station, c.origin, c.origin_station, c.company]
 
-func _convoy_sig_equal(cached: Array, c: ConvoyState) -> bool:
-	return not cached.is_empty() and int(cached[0]) == int(c.phase) and cached[1] == c.well \
-		and cached[2] == c.station and cached[3] == c.origin and cached[4] == c.origin_station and cached[5] == c.company
+func _crew_changed(pid: String) -> void:
+	if pid == "player": return
+	_crew_changes[pid] = true
+	_crew_dirty = true
+
+
+func _watch_captain(c: ConvoyState) -> void:
+	if not c.captain_changed.is_connected(_crew_changed):
+		c.captain_changed.connect(_crew_changed)
+
 
 func _convoy_captain_map(convoy_ships: Dictionary) -> Dictionary:
 	var out := {}
-	for cid: Variant in convoy_ships:
-		var convoy: Variant = convoy_ships[cid]
-		if convoy == null:
-			continue
-		var cap := String(convoy.captain)
-		if not cap.is_empty() and not out.has(cap):
-			out[cap] = "convoy:%s" % String(cid)
+	for c: ConvoyState in convoy_ships.values():
+		if not c.captain.is_empty() and not out.has(c.captain):
+			out[c.captain] = "convoy:" + String(c.id)
 	return out
 
-func _store_convoy_info(key: String, loc: String, well_native: int, station_native: int, px: float, py: float,
-		vx: float, vy: float, arrive: int, end_tick: int) -> void:
-	var old: Array = _convoy_native_info.get(key, [])
-	if old.is_empty() or String(old[CI_LOC]) != loc or int(old[CI_WELL]) != well_native:
-		_flying_orgs_dirty = true
-	_convoy_native_info[key] = [loc, well_native, station_native, px, py, vx, vy, arrive, end_tick]
 
-func _store_convoy_info_dict(key: String, info: Dictionary) -> void:
-	_store_convoy_info(key, String(info.get("location", "")), int(info.get("well", 0)), int(info.get("station", 0)),
-		float(info.get("x", 0.0)), float(info.get("y", 0.0)), float(info.get("vx", 0.0)), float(info.get("vy", 0.0)),
-		int(info.get("arrive_tick", -1)), int(info.get("trajectory_end_tick", -1)))
+func _crew_owner(person: PersonState, captains: Dictionary, ships: Dictionary) -> String:
+	if captains.has(person.id): return captains[person.id]
+	return "convoy:" + person.vessel if ships.has(person.vessel) else ""
 
 
 func _station_room_default(s: Object, person_id: String) -> int:
@@ -466,10 +405,6 @@ func _register_ship_native(key: String, org: int, well_id: StringName, station_i
 	_next_ship_id += 1
 	ship_id = _next_ship_id - 1
 	_set_ship_key(key, ship_id)
-	if key.begins_with("convoy:"):
-		var raw_convoy_id := StringName(key.substr(7))
-		_convoy_ship_ids[raw_convoy_id] = ship_id
-		_managed_convoy_ids[raw_convoy_id] = true
 	var profile := {
 		"org": org, "cruise_speed": cruise, "sensor_range": 600.0, "weapon_reach": maxf(0.0, weapon_reach),
 		"collision_radius": 16.0, "shield_max": 0.0, "shield": 0.0, "shield_regen_per_sec": 0.0,
@@ -510,32 +445,14 @@ func _register_ship_native(key: String, org: int, well_id: StringName, station_i
 	if not _issue(int(_sim.register_ship(_token, init)), "register_ship:" + key):
 		_invalidate_ship_key(key)
 		return 0
-	if key.begins_with("convoy:"):
-		var raw_id := StringName(key.substr(7))
-		_convoy_ship_ids[raw_id] = ship_id
-		_store_convoy_info(key, String(init.get("location", "")), int(init.get("well", 0)), int(init.get("station", 0)),
-			float(init.get("x", 0.0)), float(init.get("y", 0.0)), float(init.get("vx", 0.0)), float(init.get("vy", 0.0)), -1, -1)
 	return ship_id
-
-
-func _allocate_pilot_person(pilot_key: String) -> int:
-	var person_id := int(_person_ids.get(pilot_key, 0))
-	if person_id > 0:
-		return person_id
-	person_id = _next_person_id
-	_next_person_id += 1
-	if not _issue(int(_sim.register_person(_token, person_id)), "register_person:" + pilot_key):
-		return 0
-	_person_ids[pilot_key] = person_id
-	return person_id
 
 
 func _ensure_dedicated_pilot(key: String, ship_id: int) -> int:
 	if _pilot_ids.has(key):
 		var existing := int(_pilot_ids[key])
 		var existing_info: Dictionary = _sim.person_info(existing)
-		if not existing_info.is_empty() and String(existing_info.get("kind", "")) == "aboard" \
-				and int(existing_info.get("ship", 0)) == ship_id:
+		if existing_info.get("ship") == ship_id and _sim.ship_info(ship_id).pilot == existing:
 			return existing
 	# 专用驾驶员：优先复用仍在站内/空闲的旧驾驶员；随毁船成为救生舱等不可登船状态时另建新人物，不覆盖旧记录。
 	var pilot_key := "pilot:" + key
@@ -550,57 +467,38 @@ func _ensure_dedicated_pilot(key: String, ship_id: int) -> int:
 			pilot_key = "pilot:%s#%d" % [key, _next_person_id]
 			person_id = 0
 	if person_id <= 0:
-		person_id = _allocate_pilot_person(pilot_key)
+		person_id = _allocate_native_person(pilot_key)
 		if person_id <= 0:
 			return 0
 	_person_owner[pilot_key] = key
 	if not _issue(int(_sim.place_person_aboard(_token, person_id, ship_id, true)), "place_person_aboard:" + key):
 		return 0
 	_pilot_ids[key] = person_id
-	_pilot_ids[pilot_key] = person_id
 	return person_id
 
 
-func _register_initial(state: Object) -> void:
-	# 1) 先登记全部舰船（驾驶员稍后绑定：已知人物优先，缺失时才创建专用驾驶员）。
-	var convoy_keys: Array = []
-	var fleet: Variant = state.get("economy")
-	if fleet != null and fleet.get("fleet") != null and fleet.get("fleet").get("ships") is Dictionary:
-		var ships: Dictionary = fleet.get("fleet").get("ships")
-		var keys: Array = ships.keys()
-		keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
-		for raw_key: Variant in keys:
-			var convoy: Variant = ships[raw_key]
-			if convoy == null:
-				continue
-			var key := "convoy:%s" % String(raw_key)
-			convoy_keys.append(key)
-			# ConvoyState.Phase.DOCKED == 0；停靠且站点已登记才作为泊位船，其余按井内飞行镜像。
-			var docked := int(convoy.phase) == 0
-			if _register_ship_native(key, _remember_org(convoy.company), convoy.well, convoy.station, docked,
-					convoy.location, convoy.velocity, CONVOY_CRUISE) > 0:
-				_convoy_sync_sig[key] = _convoy_sig(convoy)
-				_convoy_phase_cache[key] = int(convoy.phase)
+func _register_initial(state: UniverseState, migrating: bool) -> void:
+	# 先登记舰船，人物落位后再给空驾驶席补专用驾驶员。
+	var ships := state.economy.fleet.ships
+	var keys := ships.keys()
+	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
+	for id in keys:
+		var c: ConvoyState = ships[id]
+		_watch_captain(c)
+		# 旧航次没有原生订单。保留原航段与剩余时长，首次靠泊后才进入原生名册。
+		if c.phase == ConvoyState.Phase.REBUILD or (migrating and c.phase != ConvoyState.Phase.DOCKED): continue
+		var key := "convoy:" + String(id)
+		if _register_ship_native(key, _remember_org(c.company), c.well, c.station, c.phase == ConvoyState.Phase.DOCKED,
+				c.location, c.velocity, CONVOY_CRUISE) > 0:
+			_convoy_sync_sig[key] = _convoy_sig(c)
 	# 玩家舰。
-	var active: Variant = state.get("active_ship_id")
-	if active is StringName and not String(active).is_empty():
-		var docked_station: StringName = state.get("docked_station_id")
-		var current_well: StringName = state.get("current_well_id")
-		var key := "player:%s" % String(active)
-		if not docked_station.is_empty():
-			var station_well: StringName = state.call("station_well", docked_station)
-			if not station_well.is_empty():
-				_register_ship_native(key, _remember_org("player"), station_well, docked_station, true, Vector2.ZERO,
-					Vector2.ZERO, PLAYER_CRUISE)
-			else:
-				_register_ship_native(key, _remember_org("player"), current_well, &"", false, Vector2.ZERO, Vector2.ZERO,
-					PLAYER_CRUISE)
-		elif not current_well.is_empty():
-			_register_ship_native(key, _org_id("player"), current_well, &"", false, Vector2.ZERO, Vector2.ZERO,
-				PLAYER_CRUISE)
-	# 防务舰与海盗舰（按 RpgDefense.ships 初始状态镜像）。
-	if state.get("defense") != null:
-		_sync_defense(state, true)
+	if not state.active_ship_id.is_empty():
+		var station := state.docked_station_id
+		var well := state.station_well(station) if not station.is_empty() else &""
+		_register_ship_native("player:" + String(state.active_ship_id), _remember_org(&"player"),
+			state.current_well_id if well.is_empty() else well, station, not well.is_empty(),
+			Vector2.ZERO, Vector2.ZERO, PLAYER_CRUISE)
+	_sync_defense(state, true)
 	# 2) 登记已知人物并落位（玩家/船长随船驾驶，挂靠商船当乘员，其余在站内）。
 	_register_authored_persons(state)
 	# 3) 仍缺驾驶员的舰船补专用驾驶员。
@@ -657,29 +555,17 @@ func _allocate_native_person(pid: String) -> int:
 		return 0
 	_person_ids[pid] = native_pid
 	_pilot_ids[pid] = native_pid
-	if pid != "player" and not pid.begins_with("pilot:"):
-		_authored_person_entries.append(pid)
 	return native_pid
 
 
-func _register_authored_persons(state: Object) -> void:
-	var people: Variant = state.get("people")
-	var person_ids: Array = []
-	if people is Dictionary:
-		for raw: Variant in (people as Dictionary).keys():
-			person_ids.append(String(raw))
-	if not person_ids.has("player"):
-		person_ids.append("player")
+func _register_authored_persons(state: UniverseState) -> void:
+	var person_ids := state.people.keys()
+	if not person_ids.has("player"): person_ids.append("player")
 	person_ids.sort()
-	var convoy_ships: Dictionary = {}
-	var economy_row: Variant = state.get("economy")
-	if economy_row != null and economy_row.get("fleet") != null and economy_row.get("fleet").get("ships") is Dictionary:
-		convoy_ships = economy_row.get("fleet").get("ships")
+	var convoy_ships := state.economy.fleet.ships
 	var captain_map := _convoy_captain_map(convoy_ships)
 	for pid: String in person_ids:
-		var person: Variant = (people as Dictionary).get(pid) if people is Dictionary else null
-		if pid != "player":
-			_person_vessel_cache[pid] = String(person.vessel) if person != null else ""
+		var person: PersonState = state.people.get(pid)
 		var authored: Variant = PersonDirectory.authored(StringName(pid)) if pid != "player" else null
 		# 先判定落位；没有作者在场事实、首府或船位记录的人物保持未登记（联系人查询返回“暂无权威实时定位”）。
 		if pid == "player":
@@ -695,15 +581,15 @@ func _register_authored_persons(state: Object) -> void:
 				_pilot_ids[pkey] = player_native
 				_person_owner[pid] = pkey
 			continue
-		var owner_key: String = String(captain_map.get(pid, ""))
-		var as_pilot := not owner_key.is_empty()
-		if owner_key.is_empty() and person != null:
-			var vessel := String(person.vessel)
-			if not vessel.is_empty() and convoy_ships.has(StringName(vessel)):
-				owner_key = "convoy:%s" % vessel
-		if not owner_key.is_empty() and _ship_ids.has(owner_key):
+		var owner_key := _crew_owner(person, captain_map, convoy_ships)
+		var as_pilot := captain_map.has(pid)
+		if not owner_key.is_empty():
 			var native_pid := _allocate_native_person(pid)
 			if native_pid <= 0:
+				continue
+			if not _ship_ids.has(owner_key):
+				_person_owner[pid] = owner_key
+				_crew_changed(pid)
 				continue
 			if _issue(int(_sim.place_person_aboard(_token, native_pid, int(_ship_ids[owner_key]), as_pilot)), "place_person_aboard:" + pid):
 				_person_owner[pid] = owner_key
@@ -719,91 +605,79 @@ func _register_authored_persons(state: Object) -> void:
 		_person_owner[pid] = ""
 		_issue(int(_sim.place_person_station(_token, native_person, station_native, _station_room_default(state, pid), 0)),
 			"place_person_station:" + pid)
-	_convoy_sync_count_snapshot = convoy_ships.size()
-	_convoy_captain_snapshot = captain_map
+	_watch_crew(state)
 
 
-func _sync_authored_persons(state: Object) -> void:
-	if not _available or _person_ids.is_empty():
-		return
-	var people: Variant = state.get("people")
-	var fleet: Variant = state.get("economy")
-	var convoy_ships: Dictionary = {}
-	if fleet != null and fleet.get("fleet") != null and fleet.get("fleet").get("ships") is Dictionary:
-		convoy_ships = fleet.get("fleet").get("ships")
-	# 玩家座驾变更。
-	var active: Variant = state.get("active_ship_id")
-	var player_key := "player:%s" % String(active)
-	var player_native := int(_person_ids.get("player", 0))
-	if player_native > 0 and _ship_ids.has(player_key) and String(_person_owner.get("player", "")) != player_key:
-		if _issue(int(_sim.place_person_aboard(_token, player_native, int(_ship_ids[player_key]), true)), "player_pilot"):
+func _watch_crew(state: UniverseState, restoring := false) -> void:
+	for person: PersonState in state.people.values():
+		if not person.vessel_changed.is_connected(_crew_changed):
+			person.vessel_changed.connect(_crew_changed)
+		if restoring and (_person_ids.has(person.id) or not person.vessel.is_empty()): _crew_changed(person.id)
+
+
+## 只有同站的专用替班员可以让出驾驶席；不挤走其他船长，也不把异站人员传送过来。
+func _board_crew(pid: int, info: Dictionary, owner: String, pilot: bool) -> bool:
+	var ship := ship_info_for(owner)
+	if ship.is_empty() or ship.location != "berth": return false
+	if info.kind != "none" and info.station != ship.station: return false
+	if pilot and ship.pilot != 0 and ship.pilot != pid:
+		var substitute := String(_person_ids.find_key(ship.pilot))
+		if not substitute.begins_with("pilot:"): return false
+		if not _issue(_sim.place_person_station(_token, ship.pilot, ship.station, 1, 0), "release_pilot"): return false
+	if not _issue(_sim.place_person_aboard(_token, pid, ship.id, pilot), "board_crew"):
+		if pilot: _ensure_dedicated_pilot(owner, ship.id)
+		return false
+	if pilot: _pilot_ids[owner] = pid
+	return true
+
+
+func _sync_authored_persons(state: UniverseState) -> void:
+	var player_key := "player:" + String(state.active_ship_id)
+	var player := person_native_id("player")
+	if player > 0 and _ship_ids.has(player_key) and _person_owner.get("player") != player_key:
+		if _issue(_sim.place_person_aboard(_token, player, _ship_ids[player_key], true), "player_pilot"):
 			_person_owner["player"] = player_key
-			_pilot_ids[player_key] = player_native
-	if _authored_person_entries.is_empty():
-		return
-	# 人物引用/挂靠船缓存：未变化时只做定长数组比较，避免每 tick 对 4000 人物做字典查找与字符串分配。
-	var authored_count := _authored_person_entries.size()
-	if _authored_person_refs.size() != authored_count:
-		_authored_person_refs.clear()
-		_authored_person_vessels.clear()
-		for pid0: String in _authored_person_entries:
-			var p0: Variant = (people as Dictionary).get(pid0) if people is Dictionary else null
-			_authored_person_refs.append(p0)
-			_authored_person_vessels.append(String(p0.vessel) if p0 != null else "")
-	var changed_vessels := {}
-	for i in authored_count:
-		var person_i: Variant = _authored_person_refs[i]
-		var vessel_i: String = String(person_i.vessel) if person_i != null else ""
-		if String(_authored_person_vessels[i]) != vessel_i:
-			_authored_person_vessels[i] = vessel_i
-			var pid_changed: String = String(_authored_person_entries[i])
-			_person_vessel_cache[pid_changed] = vessel_i
-			changed_vessels[pid_changed] = true
-	# 船长索引与商船名单：只有商船数量或人物挂靠船变化时才重建 4000 船索引，未变化保持缓存。
-	var convoy_count := convoy_ships.size()
-	var convoy_changed := convoy_count != _convoy_sync_count_snapshot
-	var captain_map: Dictionary = _convoy_captain_snapshot
-	if convoy_changed or not changed_vessels.is_empty():
-		captain_map = _convoy_captain_map(convoy_ships)
-		convoy_changed = convoy_changed or captain_map != _convoy_captain_snapshot
-		if convoy_changed:
-			_convoy_sync_count_snapshot = convoy_count
-			_convoy_captain_snapshot = captain_map
-	if not convoy_changed and changed_vessels.is_empty():
-		return
-	for pid: String in _authored_person_entries:
-		if not convoy_changed and not changed_vessels.has(pid):
+			_pilot_ids[player_key] = player
+	if not _crew_dirty: return
+	_crew_dirty = false
+	if _crew_changes.is_empty(): return
+	var ships := state.economy.fleet.ships
+	var captains := _convoy_captain_map(ships)
+	for pid: String in _crew_changes.keys():
+		var person: PersonState = state.people.get(pid)
+		_crew_changes.erase(pid)
+		if not person: continue
+		var previous: String = _person_owner.get(pid, "")
+		var owner := _crew_owner(person, captains, ships)
+		if previous.is_empty() and owner.is_empty(): continue
+		var native_pid := _allocate_native_person(pid)
+		if native_pid == 0: continue
+		var info := person_info(pid)
+		if info.kind == "well_entity": continue
+		var pilot := captains.has(pid)
+		var was_pilot := pilot_native_id(previous) == native_pid
+		# 休息不改变任职。迁移旧航次时人物尚未落位，须等原船首次靠泊。
+		if previous == owner and info.kind != "none" and was_pilot == pilot: continue
+		var ready := true
+		if owner.is_empty():
+			if info.kind == "aboard":
+				ready = info.station > 0 and _issue(_sim.place_person_station(_token, native_pid, info.station, 1, 0), "person_leave_ship")
+		else:
+			ready = _board_crew(native_pid, info, owner, pilot)
+		if not ready:
+			# 等下一次靠泊、登记或换岗再试，航行中无需每步扫描船长表。
+			_crew_changes[pid] = true
 			continue
-		var native_pid := int(_person_ids.get(pid, 0))
-		if native_pid <= 0:
-			continue
-		var owner_key: String = String(captain_map.get(pid, ""))
-		var as_pilot := not owner_key.is_empty()
-		var person: Variant = (people as Dictionary).get(pid) if people is Dictionary else null
-		if owner_key.is_empty() and person != null:
-			var vessel := String(person.vessel)
-			if not vessel.is_empty() and convoy_ships.has(StringName(vessel)):
-				owner_key = "convoy:%s" % vessel
-		var previous := String(_person_owner.get(pid, ""))
-		if owner_key == previous:
-			continue
-		if not owner_key.is_empty() and _ship_ids.has(owner_key):
-			if _issue(int(_sim.place_person_aboard(_token, native_pid, int(_ship_ids[owner_key]), as_pilot)), "person_owner_change"):
-				_person_owner[pid] = owner_key
-				if as_pilot:
-					_pilot_ids[owner_key] = native_pid
-		elif owner_key.is_empty() and not previous.is_empty():
-			# 船长/挂靠变更：离开原船进入站内公共区。
-			var station_native := _default_station_native(state)
-			if station_native > 0:
-				var info: Dictionary = _sim.person_info(native_pid)
-				if String(info.get("kind", "")) == "aboard" and _issue(int(_sim.place_person_station(_token, native_pid, station_native, 1, 0)), "person_leave_ship"):
-					_person_owner[pid] = ""
-					if int(_pilot_ids.get(previous, 0)) == native_pid:
-						_pilot_ids.erase(previous)
+		_person_owner[pid] = owner
+		if was_pilot and (previous != owner or not pilot):
+			_pilot_ids.erase(previous)
+			var old_ship := ship_info_for(previous)
+			if not old_ship.is_empty() and old_ship.pilot == 0:
+				_ensure_dedicated_pilot(previous, old_ship.id)
 
 
-func _register_convoy_ship(state: Object, c: ConvoyState) -> int:
+func _register_convoy_ship(c: ConvoyState) -> int:
+	_watch_captain(c)
 	var key := "convoy:%s" % String(c.id)
 	# 若旧原生舰已毁/缺失，分配新 ID（保持同一镜像键，不重用已退役 ID）。
 	var docked := not c.station.is_empty() and int(c.phase) != ConvoyState.Phase.JUMPING \
@@ -812,54 +686,16 @@ func _register_convoy_ship(state: Object, c: ConvoyState) -> int:
 		CONVOY_CRUISE, true)
 	if ship_id <= 0:
 		return 0
-	_ship_gone.erase(key)
-	c.native_gone = false
+	_crew_dirty = true
 	_convoy_sync_sig[key] = _convoy_sig(c)
-	_convoy_phase_cache[key] = int(c.phase)
-	_convoy_ship_ids[c.id] = ship_id
-	_managed_convoy_ids[c.id] = true
-	_convoy_by_native[ship_id] = c
-	_convoy_key_cache[c.id] = key
-	var reg_row: Variant = _convoy_scan_cache.get(c.id)
-	if reg_row is Array:
-		var rr: Array = reg_row
-		rr[0] = c
-		rr[1] = key
-		rr[2] = int(c.phase)
-		rr[3] = _convoy_sync_sig[key]
-		rr[4] = ship_id
-	_flying_orgs_dirty = true
-	var phase_new := int(c.phase)
-	if phase_new == ConvoyState.Phase.OUTBOUND or phase_new == ConvoyState.Phase.JUMPING or phase_new == ConvoyState.Phase.INBOUND:
+	if c.airborne() or c.phase == ConvoyState.Phase.JUMPING:
 		_active_convoy_add(ship_id, c)
-	# 若该船是某已知人物（船长）的座驾，绑定其人物；否则用专用驾驶员。
-	# 优先用 ConvoyState.captain 直接命中（4000 人场景下避免每次登记扫描全部人物）；未命中再回退原扫描。
-	var captain_owner := ""
-	var cap := String(c.captain)
-	if not cap.is_empty() and String(_person_owner.get(cap, "")) == key and _person_ids.has(cap):
-		captain_owner = cap
-	if captain_owner.is_empty():
-		var people: Variant = state.get("people")
-		if people is Dictionary:
-			for raw: Variant in (people as Dictionary).keys():
-				var candidate_id := String(raw)
-				if candidate_id.begins_with("pilot:"):
-					continue
-				var owner := String(_person_owner.get(candidate_id, ""))
-				if owner == key:
-					captain_owner = candidate_id
-					break
-	var crewed := false
-	if not captain_owner.is_empty() and _person_ids.has(captain_owner):
-		var native_pid := int(_person_ids[captain_owner])
-		var pinfo: Dictionary = _sim.person_info(native_pid)
-		# 船长在站内（停靠同站）可重新上船任驾驶；已随毁船成为井内救生舱的暂不自动回船，先给新船补专用驾驶员。
-		if String(pinfo.get("kind", "")) in ["station", "aboard"]:
-			if int(_sim.place_person_aboard(_token, native_pid, ship_id, true)) == 0:
-				_pilot_ids[key] = native_pid
-				_person_owner[captain_owner] = key
-				crewed = true
-	if not crewed:
+	# 只有实际船长能恢复驾驶席；挂靠乘员和救生舱中的人员不能自动接任。
+	var captain := person_native_id(c.captain)
+	if captain > 0 and _person_owner.get(c.captain) == key and person_info(c.captain).kind == "none" \
+			and _sim.place_person_aboard(_token, captain, ship_id, true) == 0:
+		_pilot_ids[key] = captain
+	else:
 		_ensure_dedicated_pilot(key, ship_id)
 	return ship_id
 
@@ -870,9 +706,9 @@ func can_dispatch_convoy(s: Variant, c: ConvoyState) -> bool:
 		return true
 	var key := "convoy:%s" % String(c.id)
 	var ship_id := int(_ship_ids.get(key, 0))
-	if ship_id <= 0 or _sim.ship_info(ship_id).is_empty():
+	var info := ship_info_for(key)
+	if info.is_empty():
 		return true
-	var info: Dictionary = _sim.ship_info(ship_id)
 	var pilot := int(info.get("pilot", 0))
 	if pilot <= 0:
 		return false
@@ -942,244 +778,59 @@ func _flush_convoy_orders(state: Object, abs_tick: int) -> void:
 		_issue_convoy_order(c, ship_id)
 
 
-## 批量预取原生舰船信息：读档/恢复后 _convoy_native_info 为空时用一次 ships_dense 代替逐舰 ship_info。
-func _prefetch_convoy_native_info(keys: Array, ships: Dictionary) -> void:
-	if not _available or _sim == null or not _sim.has_method("ships_dense"):
-		return
-	if keys.size() <= 64 or _convoy_native_info.size() * 2 >= keys.size():
-		return
-	var ids := PackedInt64Array()
-	var key_list: Array = []
-	var gone_empty := _ship_gone.is_empty()
-	for raw_key: Variant in keys:
-		var c: ConvoyState = ships.get(raw_key) as ConvoyState
-		if c == null:
+## 增量和全量扫描只在选取待查船号时不同。周期扫描重新读取名册，避免同数量换船后沿用旧对象。
+func _sync_convoys(state: UniverseState, abs_tick: int) -> void:
+	var ships := state.economy.fleet.ships
+	var full := ships.size() != _convoy_keys_count_snapshot or abs_tick - _convoy_last_sync_tick > 1 \
+		or abs_tick - _convoy_last_full_scan_tick >= 600
+	_convoy_last_sync_tick = abs_tick
+	if not full and _convoy_dirty_keys.is_empty(): return
+	var keys := ships.keys() if full else _convoy_dirty_keys.keys()
+	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
+	_convoy_dirty_keys.clear()
+	if full:
+		_convoy_keys_count_snapshot = ships.size()
+		_convoy_last_full_scan_tick = abs_tick
+		_active_convoys_dirty = true
+	for id in keys:
+		var c: ConvoyState = ships.get(id)
+		if not c or c.phase == ConvoyState.Phase.REBUILD: continue
+		var key := "convoy:%s" % String(id)
+		var ship_id := int(_convoy_ship_ids.get(id, 0))
+		if ship_id <= 0:
+			# 新派单由 on_convoy_dispatched 同步登记；没有原生舰的在途运单仍按原航次推进。
+			if c.phase == ConvoyState.Phase.DOCKED: _register_convoy_ship(c)
 			continue
-		var phase := int(c.phase)
-		if phase != ConvoyState.Phase.DOCKED and phase != ConvoyState.Phase.OUTBOUND:
-			continue
-		var sid := int(_convoy_ship_ids.get(raw_key, 0))
-		if sid <= 0:
-			continue
-		if c.native_gone:
-			continue
-		ids.append(sid)
-		key_list.append(raw_key)
-	if ids.is_empty():
-		return
-	var dense: Dictionary = _sim.ships_dense(ids)
-	var locs: PackedInt32Array = dense.get("loc", PackedInt32Array())
-	var wells: PackedInt64Array = dense.get("well", PackedInt64Array())
-	var stations: PackedInt64Array = dense.get("station", PackedInt64Array())
-	var xs: PackedFloat64Array = dense.get("x", PackedFloat64Array())
-	var ys: PackedFloat64Array = dense.get("y", PackedFloat64Array())
-	var vxs: PackedFloat64Array = dense.get("vx", PackedFloat64Array())
-	var vys: PackedFloat64Array = dense.get("vy", PackedFloat64Array())
-	var arrives: PackedInt64Array = dense.get("arrive_tick", PackedInt64Array())
-	var traj_ends: PackedInt64Array = dense.get("trajectory_end_tick", PackedInt64Array())
-	if locs.size() != ids.size():
-		return
-	var added := false
-	for i in ids.size():
-		var raw_key: Variant = key_list[i]
-		var key := String(_convoy_key_cache.get(raw_key, ""))
-		if key.is_empty():
-			key = "convoy:%s" % String(raw_key)
-			_convoy_key_cache[raw_key] = key
-		var loc_int := locs[i]
-		if loc_int == 0:
-			# 原生查无此舰（缺失/未登记）：不写入缓存，主循环回退 ship_info/重新登记路径，保持原语义。
-			continue
-		var loc := "none"
-		if loc_int == 1:
-			loc = "berth"
-		elif loc_int == 2:
-			loc = "flying"
-		elif loc_int == 3:
-			loc = "transit"
-		_convoy_native_info[key] = [loc, int(wells[i]), int(stations[i]), xs[i], ys[i], vxs[i], vys[i],
-			int(arrives[i]), int(traj_ends[i])]
-		added = true
-	if added:
+		var sig := _convoy_sig(c)
+		if _convoy_sync_sig.get(key) == sig: continue
+		_convoy_sync_sig[key] = sig
 		_flying_orgs_dirty = true
+		if c.phase == ConvoyState.Phase.DOCKED:
+			_active_convoy_remove(ship_id, c)
+		else:
+			_active_convoy_add(ship_id, c)
+			if c.phase != ConvoyState.Phase.OUTBOUND: continue
+		var info := ship_info_for(key)
+		var leaving := c.phase == ConvoyState.Phase.OUTBOUND
+		if not info.is_empty():
+			if info.location != "berth": continue
+			var station := _station_int(c.origin, c.origin_station) if leaving else 0
+			if station <= 0: station = _station_int(c.well, c.station)
+			if station <= 0 or info.station == station:
+				# 恢复时尚未发出的离泊请求不在原生订单中，需要重新排队。
+				if leaving and int(info.get("order_phase", 0)) in [0, 5, 6]: _schedule_convoy_order(c)
+				continue
+			if not _issue(_sim.destroy_ship(_token, ship_id), "convoy_reconcile_berth"):
+				_convoy_sync_sig.erase(key)
+				continue
+		if _register_convoy_ship(c) > 0 and leaving: _schedule_convoy_order(c)
 
 
-func _sync_convoys(state: Object, pre_advance: bool, abs_tick: int = -1) -> void:
-	if not _convoy_authority:
-		return
-	var fleet: Variant = state.get("economy")
-	if fleet == null or fleet.get("fleet") == null or not fleet.get("fleet").get("ships") is Dictionary:
-		return
-	var ships: Dictionary = fleet.get("fleet").get("ships")
-	var size_now := ships.size()
-	var full_scan := _convoy_force_full_scan or _convoy_keys_count_snapshot < 0 or size_now != _convoy_keys_count_snapshot
-	if not full_scan and abs_tick > 0:
-		if _convoy_last_sync_tick > 0 and abs_tick - _convoy_last_sync_tick > 1:
-			full_scan = true
-		elif _convoy_last_full_scan_tick > 0 and abs_tick - _convoy_last_full_scan_tick >= 600:
-			full_scan = true
-	if not full_scan and _convoy_dirty_keys.is_empty():
-		if abs_tick > 0:
-			_convoy_last_sync_tick = abs_tick
-		return
-	var keys: Array
-	if full_scan:
-		if _convoy_force_full_scan or _convoy_keys_count_snapshot != size_now or _convoy_sorted_keys.size() != size_now \
-				or _convoy_scan_rows.size() != size_now:
-			keys = ships.keys()
-			keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
-			_convoy_sorted_keys = keys.duplicate()
-			_convoy_scan_rows.clear()
-			_convoy_scan_cache.clear()
-			for rk: Variant in keys:
-				var cc: ConvoyState = ships.get(rk) as ConvoyState
-				var kk: String = String(_convoy_key_cache.get(rk, ""))
-				if kk.is_empty():
-					kk = "convoy:%s" % String(rk)
-					_convoy_key_cache[rk] = kk
-				var sid0 := int(_convoy_ship_ids.get(rk, 0))
-				var ph0 := int(_convoy_phase_cache.get(kk, -999))
-				var sig0: Variant = _convoy_sync_sig.get(kk)
-				var row0: Array = [cc, kk, ph0, sig0, sid0, rk]
-				_convoy_scan_rows.append(row0)
-				_convoy_scan_cache[rk] = row0
-		else:
-			keys = _convoy_sorted_keys
-		_convoy_keys_count_snapshot = size_now
-		_convoy_dirty_keys.clear()
-		_convoy_force_full_scan = false
-		if abs_tick > 0:
-			_convoy_last_full_scan_tick = abs_tick
-		_prefetch_convoy_native_info(keys, ships)
-	else:
-		keys = _convoy_dirty_keys.keys()
-		keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
-		_convoy_dirty_keys.clear()
-	if abs_tick > 0:
-		_convoy_last_sync_tick = abs_tick
-	var scan_rows: Array = _convoy_scan_rows if full_scan else []
-	for idx in keys.size():
-		var raw_key: Variant = keys[idx]
-		var row: Array = scan_rows[idx] if full_scan else []
-		var c: ConvoyState
-		var key: String
-		var phase: int
-		var ship_id: int
-		if full_scan:
-			c = row[0] as ConvoyState
-			if c == null:
-				continue
-			key = String(row[1])
-			phase = int(c.phase)
-			ship_id = int(row[4])
-		else:
-			c = ships.get(raw_key) as ConvoyState
-			if c == null:
-				continue
-			key = String(_convoy_key_cache.get(raw_key, ""))
-			if key.is_empty():
-				key = "convoy:%s" % String(raw_key)
-				_convoy_key_cache[raw_key] = key
-			phase = int(c.phase)
-			ship_id = int(_convoy_ship_ids.get(raw_key, 0))
-		if ship_id <= 0 or c.native_gone:
-			# 新商船或重建后的船：按当前状态登记（重建阶段不登记，回到 DOCKED 后登记）。
-			if phase == ConvoyState.Phase.DOCKED or (ship_id <= 0 and phase != ConvoyState.Phase.REBUILD):
-				var registered := _register_convoy_ship(state, c)
-				# 派单时泊位暂满等原因未能登记、后续补登记的离港船，必须补发调船订单，避免停在泊位永不出发。
-				if registered > 0 and phase == ConvoyState.Phase.OUTBOUND:
-					var fresh: Dictionary = _sim.ship_info(registered)
-					if String(fresh.get("location", "")) == "berth" and not _pending_orders.has(key):
-						_schedule_convoy_order(c)
-				if full_scan and not row.is_empty():
-					row[4] = int(_convoy_ship_ids.get(raw_key, 0))
-					row[2] = int(_convoy_phase_cache.get(key, phase))
-					row[3] = _convoy_sync_sig.get(key)
-			continue
-		var cached_phase := int(row[2]) if full_scan else int(_convoy_phase_cache.get(key, -999))
-		if cached_phase != phase:
-			_convoy_phase_cache[key] = phase
-			if full_scan:
-				row[2] = phase
-			else:
-				var rp: Variant = _convoy_scan_cache.get(raw_key)
-				if rp is Array:
-					var rpa: Array = rp
-					rpa[2] = phase
-					rpa[4] = ship_id
-			var old_active := cached_phase == ConvoyState.Phase.OUTBOUND or cached_phase == ConvoyState.Phase.JUMPING or cached_phase == ConvoyState.Phase.INBOUND
-			var new_active := phase == ConvoyState.Phase.OUTBOUND or phase == ConvoyState.Phase.JUMPING or phase == ConvoyState.Phase.INBOUND
-			if new_active and not old_active:
-				_active_convoy_add(ship_id, c)
-			elif old_active and not new_active:
-				_active_convoy_remove(ship_id, c)
-			_flying_orgs_dirty = true
-		if not pre_advance:
-			continue
-		if phase != ConvoyState.Phase.DOCKED and phase != ConvoyState.Phase.OUTBOUND:
-			continue
-		var cached_sig: Variant = row[3] if full_scan else _convoy_sync_sig.get(key)
-		if cached_sig is Array and (cached_sig as Array).size() >= 6:
-			var cs: Array = cached_sig
-			if int(cs[0]) == phase and cs[1] == c.well and cs[2] == c.station and cs[3] == c.origin \
-					and cs[4] == c.origin_station and cs[5] == c.company:
-				continue
-		var new_sig := _convoy_sig(c)
-		_convoy_sync_sig[key] = new_sig
-		if full_scan:
-			row[3] = new_sig
-		else:
-			var rs: Variant = _convoy_scan_cache.get(raw_key)
-			if rs is Array:
-				var rsa: Array = rs
-				rsa[2] = phase
-				rsa[3] = new_sig
-				rsa[4] = ship_id
-		_flying_orgs_dirty = true
-		var cache_v: Variant = _convoy_native_info.get(key)
-		var cache: Array
-		if cache_v is Array and not (cache_v as Array).is_empty():
-			cache = cache_v
-		else:
-			var raw_info: Dictionary = _sim.ship_info(ship_id)
-			if raw_info.is_empty():
-				if phase == ConvoyState.Phase.DOCKED:
-					_register_convoy_ship(state, c)
-				continue
-			_store_convoy_info_dict(key, raw_info)
-			cache = _convoy_native_info[key]
-		var location := String(cache[CI_LOC])
-		if phase == ConvoyState.Phase.DOCKED and not c.station.is_empty() and location == "berth":
-			# 外部（存档夹具/维修）把靠泊商船改到别的井或泊位：按权威 ConvoyState 泊位重建镜像，不移动飞行中的船。
-			var want_station := _station_int(c.well, c.station)
-			if want_station > 0 and int(cache[CI_STATION]) != want_station:
-				_issue(int(_sim.destroy_ship(_token, ship_id)), "convoy_reconcile_berth")
-				_register_convoy_ship(state, c)
-		elif phase == ConvoyState.Phase.OUTBOUND and location == "berth":
-			# 派单后尚未离港：若权威记录把起运泊位放在别的井/站（如外部重置到分站），先在正确泊位重建镜像并重新下发订单。
-			var origin_station := _station_int(c.origin, c.origin_station)
-			if origin_station <= 0:
-				origin_station = _station_int(c.well, c.station)
-			if origin_station > 0 and int(cache[CI_STATION]) != origin_station:
-				_issue(int(_sim.destroy_ship(_token, ship_id)), "convoy_reconcile_origin")
-				var rebuilt := _register_convoy_ship(state, c)
-				if rebuilt > 0:
-					_schedule_convoy_order(c)
-			elif not _pending_orders.has(key):
-				# 读档/外部同步后泊位船处于 OUTBOUND 但原生没有活动订单时补排队，避免永远停在泊位。
-				var raw_now: Dictionary = _sim.ship_info(ship_id)
-				if not raw_now.is_empty() and String(raw_now.get("location", "")) == "berth" \
-						and int(raw_now.get("order_phase", 0)) in [0, 5, 6]:
-					_schedule_convoy_order(c)
-
-func _sync_defense(state: Object, initial: bool = false) -> void:
-	var defense: Variant = state.get("defense")
-	if defense == null or not defense is Object or not (defense is Object):
-		return
-	var rows: Variant = defense.get("ships")
-	if not (rows is Dictionary):
-		return
-	var sids: Array = (rows as Dictionary).keys()
+func _sync_defense(state: UniverseState, initial: bool = false) -> void:
+	var defense: RpgDefense = state.defense
+	if not defense: return
+	var rows := defense.ships
+	var sids: Array = rows.keys()
 	sids.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
 	for raw_sid: Variant in sids:
 		var sid := StringName(String(raw_sid))
@@ -1200,12 +851,7 @@ func _sync_defense(state: Object, initial: bool = false) -> void:
 			loadout_id = cached[3]
 			weapon_reach = float(cached[4])
 		else:
-			if (defense as Object).has_method(&"ensure_ship_loadout"):
-				loadout_id = StringName(String(defense.call(&"ensure_ship_loadout", sid)))
-			else:
-				var org_kind: Variant = defense.call(&"org", org_id).get("kind", &"") \
-					if (defense as Object).has_method(&"org") else &""
-				loadout_id = _ShipLoadouts.normalize_id(raw_loadout, org_kind, ship_class)
+			loadout_id = defense.ensure_ship_loadout(sid)
 			weapon_reach = _ShipLoadouts.weapon_reach(loadout_id)
 			_defense_loadout_cache[key] = [row.get("loadout_id", raw_loadout), org_id, ship_class, loadout_id, weapon_reach]
 		var sig := [state_name, String(well_id), String(station_id), String(loadout_id)]
@@ -1218,23 +864,18 @@ func _sync_defense(state: Object, initial: bool = false) -> void:
 			var dead_id := int(_ship_ids.get(key, 0))
 			if dead_id > 0 and not _sim.ship_info(dead_id).is_empty():
 				_issue(int(_sim.destroy_ship(_token, dead_id)), "defense_ship_destroyed")
-				_ship_gone[key] = true
 			continue
 		var stationed := state_name in ["station", "docked", "repair", "disabled", "surrender"]
 		var desired_station := _station_int(well_id, station_id) if stationed else 0
-		if not _ship_ids.has(key) or bool(_ship_gone.get(key, false)) or _sim.ship_info(int(_ship_ids.get(key, 0))).is_empty():
-			var pos := Vector2.ZERO
-			if desired_station > 0:
-				pos = Vector2.ZERO
+		var info := ship_info_for(key)
+		if info.is_empty():
 			var org_id_native := _remember_org(row.get("org", &""))
-			var new_id := _register_ship_native(key, org_id_native, well_id, station_id, desired_station > 0, pos, Vector2.ZERO,
+			var new_id := _register_ship_native(key, org_id_native, well_id, station_id, desired_station > 0, Vector2.ZERO, Vector2.ZERO,
 				DEFENSE_CRUISE, true, weapon_reach)
 			if new_id > 0:
-				_ship_gone.erase(key)
 				_ensure_dedicated_pilot(key, new_id)
 			continue
 		var ship_id := int(_ship_ids[key])
-		var info: Dictionary = _sim.ship_info(ship_id)
 		var location := String(info.get("location", ""))
 		# 已有原生舰：装配绑定变化时同步 profile 的 weapon_reach（预测与宿主接触包络一致）。
 		var profile_now: Dictionary = info.get("profile", {}) if info.get("profile", null) is Dictionary else {}
@@ -1257,112 +898,43 @@ func _sync_defense(state: Object, initial: bool = false) -> void:
 ## 把实际关系（RpgDefense.relation_check）同步为原生 L3 接触预警的敌对组织对。
 ## 只对同井共同出现的组织求值：任一方向存在合法攻击许可且不存在停战/互保等硬禁令才算可能开火；
 ## 距离由原生预测按实际航迹/感知/武器范围判定，不按“井里有海盗/敌舰”常驻 L2。
-func _hostility_dynamic_sig(state: Object, defense: Variant) -> String:
-	var parts: PackedStringArray = []
-	if defense != null and defense is Object:
-		var rows: Variant = (defense as Object).get("ships")
-		if rows is Dictionary:
-			var sids: Array = (rows as Dictionary).keys()
-			sids.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
-			for raw_sid: Variant in sids:
-				var sid := StringName(String(raw_sid))
-				var row: Dictionary = rows[raw_sid]
-				var st := String(row.get("state", ""))
-				if st in ["destroyed", "lost", "surrender", "disabled"]:
-					parts.append("%s|off" % String(sid))
-					continue
-				var native_id := int(_ship_ids.get("defense:%s" % String(sid), 0))
-				var loc := ""
-				var well_native := 0
-				if native_id > 0:
-					var info: Dictionary = _sim.ship_info(native_id)
-					loc = String(info.get("location", ""))
-					well_native = int(info.get("well", 0))
-				parts.append("%s|%s|%d|%s" % [String(sid), loc, well_native, String(row.get("org", &""))])
-	var active: Variant = state.get("active_ship_id")
-	if active is StringName and not String(active).is_empty():
-		var pkey := "player:%s" % String(active)
-		var pn := int(_ship_ids.get(pkey, 0))
-		var ploc := ""
-		var pwell := 0
-		if pn > 0:
-			var pinfo: Dictionary = _sim.ship_info(pn)
-			ploc = String(pinfo.get("location", ""))
-			pwell = int(pinfo.get("well", 0))
-		parts.append("player|%s|%d" % [ploc, pwell])
-	return ",".join(parts)
-
-func _sync_hostility(state: Object) -> void:
-	if not _available or _sim == null or _token == 0:
-		return
-	var defense: Variant = state.get("defense")
-	if defense == null or not (defense is Object) or not (defense as Object).has_method(&"relation_check"):
-		return
-	var revision := int((defense as Object).call(&"relation_revision")) if (defense as Object).has_method(&"relation_revision") else 0
-	var dyn_sig := _hostility_dynamic_sig(state, defense)
-	if dyn_sig != _hostility_dyn_sig:
-		_hostility_dyn_sig = dyn_sig
-		_flying_orgs_dirty = true
+func _sync_hostility(state: UniverseState) -> void:
+	var defense: RpgDefense = state.defense
+	if not defense: return
+	var revision := defense.relation_revision()
 	if not _flying_orgs_dirty and revision == _hostility_revision:
 		return
-	var per_well := _flying_orgs_by_well(state)
-	# 站点是静态对象：同井有在航组织时一并参与船-站接触判定。
-	for raw_well: Variant in per_well.keys():
-		var well_id := StringName(String(raw_well))
-		var def: Variant = state.call(&"get_well", well_id) if state.has_method(&"get_well") else null
-		if def == null:
-			continue
-		var rows: Dictionary = per_well[raw_well]
-		for station: Variant in def.stations:
-			if station == null:
-				continue
-			var company := StringName(station.company_id)
-			if not company.is_empty():
-				rows[company] = true
-	# 同井组织签名（含关系版本）：无变化时跳过，避免每 tick 重算/标脏 L3 预测。
-	var sig_parts: PackedStringArray = []
-	var well_keys: Array = per_well.keys()
-	well_keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
-	for raw_well: Variant in well_keys:
-		var orgs: Dictionary = per_well[raw_well]
-		var org_keys: Array = orgs.keys()
-		org_keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
-		for raw_org: Variant in org_keys:
-			sig_parts.append("%s|%s" % [String(raw_well), String(raw_org)])
-	var sig := "v%d;%s" % [revision, ",".join(sig_parts)]
-	if sig == _hostility_sig and revision == _hostility_revision:
+	var per_well := _flying_orgs_by_well()
+	# 只处理有在航舰船的井，静态站点参与同一份候选名册。
+	var well_keys := per_well.keys()
+	well_keys.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	for well_id: StringName in well_keys:
+		var orgs: Dictionary = per_well[well_id]
+		for station: WellStationDef in state.get_well(well_id).stations:
+			if not station.company_id.is_empty(): orgs[station.company_id] = true
+		var ordered := orgs.keys()
+		ordered.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+		per_well[well_id] = ordered
+	if revision == _hostility_revision and per_well == _hostility_sig:
 		_flying_orgs_dirty = false
 		return
-	var desired: Dictionary = {}
-	for raw_well: Variant in well_keys:
-		var well_id := StringName(String(raw_well))
-		var orgs: Dictionary = per_well[raw_well]
-		var org_keys: Array = orgs.keys()
-		org_keys.sort_custom(func(a: Variant, b: Variant) -> bool: return String(a) < String(b))
-		for i in range(org_keys.size()):
-			var a_key := StringName(String(org_keys[i]))
-			var a_id := _remember_org(a_key)
-			var a_class := _hostility_target_class(state, defense, a_key)
-			for j in range(i + 1, org_keys.size()):
-				var b_key := StringName(String(org_keys[j]))
-				var b_id := _remember_org(b_key)
-				if a_id == b_id:
-					continue
-				var b_class := _hostility_target_class(state, defense, b_key)
-				var dec_ab: Variant = defense.call(&"relation_check", state, "attack", a_key, b_key, well_id,
-					{"target_class": b_class})
-				var dec_ba: Variant = defense.call(&"relation_check", state, "attack", b_key, a_key, well_id,
-					{"target_class": a_class})
-				var ab: Dictionary = dec_ab if dec_ab is Dictionary else {}
-				var ba: Dictionary = dec_ba if dec_ba is Dictionary else {}
-				# 硬禁令（停战/互不攻击/剧情保护/同方）优先：任一方向被禁止则整对不进入预警。
-				if bool(ab.get("prohibition", false)) or bool(ba.get("prohibition", false)):
-					continue
-				if not (bool(ab.get("allowed", false)) or bool(ba.get("allowed", false))):
-					continue
-				var lo := mini(a_id, b_id)
-				var hi := maxi(a_id, b_id)
-				desired["%d:%d" % [lo, hi]] = [lo, hi]
+	var desired := {}
+	for well_id: StringName in well_keys:
+		var orgs: Array = per_well[well_id]
+		for i in orgs.size():
+			var a: StringName = orgs[i]
+			var a_id := _remember_org(a)
+			var a_class := defense.target_class_of(state, a)
+			for j in range(i + 1, orgs.size()):
+				var b: StringName = orgs[j]
+				var b_id := _remember_org(b)
+				if a_id == b_id: continue
+				var ab := defense.attack_decision(state, a, b, well_id, {"target_class": defense.target_class_of(state, b)})
+				var ba := defense.attack_decision(state, b, a, well_id, {"target_class": a_class})
+				if ab.get("prohibition", false) or ba.get("prohibition", false): continue
+				if ab.get("allowed", false) or ba.get("allowed", false):
+					var pair := [mini(a_id, b_id), maxi(a_id, b_id)]
+					desired["%d:%d" % pair] = pair
 	# 只下发差异，避免重复 set_hostility 让全部 L3 井变脏。
 	var ok := true
 	for raw_key: Variant in _hostility_pairs.keys():
@@ -1383,84 +955,23 @@ func _sync_hostility(state: Object) -> void:
 		_hostility_pairs[raw_key] = ids2.duplicate()
 	if ok:
 		_hostility_revision = revision
-		_hostility_sig = sig
+		_hostility_sig = per_well
 		_flying_orgs_dirty = false
 
 
-func _hostility_target_class(state: Object, defense: Variant, actor: StringName) -> StringName:
-	if defense != null and defense is Object and (defense as Object).has_method(&"target_class_of"):
-		var raw: Variant = defense.call(&"target_class_of", state, actor)
-		return StringName(String(raw))
-	return &""
-
-
-## 当前有在航舰船的井 → 组织集合（直接读原生在航名册的 (well,org) 去重对；旧库回退逐舰查询）。
-func _flying_orgs_by_well(state: Object) -> Dictionary:
-	var per_well: Dictionary = {}
-	if _sim != null and _sim.has_method("active_well_org_pairs"):
-		var pairs: Dictionary = _sim.active_well_org_pairs()
-		var wells: PackedInt64Array = pairs.get("wells", PackedInt64Array())
-		var orgs: PackedInt64Array = pairs.get("orgs", PackedInt64Array())
-		for i in wells.size():
-			var well_id := StringName(String(_well_names.get(int(wells[i]), &"")))
-			var org_val: Variant = _org_names.get(int(orgs[i]), null)
-			if well_id.is_empty() or org_val == null:
-				continue
-			_add_well_org(per_well, well_id, StringName(org_val))
-		return per_well
-	var fleet: Variant = state.get("economy")
-	if fleet != null and fleet.get("fleet") != null and fleet.get("fleet").get("ships") is Dictionary:
-		var convoys: Dictionary = fleet.get("fleet").get("ships")
-		for raw_key: Variant in convoys.keys():
-			var c: ConvoyState = convoys[raw_key] as ConvoyState
-			if c == null or not c.airborne():
-				continue
-			var key := "convoy:%s" % String(raw_key)
-			var cache: Array = _convoy_native_info.get(key, [])
-			if cache.is_empty():
-				var ship_id := int(_ship_ids.get(key, 0))
-				if ship_id <= 0:
-					continue
-				var raw_info: Dictionary = _sim.ship_info(ship_id)
-				if raw_info.is_empty():
-					continue
-				_store_convoy_info_dict(key, raw_info)
-				cache = _convoy_native_info[key]
-			if String(cache[CI_LOC]) != "flying":
-				continue
-			var well_id := StringName(String(_well_names.get(int(cache[CI_WELL]), &"")))
-			if not well_id.is_empty() and not c.company.is_empty():
-				_add_well_org(per_well, well_id, c.company)
-	var defense: Variant = state.get("defense")
-	if defense != null and defense is Object and (defense as Object).get("ships") is Dictionary:
-		var rows: Dictionary = (defense as Object).get("ships")
-		for raw_sid: Variant in rows.keys():
-			var row: Dictionary = rows[raw_sid] as Dictionary
-			var st := StringName(row.get("state", &""))
-			if st in [&"destroyed", &"lost", &"surrender", &"disabled"]:
-				continue
-			var info2 := ship_info_for("defense:%s" % String(raw_sid))
-			if String(info2.get("location", "")) != "flying":
-				continue
-			var well_id2 := StringName(String(_well_names.get(int(info2.get("well", 0)), &"")))
-			var org_id := StringName(row.get("org", &""))
-			if not well_id2.is_empty() and not org_id.is_empty():
-				_add_well_org(per_well, well_id2, org_id)
-	var active: Variant = state.get("active_ship_id")
-	if active is StringName and not String(active).is_empty():
-		var pinfo := ship_info_for("player:%s" % String(active))
-		if String(pinfo.get("location", "")) == "flying":
-			var pwell := StringName(String(_well_names.get(int(pinfo.get("well", 0)), &"")))
-			if not pwell.is_empty():
-				_add_well_org(per_well, pwell, &"player")
+## 原生在航名册已按井和组织去重，缺少舰船的空井无需参与接触判定。
+func _flying_orgs_by_well() -> Dictionary:
+	var per_well := {}
+	var pairs: Dictionary = _sim.active_well_org_pairs()
+	var wells: PackedInt64Array = pairs.wells
+	var orgs: PackedInt64Array = pairs.orgs
+	for i in wells.size():
+		var well_id: StringName = _well_names.get(wells[i], &"")
+		var org: StringName = _org_names.get(orgs[i], &"")
+		if well_id.is_empty() or org.is_empty(): continue
+		if not per_well.has(well_id): per_well[well_id] = {}
+		per_well[well_id][org] = true
 	return per_well
-
-
-func _add_well_org(per_well: Dictionary, well_id: StringName, org_id: StringName) -> void:
-	var key := String(well_id)
-	if not per_well.has(key):
-		per_well[key] = {}
-	(per_well[key] as Dictionary)[org_id] = true
 
 
 func _sync_player_space(state: Object) -> void:
@@ -1470,6 +981,10 @@ func _sync_player_space(state: Object) -> void:
 	var docked: Variant = state.get("docked_station_id")
 	if docked is StringName and String(docked).is_empty():
 		target_well = _well_int(state.get("current_well_id"))
+	if _last_player_well < 0:
+		# 读档时玩家有可能刚切换场景，还未把进出站同步到原生快照。只清理本地玩家的旧登记。
+		for wid: int in _well_names:
+			if wid != target_well: _issue(_sim.set_space_player(_token, wid, PLAYER_SPACE_ID, false), "restore_space_player")
 	if target_well == _last_player_well:
 		return
 	_flying_orgs_dirty = true
@@ -1490,27 +1005,17 @@ func _convoy_of_ship(ship_id: int) -> ConvoyState:
 	return state.economy.fleet.ships.get(StringName(key.substr(7))) as ConvoyState
 
 
-func _process_events(state: Object, report: Dictionary, abs_tick: int) -> void:
-	var events: Variant = report.get("events", [])
-	if not (events is Array):
-		return
-	for raw: Variant in (events as Array):
-		if not (raw is Dictionary):
-			continue
-		var event: Dictionary = raw
-		var kind := String(event.get("kind", ""))
-		var ship_id := int(event.get("ship", 0))
-		var key := String(_ship_keys.get(ship_id, ""))
-		if not key.begins_with("convoy:"):
-			continue
-		var c: ConvoyState = _convoy_of_ship(ship_id)
-		if c == null:
-			continue
-		_convoy_dirty_keys[StringName(key.substr(7))] = true
-		if kind in ["ship_undocked", "jump_started", "jump_arrived", "ship_docked", "order_blocked"]:
+func _process_events(state: UniverseState, report: Dictionary, abs_tick: int) -> void:
+	for event: Dictionary in report.events:
+		var kind: String = event.kind
+		# 商船、防务舰和玩家舰共用原生位置事件，不必每步逐舰查询来判断名册变化。
+		if kind in ["ship_undocked", "jump_started", "jump_arrived", "ship_docked", "ship_destroyed"]:
 			_flying_orgs_dirty = true
-			_convoy_native_info.erase(key)
-			_convoy_phase_cache.erase(key)
+		var ship_id: int = event.ship
+		var c := _convoy_of_ship(ship_id)
+		if not c: continue
+		_convoy_dirty_keys[c.id] = true
+		_convoy_sync_sig.erase(_ship_keys[ship_id])
 		match kind:
 			"ship_undocked":
 				if int(c.phase) == ConvoyState.Phase.OUTBOUND:
@@ -1527,22 +1032,15 @@ func _process_events(state: Object, report: Dictionary, abs_tick: int) -> void:
 					c.phase = ConvoyState.Phase.INBOUND
 					c.remaining = ConvoyState.LEG
 			"ship_docked":
-				var station_native := int(event.get("station", 0))
-				var parts: Variant = _station_keys.get(station_native, [])
-				var dock_well := StringName(String(parts[0])) if parts is Array and (parts as Array).size() > 0 else c.well
-				var dock_station := StringName(String(parts[1])) if parts is Array and (parts as Array).size() > 1 else &""
-				if dock_station == c.destination_station and dock_well == c.destination and int(c.phase) == ConvoyState.Phase.OUTBOUND:
-					c.well = dock_well
+				_crew_dirty = true
+				# 原生靠泊事件带有下单时的航次；旧航次或其他泊位不能结算当前运单。
+				if event.other != c.trip or event.station != _station_int(c.destination, c.destination_station): continue
+				if c.phase == ConvoyState.Phase.OUTBOUND:
+					c.well = c.destination
 					c.phase = ConvoyState.Phase.INBOUND
-				# 真实靠泊后由 ConvoySimulation.arrive 计算结算并回到 DOCKED/REBUILD。
-				if int(c.phase) == ConvoyState.Phase.INBOUND:
-					var fleet: Variant = state.get("economy").get("fleet") if state.get("economy") != null else null
-					if fleet != null and fleet.has_method("arrive"):
-						fleet.call("arrive", state, c, c.trip, ConvoyState.Phase.INBOUND)
-					var phase_after := int(c.phase)
-					if phase_after != ConvoyState.Phase.OUTBOUND and phase_after != ConvoyState.Phase.JUMPING \
-							and phase_after != ConvoyState.Phase.INBOUND:
-						_active_convoy_remove(ship_id, c)
+				if c.phase == ConvoyState.Phase.INBOUND:
+					state.economy.fleet.arrive(state, c, event.other, ConvoyState.Phase.INBOUND)
+					if not c.airborne(): _active_convoy_remove(ship_id, c)
 			"order_blocked":
 				if int(c.phase) == ConvoyState.Phase.OUTBOUND:
 					c.status = "等待航路"
@@ -1570,24 +1068,15 @@ func _active_convoy_remove(ship_id: int, c: ConvoyState) -> void:
 		_active_convoy_ids.remove_at(idx)
 
 
-func _rebuild_active_convoys(state: Object) -> void:
-	_active_convoy_ids = PackedInt64Array()
+func _rebuild_active_convoys(state: UniverseState) -> void:
+	_active_convoy_ids.clear()
 	_active_convoy_refs.clear()
-	_convoy_by_native.clear()
-	var fleet: Variant = state.get("economy")
-	if fleet != null and fleet.get("fleet") != null and fleet.get("fleet").get("ships") is Dictionary:
-		var ships: Dictionary = fleet.get("fleet").get("ships")
-		for raw_c: Variant in ships.values():
-			var c: ConvoyState = raw_c as ConvoyState
-			if c == null:
-				continue
-			var ship_id := int(_convoy_ship_ids.get(c.id, 0))
-			if ship_id <= 0:
-				continue
-			var ph := int(c.phase)
-			if ph == ConvoyState.Phase.OUTBOUND or ph == ConvoyState.Phase.JUMPING or ph == ConvoyState.Phase.INBOUND:
-				_active_convoy_ids.append(ship_id)
-				_active_convoy_refs.append(c)
+	for c: ConvoyState in state.economy.fleet.ships.values():
+		if not c.airborne() and c.phase != ConvoyState.Phase.JUMPING: continue
+		var ship_id := int(_convoy_ship_ids.get(c.id, 0))
+		if ship_id > 0:
+			_active_convoy_ids.append(ship_id)
+			_active_convoy_refs.append(c)
 	_active_convoys_dirty = false
 
 
@@ -1599,34 +1088,7 @@ func _post_sync_convoys(state: Object, abs_tick: int) -> void:
 	var count := _active_convoy_ids.size()
 	if count == 0:
 		return
-	if not _sim.has_method("ships_dense"):
-		# 旧原生库回退：逐舰 ship_info（新库使用稠密批量读，按输入顺序对齐）。
-		var fleet0: Variant = state.get("economy")
-		if fleet0 == null or fleet0.get("fleet") == null or not fleet0.get("fleet").get("ships") is Dictionary:
-			return
-		var ships0: Dictionary = fleet0.get("fleet").get("ships")
-		for i in count:
-			var c0: ConvoyState = _active_convoy_refs[i]
-			if c0 == null or (not c0.airborne() and int(c0.phase) != ConvoyState.Phase.JUMPING):
-				_active_convoys_dirty = true
-				continue
-			var info0: Dictionary = _sim.ship_info(int(_active_convoy_ids[i]))
-			if info0.is_empty():
-				continue
-			if String(info0.get("location", "")) == "transit":
-				c0.remaining = maxf(1.0, float(int(info0.get("arrive_tick", abs_tick)) - abs_tick) / 60.0)
-			elif String(info0.get("location", "")) == "flying":
-				c0.location = Vector2(float(info0.get("x", 0.0)), float(info0.get("y", 0.0)))
-				c0.velocity = Vector2(float(info0.get("vx", 0.0)), float(info0.get("vy", 0.0)))
-				var eta0 := int(info0.get("trajectory_end_tick", -1))
-				if eta0 >= 0:
-					c0.remaining = clampf(float(eta0 - abs_tick) / 60.0, 0.0, ConvoyState.LEG)
-		return
-	var dense: Dictionary
-	if _sim.has_method("ships_motion_dense"):
-		dense = _sim.ships_motion_dense(_active_convoy_ids)
-	else:
-		dense = _sim.ships_dense(_active_convoy_ids)
+	var dense: Dictionary = _sim.ships_motion_dense(_active_convoy_ids)
 	var locs: PackedInt32Array = dense.get("loc", PackedInt32Array())
 	var xs: PackedFloat64Array = dense.get("x", PackedFloat64Array())
 	var ys: PackedFloat64Array = dense.get("y", PackedFloat64Array())
@@ -1671,7 +1133,7 @@ func advance(s: Variant = null, abs_tick: int = 0) -> int:
 		var state := s as Object
 		_sync_player_space(state)
 		if _convoy_authority:
-			_sync_convoys(state, true, abs_tick)
+			_sync_convoys(state, abs_tick)
 			_flush_convoy_orders(state, abs_tick)
 		_sync_authored_persons(state)
 		_sync_defense(state)
@@ -1692,26 +1154,9 @@ func advance(s: Variant = null, abs_tick: int = 0) -> int:
 	else:
 		last_error = "advance: " + String(report.get("error", ""))
 	# 战斗服务与原生世界共用同一绝对 tick：每个 tick 只在这里推进一次全部活动井宿主。
-	var battle: Variant = _battle_of(s)
-	if battle != null:
-		battle.set("externally_driven", true)
-		if battle.has_method("advance_clock"):
-			battle.call("advance_clock", s, abs_tick)
+	var battle := _bind_battle(s)
+	if battle: battle.advance_clock(s, abs_tick)
 	return status
-
-
-func _battle_of(s: Variant) -> Variant:
-	if s == null or not (s is Object):
-		return null
-	var state := s as Object
-	var service: Variant = null
-	if state.has_meta(&"battle"):
-		service = state.get_meta(&"battle")
-	if service == null:
-		service = state.get("battle")
-	if service == null or not (service is Object) or not is_instance_valid(service):
-		return null
-	return service
 
 
 func last_report() -> Dictionary:
@@ -1760,21 +1205,19 @@ func convoy_authority_enabled() -> bool:
 
 
 func manages_convoy(convoy_id: Variant) -> bool:
-	if not _convoy_authority or not _available or _token == 0:
-		return false
-	var raw_id: StringName
-	if convoy_id is StringName:
-		raw_id = convoy_id
-	else:
-		raw_id = StringName(String(convoy_id))
-	return _managed_convoy_ids.has(raw_id)
+	return managed_convoy_ids().has(convoy_id)
 
 
 ## 批量快速路径：ConvoySimulation.step 直接查表跳过原生接管商船，避免每游戏秒 4000 次函数调用/字符串拼接。
 func managed_convoy_ids() -> Dictionary:
 	if not _convoy_authority or not _available or _token == 0:
 		return {}
-	return _managed_convoy_ids
+	return _convoy_ship_ids
+
+
+## 旧档在途和重建船首次靠泊后，下一步即登记，无需等周期性扫描。
+func on_convoy_docked(c: ConvoyState) -> void:
+	if not _convoy_ship_ids.has(c.id): _convoy_dirty_keys[c.id] = true
 
 
 ## ConvoySimulation.dispatch 完成扣款与航次字段后调用：只登记/下发调船订单，不直接改船位置。
@@ -1789,7 +1232,7 @@ func on_convoy_dispatched(s: Variant, c: ConvoyState) -> bool:
 	var ship_id := int(_ship_ids.get(key, 0))
 	var info: Dictionary = _sim.ship_info(ship_id) if ship_id > 0 else {}
 	if info.is_empty():
-		ship_id = _register_convoy_ship(s as Object, c)
+		ship_id = _register_convoy_ship(c)
 		if ship_id <= 0:
 			return false
 		info = _sim.ship_info(ship_id)
@@ -1805,49 +1248,28 @@ func on_convoy_dispatched(s: Variant, c: ConvoyState) -> bool:
 
 ## 商船/舰船损失的唯一入口：先按真实船体状态记损失结算，再从原生世界移除（乘员转站内/井内救生舱）。
 func report_ship_destroyed(s: Variant, key: String, cause: String = "combat") -> bool:
-	if s == null or not (s is Object) or not _available or _token == 0:
+	if not s is UniverseState or _token == 0:
 		return false
-	_state_ref = weakref(s)
-	var state := s as Object
-	var ship_id := int(_ship_ids.get(key, 0))
-	if ship_id <= 0 or _sim.ship_info(ship_id).is_empty():
+	var state := s as UniverseState
+	var ship_id := ship_native_id(key)
+	var info := ship_info_for(key)
+	if info.is_empty() or state != _state():
 		return false
-	if key.begins_with("convoy:"):
-		var fleet: Variant = state.get("economy").get("fleet") if state.get("economy") != null else null
-		if fleet == null:
-			return false
-		var c: ConvoyState = fleet.get("ships").get(StringName(key.substr(7))) as ConvoyState
-		if c == null:
-			return false
-		if c.airborne():
-			fleet.call("destroy", state, c, c.trip)
-		if _sim.ship_info(ship_id).is_empty():
-			return true
-	var info: Dictionary = _sim.ship_info(ship_id)
-	if String(info.get("location", "")) == "transit":
-		# 航道中有乘员时核心拒绝直接销毁；先显式挂起再等待抵达，避免跨井重复攻击与乘员丢失。
+	if info.location == "transit":
 		last_error = "cannot destroy ship with crew in transit: " + key
 		return false
-	var status := int(_sim.destroy_ship(_token, ship_id))
-	if status != 0:
-		last_error = "destroy_ship: " + String(_sim.get_last_error())
-		return false
-	_ship_gone[key] = true
-	_convoy_native_info.erase(key)
-	_convoy_sync_sig.erase(key)
-	_convoy_phase_cache.erase(key)
 	if key.begins_with("convoy:"):
-		var destroyed_id := StringName(key.substr(7))
-		_managed_convoy_ids.erase(destroyed_id)
-		var destroyed_convoy: ConvoyState = null
-		var destroyed_fleet: Variant = state.get("economy")
-		if destroyed_fleet != null and destroyed_fleet.get("fleet") != null and destroyed_fleet.get("fleet").get("ships") is Dictionary:
-			destroyed_convoy = destroyed_fleet.get("fleet").get("ships").get(destroyed_id) as ConvoyState
-		if destroyed_convoy != null:
-			destroyed_convoy.native_gone = true
-		_active_convoy_remove(ship_id, destroyed_convoy)
-	_defense_loadout_cache.erase(key)
-	_flying_orgs_dirty = true
+		var c := _convoy_of_ship(ship_id)
+		if not c: return false
+		if c.airborne():
+			state.economy.fleet.destroy(state, c, c.trip)
+			if c.airborne(): return false
+			# 损失通知允许重入，回调可能已回收原舰或登记新舰。
+			if ship_native_id(key) != ship_id or not _convoy_ship_ids.has(c.id): return true
+	if not _issue(_sim.destroy_ship(_token, ship_id), "destroy_ship"): return false
+	_invalidate_ship_key(key, true)
+	_crew_dirty = true
+	_pending_orders.erase(key)
 	if key.begins_with("defense:"):
 		_defense_rows[key] = ["destroyed", "", ""]
 	return true
@@ -1997,7 +1419,7 @@ func snapshot() -> Dictionary:
 func restore(s: Variant = null, data: Dictionary = {}) -> bool:
 	last_error = ""
 	_state_ref = weakref(s) if s != null and s is Object else null
-	if not data is Dictionary or data.is_empty() or int(data.get("version", 0)) != SNAPSHOT_VERSION:
+	if int(data.get("version", 0)) != SNAPSHOT_VERSION:
 		last_error = "unsupported world snapshot"
 		return false
 	if not data.get("seed") is int or not data.get("available") is bool or not data.get("last_tick") is int \
@@ -2028,13 +1450,11 @@ func restore(s: Variant = null, data: Dictionary = {}) -> bool:
 		var parts := String(raw).split("|")
 		_gate_keys[value] = [StringName(parts[0]), StringName(parts[1]) if parts.size() > 1 else &""]
 	for raw: Variant in (data.ship_ids as Dictionary):
-		var value := int(data.ship_ids[raw])
-		var ship_key := String(raw)
-		_set_ship_key(ship_key, value)
-		if ship_key.begins_with("convoy:"):
-			var raw_convoy_id := StringName(ship_key.substr(7))
-			_convoy_ship_ids[raw_convoy_id] = value
-			_managed_convoy_ids[raw_convoy_id] = true
+		var value: Variant = data.ship_ids[raw]
+		if not value is int or value <= 0 or _ship_keys.has(value):
+			last_error = "invalid or duplicate native ship id"
+			return false
+		_set_ship_key(String(raw), value)
 		_next_ship_id = maxi(_next_ship_id, value + 1)
 	for raw: Variant in (data.pilot_ids as Dictionary):
 		var value := int(data.pilot_ids[raw])
@@ -2071,23 +1491,46 @@ func restore(s: Variant = null, data: Dictionary = {}) -> bool:
 			_available = false
 			return false
 		_available = true
-		_restore_spawn_ring_from_native()
+		_restore_native_indexes()
 	else:
 		_sim = null
 		_available = false
-	_bind_battle(s, true)
+	_bind_battle(s)
 	last_error = ""
 	return true
 
 
-## 读档后从原生快照中的实际环形位姿恢复每井 spawn 计数，保证之后新登记的无位姿舰船与未读档世界位置一致。
-func _restore_spawn_ring_from_native() -> void:
-	if not _available or _sim == null:
-		return
-	for raw_id: Variant in _ship_ids.values():
-		var sid := int(raw_id)
+## 派生索引不写入存档。原生快照保留敌对关系，首步同步也必须能撤销已失效的关系。
+func _restore_native_indexes() -> void:
+	var pairs: PackedInt64Array = _sim.hostile_pairs()
+	for i in range(0, pairs.size(), 2):
+		var ids := [pairs[i], pairs[i+1]]
+		_hostility_pairs["%d:%d" % ids] = ids
+	var state := _state()
+	if state:
+		_remember_org(&"player")
+		var ships := state.economy.fleet.ships
+		for c: ConvoyState in ships.values():
+			_remember_org(c.company)
+			_watch_captain(c)
+		# 存档可能发生在任职变化与下一次靠泊之间，按当前任职和原生归属复核一次。
+		_watch_crew(state, true)
+		_last_player_well = -1
+		if state.defense:
+			for row: Dictionary in state.defense.ships.values(): _remember_org(row.get("org", &""))
+		for well in state.wells.values():
+			for station: WellStationDef in well.stations: _remember_org(station.company_id)
+	for key: String in _ship_ids:
+		var sid: int = _ship_ids[key]
 		var info: Dictionary = _sim.ship_info(sid)
-		if info.is_empty() or String(info.get("location", "")) != "flying":
+		if info.is_empty():
+			if key.begins_with("convoy:"): _convoy_ship_ids.erase(StringName(key.substr(7)))
+			continue
+		if info.location != "flying":
+			if state and info.location == "berth" and key.begins_with("convoy:"):
+				var c := _convoy_of_ship(sid)
+				if c and c.phase == ConvoyState.Phase.DOCKED and info.station == _station_int(c.well, c.station):
+					_convoy_sync_sig[key] = _convoy_sig(c)
 			continue
 		var well_native := int(info.get("well", 0))
 		if well_native <= 0:

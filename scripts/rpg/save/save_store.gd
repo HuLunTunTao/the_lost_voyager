@@ -49,38 +49,18 @@ static func _restore_refs(messages: TabletNotificationStore, refs: Dictionary) -
 
 ## 当前格式所有活动井战斗检查点：复用 RpgBattleService.snapshot()，随既有 saved_flight 字段落盘
 ## （不改存档版本、顶层键或 SCHEMA/PERSISTED 顺序）；停靠站无航行姿态时写 battle_only 占位以通过既有校验。
-static func _battle_snapshot(s: UniverseState) -> Dictionary:
-	if s == null or not (s is Object):
-		return {}
-	var holder := s as Object
-	var service: Variant = holder.get_meta(&"battle") if holder.has_meta(&"battle") else null
-	if service == null:
-		service = holder.get("battle")
-	if service == null or not (service is Object) or not is_instance_valid(service):
-		return {}
-	if not (service as Object).has_method(&"snapshot"):
-		return {}
-	var blob: Variant = (service as Object).call(&"snapshot")
-	if not (blob is Dictionary):
-		return {}
-	var rows: Variant = (blob as Dictionary).get("hosts", null)
-	if not (rows is Dictionary) or (rows as Dictionary).is_empty():
-		return {}
-	return (blob as Dictionary).duplicate(true)
-
-
 static func snapshot(s: UniverseState, metadata: Dictionary = {}) -> Dictionary:
 	if s.has_meta(CIVIC_BENCH_EPHEMERAL):
 		return _fail("民事沙盘仅在内存中，不能写入任何存档。")
 	var codec := RpgSaveGraph.new()
 	var previous_flight: Dictionary = s.saved_flight
-	var battle_blob := _battle_snapshot(s)
-	var flight: Dictionary = previous_flight.duplicate(true) if previous_flight is Dictionary else {}
-	if not battle_blob.is_empty():
+	var battle := RpgBattleService.existing(s)
+	var flight := previous_flight.duplicate()
+	if battle and battle.host_count() > 0:
 		if flight.is_empty():
 			flight = {"well": s.current_well_id, "position": Vector2.ZERO, "velocity": Vector2.ZERO,
 				"rotation": 0.0, "battle_only": true}
-		flight["battle_service"] = battle_blob
+		flight["battle_service"] = battle.snapshot()
 		s.saved_flight = flight
 	elif flight.has("battle_service"):
 		flight.erase("battle_service")
@@ -92,20 +72,19 @@ static func snapshot(s: UniverseState, metadata: Dictionary = {}) -> Dictionary:
 	if not codec.error.is_empty(): return _fail(codec.error)
 	if world.is_empty() or fitting.is_empty(): return _fail("此会话含有不受支持的本地地图或装配")
 	var bookmarks := s.knowledge().bookmarks.snapshot()
-	var host_session_blob: Variant = null
-	if s.host_session != null and s.host_session.has_method("snapshot"):
-		var host_issue: String = s.host_session.validate_state(s)
-		if not host_issue.is_empty(): return _fail("房主会话快照无效：" + host_issue)
-		host_session_blob = s.host_session.snapshot()
-	else:
-		host_session_blob = {"version": 1, "active": false, "data": {}}
+	if not s.host_session: return _fail("房主会话快照服务缺失")
+	var host_session_blob: Dictionary = s.host_session.snapshot()
+	if host_session_blob.is_empty(): return _fail("房主会话快照无效：" + s.host_session.last_error)
 	return {"ok":true,"data":{"state":value,"universe":s.universe_key,"catalog":RpgSaveWorld.catalog(s),
 		"world":world,"fitting":fitting,"rng_seed":s.economy.rng.seed,"rng_state":s.economy.rng.state,
 		"messages":_refs(s.tablet.messages),"favorites":bookmarks.favorites,"recent":bookmarks.recent,
 		"slot_metadata":metadata,"camera_zoom":s.camera_zoom,"host_session":host_session_blob}}
 
+static func _supported(version: int) -> bool:
+	return LEGACY_VERSION <= version and version <= ORE_LIFT_VERSION or version in [PRIVATE_FORGE_VERSION, PUBLIC_RACK_VERSION, VERSION]
+
 static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
-	if version not in [VERSION,PUBLIC_RACK_VERSION,PRIVATE_FORGE_VERSION] and (version<LEGACY_VERSION or version>ORE_LIFT_VERSION): return _fail("未支持的存档版本")
+	if not _supported(version): return _fail("未支持的存档版本")
 	var legacy := version==LEGACY_VERSION
 	if not data is Dictionary or data.size() not in [10,11,12,13] or not data.get("world") is Dictionary or not data.get("fitting") is Dictionary 			or not data.get("rng_seed") is int or not data.get("rng_state") is int or not data.get("state") is Dictionary 			or not data.get("messages") is Dictionary or not data.get("favorites") is Array or not data.get("recent") is Array:
 		return _fail("存档主结构无效")
@@ -124,7 +103,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	# snapshot available for retry, inspection or an independent conversion.
 	if version < VERSION:
 		data = data.duplicate(true)
-	var candidate := UniverseState.create_new()
+	var candidate := UniverseState.create_civil_state()
 	var known := RpgSaveWorld.catalog(candidate)
 	if legacy: known[1].erase(String(CivilianRefinery.FEED))
 	if version<FACILITY_VERSION: known[1].erase(String(CivilianFabrication.FEED))
@@ -280,7 +259,7 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 				or not fields.peer_claims.get("fields") is Dictionary or fields.peer_claims.fields.has("rack_liaison"):
 			return _fail("旧版双边登记夹带堆架联络权")
 		fields.peer_claims.fields["rack_liaison"] = RpgSaveGraph.new().encode(candidate.peer_claims.rack_liaison)
-	var codec := RpgSaveGraph.new()
+	var codec := RpgSaveGraph.new(version < VERSION)
 	if codec.decode(data.state,candidate) != candidate or not codec.error.is_empty():
 		return _fail("存档数据无法读取：" + codec.error)
 	if version<PUBLIC_RACK_VERSION and not candidate.forge_refit.setup(candidate): return _fail("旧档夹带公共堆架托管")
@@ -314,13 +293,10 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 		if not matched and String(offer.get("status","")) in ["待答复","等待靠港"]:
 			return _fail("有效企业邀约和收件箱不一致")
 	# 政策簿、防务与原生世界运行时在民事/世界记录全部就位后、一致性校验前恢复。
-	if not candidate.restore_pending_services(codec):
+	if not codec.restore_services(candidate):
 		return _fail("存档脚本服务（政策/防务/世界）恢复失败")
 	# 房主会话快照最后恢复：先恢复权威世界/端口数据对象，再导入会话去重/队列/事件与占用（不含凭据）。
-	var host_blob: Variant = data.get("host_session", {"version": 1, "active": false, "data": {}})
-	if candidate.host_session == null or not candidate.host_session.has_method("restore"):
-		return _fail("房主会话快照服务缺失")
-	if not candidate.host_session.restore(candidate, host_blob):
+	if data.has("host_session") and not candidate.host_session.restore(candidate, data.host_session):
 		return _fail("房主会话快照无效：" + String(candidate.host_session.last_error))
 	var issue := RpgSaveValidation.check(candidate)
 	if not issue.is_empty():
@@ -331,18 +307,12 @@ static func from_snapshot(data: Variant, version := VERSION) -> Dictionary:
 	if not candidate.knowledge().bookmarks.restore(data.favorites, data.recent):
 		return _fail("图鉴书签类型无效")
 	# 所有活动井战斗检查点：原生世界/防务/房主会话恢复并校验通过后再重建宿主与实体状态。
-	var saved_flight: Variant = candidate.saved_flight
-	if saved_flight is Dictionary and (saved_flight as Dictionary).get("battle_service", null) is Dictionary:
-		var battle_blob: Dictionary = (saved_flight as Dictionary)["battle_service"]
-		if not battle_blob.is_empty():
-			var battle_script: Script = load("res://scripts/ground/rpg_battle_service.gd") as Script
-			if battle_script == null:
-				return _fail("战场检查点服务缺失")
-			var battle_service: Variant = battle_script.call("of", candidate)
-			if battle_service == null or not (battle_service is Object) or not (battle_service as Object).has_method(&"restore"):
-				return _fail("战场检查点服务无效")
-			if not bool((battle_service as Object).call(&"restore", candidate, battle_blob)):
-				return _fail("存档战场检查点恢复失败：" + String((battle_service as Object).get("last_error")))
+	var battle_blob: Variant = candidate.saved_flight.get("battle_service", {})
+	if not battle_blob is Dictionary: return _fail("战场检查点服务无效")
+	if not battle_blob.is_empty():
+		var battle := RpgBattleService.of(candidate)
+		if not battle.restore(candidate, battle_blob):
+			return _fail("存档战场检查点恢复失败：" + battle.last_error)
 	return {"ok":true,"state":candidate,"migrated_from":version if version<VERSION else 0}
 
 static func _read(path: String) -> Dictionary:
@@ -351,7 +321,7 @@ static func _read(path: String) -> Dictionary:
 	if file.get_length() < HEADER or file.get_length() > MAX_BYTES + HEADER or file.get_32() != MAGIC:
 		return _fail("存档文件头无效")
 	var version := file.get_32()
-	if version not in [LEGACY_VERSION,REPUTATION_VERSION,PEER_VERSION,FACILITY_VERSION,PROVISION_VERSION,CIVIC_VERSION,SECURITY_VERSION,ENCOUNTER_VERSION,FACILITY_REVIEW_VERSION,SUPPLY_TRAIL_VERSION,ORE_LIFT_VERSION,PRIVATE_FORGE_VERSION,PUBLIC_RACK_VERSION,VERSION]:
+	if not _supported(version):
 		return _fail("未支持的存档版本")
 	var size := file.get_32()
 	var checksum := file.get_buffer(32)

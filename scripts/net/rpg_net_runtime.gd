@@ -48,6 +48,9 @@ var local_welcome: Dictionary = {}
 var local_snapshot: Dictionary = {}
 var local_events: Array[Dictionary] = []
 var local_receipts: Dictionary = {}
+## 只分发给发起该命令的界面；退出房间后序号可以重新使用。
+var _receipt_callbacks: Dictionary = {}
+var _room_generation := 0
 var local_ship_acks: Dictionary = {}
 var room_tokens: Dictionary = {}
 var host_step_count: int = 0
@@ -103,9 +106,6 @@ func client_order_version_of(order_id: int) -> int:
 func client_market_version(station: StringName, commodity: StringName) -> int:
 	return int(view.market_version(station, commodity)) if view != null else 0
 
-func client_clock_cycle() -> int:
-	return int(view.clock_cycle) if view != null else 0
-
 func client_policy_aggregate_version(wells: Array) -> int:
 	if view == null:
 		return 0
@@ -115,44 +115,24 @@ func client_policy_aggregate_version(wells: Array) -> int:
 	return total
 
 func client_policy_batch_wells(batch_id: int) -> Array:
-	if view == null:
-		return []
-	for b in view.pending_batches:
-		if b is Dictionary and int((b as Dictionary).get("id", 0)) == batch_id:
-			var wells: Array = []
-			for w in (b as Dictionary).get("wells", []):
-				wells.append(StringName(String(w)))
-			return wells
-	return []
+	return RpgPolicyBook.batch_wells(view.pending_batch(batch_id)) if view != null else []
 
 ## 统一版本查询（网关默认 target_version）：房主取真实权威端口当前版本；客户端取只读视图（快照/回执同步）版本。
 func market_version_now(station: StringName, commodity: StringName) -> int:
-	if mode == &"host" and port_obj != null and port_obj.has_method("_market_version"):
+	if is_host():
 		return int(port_obj._market_version(station, commodity))
-	if mode == &"client":
-		return client_market_version(station, commodity)
-	return 0
+	return client_market_version(station, commodity)
 
 func policy_aggregate_version_now(wells: Array) -> int:
-	if mode == &"host" and port_obj != null and port_obj.has_method("policy_aggregate_version"):
+	if is_host():
 		return int(port_obj.policy_aggregate_version(wells))
-	if mode == &"client":
-		return client_policy_aggregate_version(wells)
-	return 0
+	return client_policy_aggregate_version(wells)
 
 func policy_batch_wells_now(batch_id: int) -> Array:
-	if mode == &"host" and port_obj != null and port_obj.get("state") != null:
+	if is_host():
 		var book: Variant = port_obj.state.governance.policy_book(port_obj.state)
-		if book != null:
-			var batch: Dictionary = book.find_batch(batch_id)
-			if not batch.is_empty():
-				var wells: Array = []
-				for w in batch.get("wells", []):
-					wells.append(StringName(String(w)))
-				return wells
-	if mode == &"client":
-		return client_policy_batch_wells(batch_id)
-	return []
+		return RpgPolicyBook.batch_wells(book.find_batch(batch_id))
+	return client_policy_batch_wells(batch_id)
 
 func client_garrison_version(station_id: StringName) -> int:
 	return int(view.garrison_version(station_id)) if view != null else 0
@@ -178,16 +158,12 @@ func host_room(opts: Dictionary = {}) -> Dictionary:
 		return _fail("bad_bind", "绑定地址不能为空")
 	# 读档后若世界存档带有激活的房主会话快照，默认在恢复权威端口后导入；fresh_host_session=true 可显式开新房。
 	var saved_snapshot: Dictionary = {}
-	var host_state_obj: Variant = s.get("host_session") if s is Object else null
-	var host_state_active: bool = bool(host_state_obj.is_active()) if host_state_obj != null and host_state_obj.has_method("is_active") else (bool(host_state_obj.get("active", false)) if host_state_obj != null else false)
-	if host_state_obj != null and host_state_active and not bool(opts.get("fresh_host_session", false)):
-		var candidate: Variant = host_state_obj.snapshot_data() if host_state_obj.has_method("snapshot_data") else host_state_obj.get("data", {})
-		if not candidate is Dictionary:
-			return _host_abort("bad_host_session", "房主会话快照无效")
-		var snap_err := HostSnapshot.validate(candidate)
+	var host_state_obj: RpgHostSessionState = s.host_session
+	if host_state_obj.active and not bool(opts.get("fresh_host_session", false)):
+		saved_snapshot = host_state_obj.snapshot_data()
+		var snap_err := HostSnapshot.validate(saved_snapshot)
 		if not snap_err.is_empty():
 			return _host_abort("bad_host_session", snap_err)
-		saved_snapshot = (candidate as Dictionary).duplicate(true)
 	var saved_room := ""
 	if not saved_snapshot.is_empty():
 		saved_room = String((saved_snapshot.runtime as Dictionary).get("room_name", ""))
@@ -215,7 +191,7 @@ func host_room(opts: Dictionary = {}) -> Dictionary:
 				continue
 			operators_cfg[restored_id] = {}
 	# 战斗服务（真实井宿主）与生产端口
-	battle_service = _battle_service_of(s)
+	battle_service = RpgBattleService.of(s)
 	port_obj = SessionPortScript.new()
 	port_obj.room_name = room_name
 	var bound: bool = port_obj.bind_session(s, battle_service, {
@@ -294,8 +270,7 @@ func host_room(opts: Dictionary = {}) -> Dictionary:
 	perf_max_ticks_per_frame = 0
 	perf_catchup_frames = 0
 	perf_battle_advance_calls = 0
-	if s.get("host_session") != null and s.host_session.has_method("bind_runtime"):
-		s.host_session.bind_runtime(self)
+	host_state_obj.bind_runtime(self)
 	room_changed.emit(mode)
 	var op_names: Array = []
 	for op_id in operators_cfg:
@@ -373,6 +348,7 @@ func export_host_session() -> Dictionary:
 func import_host_session(data: Dictionary) -> Dictionary:
 	if mode != &"host" or session == null or port_obj == null:
 		return _fail("not_host", "当前不是房主房间")
+	if session.is_stepping(): return _fail("tick_in_progress", "正在提交本帧命令")
 	var err := HostSnapshot.validate(data)
 	if not err.is_empty():
 		return _fail("bad_host_session", err)
@@ -423,15 +399,14 @@ func submit_ui_command(kind: StringName, payload: Dictionary, target_version: in
 			return {"ok": false, "code": "not_connected", "reason": "尚未加入房间"}
 		var res: Dictionary = client.send_command(kind, payload, target_version, opts)
 		if bool(res.get("ok", false)):
-			return {"ok": true, "queued": true, "seq": int(res.get("seq", 0)), "code": "queued", "operator": client_operator, "kind": kind, "target_version": target_version}
+			return _queued_request(res.seq, kind, client_operator, target_version)
 		return {"ok": false, "code": String(res.get("code", "send_failed")), "reason": "发送失败"}
 	return {"ok": false, "code": "not_in_room", "reason": "当前为单机会话，未加入多人房间"}
 
 func _submit_local_command(kind: StringName, payload: Dictionary, target_version: int, opts: Dictionary = {}) -> Dictionary:
 	if session == null or server == null:
 		return {"ok": false, "code": "not_host", "reason": "房间未开启"}
-	var explicit := opts.has("seq")
-	var seq := int(opts.seq) if explicit else local_next_seq + 1
+	var seq := int(opts.get("seq", local_next_seq + 1))
 	if seq <= 0:
 		return {"ok": false, "code": "bad_seq", "reason": "序号必须为正整数"}
 	var env := {"t": "cmd", "v": Protocol.VERSION, "seq": seq, "kind": kind, "target_version": target_version,
@@ -439,23 +414,59 @@ func _submit_local_command(kind: StringName, payload: Dictionary, target_version
 	if opts.has("command_id"):
 		env["command_id"] = String(opts.command_id)
 	var res: Dictionary = session.receive_command(LOCAL_PEER_KEY, env)
+	# 先对齐序号，再通知可能同步提交下一条命令的监听者。格式错误不占用序号。
+	local_next_seq = maxi(local_next_seq, int(session.last_seq.get(host_operator, 0)))
+	if res.get("duplicate", false):
+		local_next_seq = maxi(local_next_seq, seq)
+	if res.get("pending", false):
+		return _queued_request(res.duplicate_original_seq, res.kind, host_operator, res.target_version)
+	if res.get("queued", false):
+		return _queued_request(seq, kind, host_operator, target_version)
 	server.flush_outbox()
 	_drain_local_outbox()
-	if bool(res.get("queued", false)):
-		local_next_seq = maxi(local_next_seq, seq)
-		return {"ok": true, "queued": true, "seq": seq, "code": "queued", "operator": host_operator, "kind": kind, "target_version": target_version}
-	# 立即回执（格式错误/过期/重复等）：非格式错误占用了/对齐了序号。
-	if not bool(res.get("duplicate", false)) and not (String(res.get("code", "")) in ["bad_seq", "bad_command", "bad_command_id", "bad_target_version", "bad_payload"]):
-		local_next_seq = maxi(local_next_seq, seq)
-	if bool(res.get("duplicate", false)):
-		local_next_seq = maxi(local_next_seq, seq)
 	return res
 
+func _queued_request(seq: int, kind: StringName, operator: StringName, version: int) -> Dictionary:
+	return {"ok": true, "queued": true, "seq": seq, "code": "queued", "operator": operator, "kind": kind,
+		"target_version": version, "room_generation": _room_generation}
+
+func watch_receipt(request: Dictionary, callback: Callable) -> bool:
+	if request.get("room_generation") != _room_generation:
+		return false
+	var entry: Dictionary = _receipt_callbacks.get_or_add(request.seq, {"kind": request.kind, "operator": request.operator, "callbacks": []})
+	if entry.kind != request.kind or entry.operator != request.operator:
+		return false
+	if not entry.callbacks.has(callback):
+		entry.callbacks.append(callback)
+	return true
+
+func _notify_receipt(msg: Dictionary) -> void:
+	var seq := int(msg.get("seq", 0))
+	var entry: Dictionary = _receipt_callbacks.get(seq, {})
+	if not entry.is_empty() and msg.get("kind") == entry.kind and msg.get("operator") == entry.operator:
+		var pending := bool(msg.get("pending", false))
+		var original := int(msg.get("duplicate_original_seq", seq))
+		if not pending or original != seq:
+			_receipt_callbacks.erase(seq)
+			var generation := _room_generation
+			for callback: Callable in entry.callbacks:
+				if generation != _room_generation:
+					return
+				if pending:
+					# 换序号重试只收到 pending，最终回执仍使用首次提交的序号。
+					watch_receipt({"seq": original, "kind": entry.kind, "operator": entry.operator, "room_generation": generation}, callback)
+				elif callback.is_valid():
+					callback.call(msg)
+	receipt_received.emit(msg)
+
 func _drain_local_outbox() -> void:
-	if server == null or not server.has_method("take_local_outbox"):
+	if server == null:
 		return
+	var source: Node = server
 	var rows: Array = server.take_local_outbox()
 	for msg in rows:
+		if source != server:
+			break
 		if msg is Dictionary:
 			_handle_local_message(msg)
 
@@ -473,7 +484,7 @@ func _handle_local_message(msg: Dictionary) -> void:
 		"receipt":
 			if not bool(msg.get("pending", false)):
 				local_receipts[int(msg.get("seq", 0))] = msg.duplicate(true)
-			receipt_received.emit(msg)
+			_notify_receipt(msg)
 		"events":
 			var rows: Array = msg.get("events", []) if msg.get("events", []) is Array else []
 			for ev in rows:
@@ -532,6 +543,7 @@ func join_room(address: String, p_port: int, operator: String, token: String = "
 	add_child(client)
 	client.set_process(false)
 	client.message_received.connect(_on_client_message)
+	client.connection_changed.connect(_on_client_connection)
 	var res: Dictionary = client.connect_to(addr, p_port, operator, token, {"auto_poll": false, "client": String(opts.get("client", "rpg-client"))})
 	if not bool(res.get("ok", false)):
 		var code := String(res.get("code", "connect_failed"))
@@ -552,14 +564,19 @@ func join_room(address: String, p_port: int, operator: String, token: String = "
 	room_changed.emit(mode)
 	return {"ok": true, "mode": "client", "address": addr, "port": p_port, "operator": operator, "lan": lan_exposed}
 
+func _on_client_connection(connected: bool) -> void:
+	if not connected:
+		_clear_receipts()
+		if view != null:
+			view.apply_disconnected()
+
 func reconnect_room() -> Dictionary:
 	if mode != &"client" or client == null:
 		return {"ok": false, "code": "not_client", "reason": "未加入房间"}
 	var res: Dictionary = client.reconnect({"auto_poll": false})
 	if bool(res.get("ok", false)):
 		last_error = ""
-		if view != null:
-			view.apply_disconnected()
+		_on_client_connection(false)
 		client_disconnect_count += 1
 	return res
 
@@ -569,8 +586,7 @@ func hard_disconnect_client() -> void:
 		return
 	client.hard_disconnect()
 	client_disconnect_count += 1
-	if view != null:
-		view.apply_disconnected()
+	_on_client_connection(false)
 
 func _on_client_message(msg: Dictionary) -> void:
 	if view == null:
@@ -592,12 +608,12 @@ func _on_client_message(msg: Dictionary) -> void:
 			events_received.emit(added, bool(msg.get("replay", false)))
 		"receipt":
 			view.apply_receipt(msg)
-			receipt_received.emit(msg)
+			_notify_receipt(msg)
 		"ship_ack":
 			view.apply_ship_ack(msg)
 			ship_ack_received.emit(msg)
 		"kicked":
-			view.apply_disconnected()
+			_on_client_connection(false)
 			last_error = "kicked: " + String(msg.get("reason", ""))
 		"error":
 			last_error = "%s: %s" % [String(msg.get("code", "")), String(msg.get("reason", ""))]
@@ -629,15 +645,17 @@ func publish_event(kind: StringName, well_id: StringName = &"", payload: Diction
 # ---------------------------------------------------------------------------
 # 退出
 
+func _clear_receipts() -> void:
+	_room_generation += 1
+	_receipt_callbacks.clear()
+
 func leave_room(reason: String = "user") -> void:
 	if mode == &"off" and server == null and client == null and port_obj == null:
 		return
 	var was := mode
 	if was == &"host" and state_ref != null:
-		var host_state: Variant = state_ref.get_ref()
-		if host_state != null and is_instance_valid(host_state) and host_state.get("host_session") != null:
-			if host_state.host_session.has_method("deactivate"):
-				host_state.host_session.deactivate(self)
+		var host_state: UniverseState = state_ref.get_ref()
+		if host_state: host_state.host_session.deactivate(self)
 	if server != null:
 		server.stop()
 		server.queue_free()
@@ -668,6 +686,7 @@ func leave_room(reason: String = "user") -> void:
 	local_welcome = {}
 	local_snapshot = {}
 	local_events.clear()
+	_clear_receipts()
 	local_receipts.clear()
 	local_ship_acks.clear()
 	room_tokens.clear()
@@ -693,12 +712,6 @@ func _process(_delta: float) -> void:
 			client.poll()
 
 ## 房主唯一权威时钟步进：会话 tick 跟随 UniverseState.absolute_tick()；每 tick 先推进真实井宿主再提交输入/命令/快照。
-func _battle_service_of(s: Variant) -> Variant:
-	var script := load("res://scripts/ground/rpg_battle_service.gd") as GDScript
-	if script == null or s == null:
-		return null
-	return script.call("of", s)
-
 func _host_poll_and_step() -> void:
 	if server == null or session == null:
 		return

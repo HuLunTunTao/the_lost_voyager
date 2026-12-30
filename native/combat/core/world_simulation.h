@@ -578,7 +578,7 @@ public:
 	WorldSimulation &operator=(WorldSimulation &&) noexcept = default;
 
 	// 配置会清空全部世界状态并递增写权纪元；令牌须重新获取。options 非法时返回 false 且保持原状态不变。
-	bool configure(Id seed, const Options &options = Options());
+	bool configure(Id seed, const Options &options = Options(), int64_t initial_tick = 0);
 	const Options &options() const {
 		return _options;
 	}
@@ -655,6 +655,10 @@ public:
 	bool get_well(Id well, WellView &out) const;
 	bool get_station(Id station, StationView &out) const;
 	bool is_hostile(Id org_a, Id org_b) const;
+	// 仅供同步读取；修改关系或恢复世界后不得继续借用。
+	const std::set<std::pair<Id, Id>> &hostile_pairs() const {
+		return _hostile_pairs;
+	}
 	int64_t pending_event_count() const {
 		return static_cast<int64_t>(_events.size());
 	}
@@ -668,6 +672,10 @@ private:
 	friend struct WorldSnapshotAccess;
 
 	struct Position {
+		double x = 0.0;
+		double y = 0.0;
+	};
+	struct Velocity {
 		double x = 0.0;
 		double y = 0.0;
 	};
@@ -694,6 +702,10 @@ private:
 	const GateLink *find_link(Id gate, Id dest_well) const;
 	void advance_ship_resources(Ship &ship, int64_t tick) const;
 	Position ship_position_at(const Ship &ship, int64_t tick) const;
+	Ship *ship_for_write(uint64_t token, Id ship_id);
+	Status check_trajectory(const Ship &ship) const;
+	static void store_trajectory(Ship &ship, int64_t tick, Position anchor, Velocity velocity, int64_t due);
+	template <typename View> void sample_ship(const Ship &ship, View &out) const;
 	void add_event(PendingEvent ev);
 	void emit(WorldEvent ev);
 	void emit_blocked(Ship &ship, BlockCode code, Id id, int64_t tick);

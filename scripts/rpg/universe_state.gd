@@ -176,8 +176,6 @@ var defense = RpgDefense.new()
 var world: Variant = RpgWorldRuntimeScript.new()
 ## 房主多人会话快照（普通世界存档的一部分；只保存权威会话/端口状态，不含令牌等凭据）。
 var host_session: Variant = RpgHostSessionStateScript.new()
-## 读档时由 RpgSaveGraph 暂存三个服务的编码字段，等世界与民事记录就位后再依次 restore（RpgSaveValidation.check 之前）。
-var _pending_services: Dictionary = {}
 
 ## 会话权威时钟换算出的绝对 60Hz 整数步；与服务层 advance(s, abs_tick) 使用同一时间轴。
 func absolute_tick() -> int:
@@ -203,43 +201,15 @@ func _advance_services(tick: int) -> void:
 	if world != null:
 		world.advance(self, tick)
 
-## RpgSaveGraph 解码服务记录时暂存原始字段，避免在民事字段尚未全部就位时提前 restore。
-func stage_service_record(key: String, fields: Dictionary) -> void:
-	_pending_services[key] = fields
-
-## 读档收尾：依次恢复政策簿、防务、原生世界运行时；全部成功才返回 true。
-func restore_pending_services(codec: RpgSaveGraph) -> bool:
-	for key: String in ["trade_policy", "defense", "world"]:
-		if not _pending_services.has(key) or not _pending_services[key] is Dictionary:
-			return false
-		var raw: Dictionary = _pending_services[key]
-		var blob := {}
-		for field: String in raw:
-			var value: Variant = codec.decode(raw[field], self, 1)
-			if not codec.error.is_empty():
-				return false
-			blob[field] = value
-		match key:
-			"trade_policy":
-				blob["schema"] = RpgPolicyBook.SCHEMA_VERSION
-				if trade_policy == null:
-					trade_policy = RpgPolicyBook.new()
-				if not trade_policy.restore(self, blob):
-					return false
-			"defense":
-				if defense == null:
-					defense = RpgDefense.new()
-				if not defense.restore(self, blob):
-					# 错误原因保留在 defense 内，由读档流程统一报告。
-					return false
-			"world":
-				if world == null:
-					world = RpgWorldRuntimeScript.new()
-				if not world.restore(self, blob):
-					# 错误原因保留在 world.last_error，由读档流程统一报告，不重复 push_error。
-					return false
-	_pending_services.clear()
-	return true
+func setup_services(migrating := false) -> bool:
+	trade_policy.setup(self)
+	defense.setup(self)
+	if migrating:
+		var tick := absolute_tick()
+		trade_policy.advance(self, tick)
+		defense.tick = tick
+		defense.pirates.next_review_tick = tick + defense.pirates.REVIEW_TICKS
+	return world.setup(self, migrating)
 
 
 func _on_clock_second_elapsed() -> void:
@@ -281,6 +251,14 @@ func reveal_intel(price: int) -> String:
 	return text
 
 static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> UniverseState:
+	var state := create_civil_state(seed_value, tax_enabled)
+	state.setup_services()
+	for issue in PersonDirectory.validate(state):
+		push_error("具名人物引用无效：" + issue)
+	return state
+
+## 读档只需目录和民事默认值，避免为即将被替换的舰船、人物建立一套原生世界。
+static func create_civil_state(seed_value: int = 47, tax_enabled: bool = true) -> UniverseState:
 	var state := UniverseState.new()
 	state.commodities = RpgCatalog.build_commodities()
 	state.wells = RpgCatalog.build_gravity_wells()
@@ -329,18 +307,9 @@ static func create_new(seed_value: int = 47, tax_enabled: bool = true) -> Univer
 	state.forge_commerce.setup(state)
 	state.forge_refit.setup(state)
 	state.disputes.setup(state)
-	# 政策簿先绑定治理辖区；防务接管军事组织与驻防；原生世界运行时镜像井/站/商船（扩展未加载时空转）。
-	state.trade_policy = RpgPolicyBook.new()
-	state.trade_policy.setup(state)
-	state.defense = RpgDefense.new()
-	state.defense.setup(state)
-	state.world = RpgWorldRuntimeScript.new()
-	state.world.setup(state)
 	# 兼容仍通过 meta 读取的旧调用点；权威实例与字段指向同一对象。
 	state.set_meta("trade_policy", state.trade_policy)
 	state.set_meta("defense", state.defense)
-	for issue in PersonDirectory.validate(state):
-		push_error("具名人物引用无效：" + issue)
 	return state
 
 
@@ -522,9 +491,13 @@ func cargo_capacity() -> int:
 
 
 func used_cargo() -> int:
+	return cargo_volume(cargo)
+
+
+func cargo_volume(items: Dictionary) -> int:
 	var total := 0
-	for cid in cargo:
-		var qty := int(cargo[cid])
+	for cid in items:
+		var qty := int(items[cid])
 		if qty <= 0:
 			continue
 		var def := commodities.get(cid) as CommodityDef

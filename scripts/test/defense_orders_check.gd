@@ -106,6 +106,10 @@ func _three_ship_example() -> void:
 	var not_superior := d.issue_order(s, &"player", &"qiming_guard", {"kind": &"attack", "well": &"shattered_rim", "target_org": &"crimson_chain",
 		"ships": [&"qiming_guard_a"], "duration_ticks": 600}, {"emergency": true, "emergency_until": 600})
 	check(not bool(not_superior.ok) and not_superior.code == "emergency_forbidden", "仅有直接指挥职务而无上级控制权不能执行突破驻防的紧急令")
+	var urgent := {"kind": &"patrol", "well": &"qiming_hub", "emergency": true, "emergency_until": 600}
+	var spoof := d.preview_order(s, &"player", &"qiming_guard", urgent, {"actor": &"ajiu", "system": true})
+	check(spoof.code == "emergency_forbidden", "预览选项不能覆盖实际操作者和紧急权限")
+	check(d.append_segment(s, &"player", 1, urgent).code == "emergency_forbidden", "编辑系统签发的守站令仍按本人权限校验")
 	s.governance.governments[&"qiming_civil"].leader = &"player"
 	s.military.qiming_guard.commander = &""
 	var no_deadline := d.issue_order(s, &"player", &"qiming_guard", {"kind": &"attack", "well": &"shattered_rim", "target_org": &"crimson_chain",
@@ -223,12 +227,25 @@ func _chain_branches_and_queue_ops() -> void:
 	check(bool(base.ok), "下达可编辑的巡逻令")
 	var qid := int(base.order_id)
 	check(bool(d.append_segment(s, &"player", qid, {"kind": &"guard", "well": &"qiming_hub", "station": &"qiming_station", "relief": false}).ok), "追加待执行段（守站）")
-	check(bool(d.append_segment(s, &"player", qid, {"kind": &"return", "duration_ticks": 0}).ok), "追加待执行段（返航）")
+	check(bool(d.append_segment(s, &"player", qid, {"kind": &"return", "duration_ticks": 0, "ships": [&"qiming_guard_c"]}).ok), "追加待执行段（返航）")
 	check(d.order_view(s, qid).next.kind == &"guard" and d.order_view(s, qid).segments.size() == 3, "追加后下一段为守站")
+	var take_guard := {"kind": &"patrol", "well": &"qiming_hub", "ships": [&"qiming_guard_a"]}
+	check(d.replace_segment(s, &"player", qid, 1, take_guard).code == "garrison_shortage", "替换待执行段也不能直接调走最低驻防舰")
+	s.military.qiming_guard.commander = &"friend"
+	var urgent := {"actor": &"player", "emergency": true, "emergency_until": 900}
+	check(d.append_segment(s, &"friend", qid, take_guard, urgent).code == "emergency_forbidden"
+		and d.replace_segment(s, &"friend", qid, 1, take_guard, urgent).code == "emergency_forbidden", "直接指挥官追加或替换紧急段均须上级权限")
+	s.military.qiming_guard.commander = &""
+	d.set_garrison_requirement(s, &"player", &"qiming_station", {"min_ships": 1})
+	var pair := [take_guard, take_guard.merged({"ships": [&"qiming_guard_b"]}, true)]
+	var denied := d.edit_order(s, &"player", &"append", qid, {"segments": pair}, {})
+	check(denied.code == "garrison_shortage" and denied.shortage.gap == 1 and d.garrison_status(s, &"qiming_station").on_count == 2,
+		"两段各调一舰时整批复核最低驻防，拒绝后保留两艘守军")
 	check(not bool(d.reorder_segment(s, &"player", qid, 0, 2).ok) and d.reorder_segment(s, &"player", qid, 0, 2).code == "bad_index", "当前段不能参与重排")
 	check(bool(d.reorder_segment(s, &"player", qid, 1, 2).ok), "重排两个待执行段")
 	check(d.order_view(s, qid).next.kind == &"return" and d.order_view(s, qid).segments[1].kind == &"return", "重排后待执行顺序更新")
 	var rep := d.replace_segment(s, &"player", qid, 1, {"kind": &"patrol", "well": &"qiming_hub", "duration_ticks": 240})
+	check(d.ships.qiming_guard_c.order_id == qid, "替换后续段不会释放当前巡逻段仍在使用的舰船")
 	check(bool(rep.ok) and d.order_view(s, qid).segments[1].kind == &"patrol" and int(d.order_view(s, qid).segments[1].duration_ticks) == 240, "替换待执行段")
 	check(not bool(d.replace_segment(s, &"player", qid, 0, {"kind": &"patrol", "duration_ticks": 10}).ok), "不能替换当前段")
 	check(not bool(d.append_segment(s, &"player", qid, {"kind": &"attack", "well": &"shattered_rim", "target_org": &"crimson_chain"}).ok), "追加无交战许可的进攻段被拒")
@@ -374,6 +391,9 @@ func _preempt_and_contracts() -> void:
 	check(not bool(d2.hire_contract(s2, &"player", &"qiming_civil", &"independent_wing", [&"patrol"], &"", 300).ok), "非委托方控制者不能代签合同")
 	var contract := d2.hire_contract(s2, &"player", &"player", &"independent_wing", [&"patrol"], &"shattered_rim", 300)
 	check(bool(contract.ok), "签订全井巡逻合同（期限 300 tick）")
+	var outside := d2.issue_order(s2, &"player", &"independent_wing", [
+		{"kind": &"patrol", "well": &"shattered_rim"}, {"kind": &"patrol", "well": &"qiming_hub"}])
+	check(outside.code == "forbidden", "合同范围逐段检查，后段越界时整批拒绝")
 	var via_contract := d2.issue_order(s2, &"player", &"independent_wing", {"kind": &"patrol", "well": &"shattered_rim", "ships": [&"independent_wing_c"], "duration_ticks": 600})
 	check(bool(via_contract.ok), "有效合同授权下达巡逻令")
 	d2.advance(s2, 299)

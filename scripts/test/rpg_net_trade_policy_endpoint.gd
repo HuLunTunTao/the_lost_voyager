@@ -1,4 +1,4 @@
-extends "res://scripts/test/counted_check_tree.gd"
+extends "res://scripts/test/rpg_net_dock_support.gd"
 
 ## 真实双进程（房主 + 来宾）市场交易与保护贸易政策验收端点（由 tools/testing/rpg_net/run_trade_policy.py 启动）：
 ##   RPG_TP_ROLE=host|guest、RPG_TP_PORT、RPG_TP_OPERATOR、RPG_TP_TOKEN、RPG_TP_HOST_MS、RPG_TP_WATCHDOG_MS。
@@ -23,37 +23,6 @@ func _run() -> void:
 	else:
 		print("RPG_TP_ERROR unknown role ", role)
 		quit(2)
-
-func _env(key: String, fallback: String) -> String:
-	var value := OS.get_environment(key)
-	return value if not value.is_empty() else fallback
-
-func _clean(value: Variant) -> Variant:
-	match typeof(value):
-		TYPE_STRING_NAME:
-			return String(value)
-		TYPE_VECTOR2:
-			var vec: Vector2 = value
-			return [vec.x, vec.y]
-		TYPE_DICTIONARY:
-			var out := {}
-			for k in (value as Dictionary):
-				out[String(k)] = _clean((value as Dictionary)[k])
-			return out
-		TYPE_ARRAY:
-			var arr: Array = []
-			for item in (value as Array):
-				arr.append(_clean(item))
-			return arr
-	return value
-
-func _wait(cond: Callable, timeout_ms: int) -> bool:
-	var deadline := Time.get_ticks_msec() + timeout_ms
-	while Time.get_ticks_msec() < deadline:
-		if bool(cond.call()):
-			return true
-		await process_frame
-	return bool(cond.call())
 
 func _gov_of_hub(s: UniverseState) -> StringName:
 	var region: RegionalState = s.governance.region(&"qiming_hub") as RegionalState
@@ -123,21 +92,18 @@ func _run_host() -> void:
 	await _wait(func() -> bool: return rt.local_receipts.has(forbid_seq), 5000)
 	var host_forbid: Dictionary = rt.local_receipts.get(forbid_seq, {})
 	check(not bool(host_forbid.get("ok", true)) and StringName(host_forbid.get("code", &"")) == &"forbidden", "host: 非首脑 player 发布保护贸易被拒 forbidden")
-	# 3) 等 guest 原子提交保护贸易批次（pending）→ 推进两个 6 秒段完成星历周期结算
-	var got_pending := await _wait(func() -> bool: return _pending_count(region0) >= 2 and not bool(region0.protect_trade), 12000)
+	# 3) 首批提交后只推进到下一次结算。整加一个周期会让第二批也逼近结算边界。
+	var got_pending := await _wait(func() -> bool: return region0.pending_count() >= 2 and not bool(region0.protect_trade), 12000)
 	check(got_pending, "host: guest 原子批次进入待生效（pending=2，保护贸易仍关闭）")
 	check(int(region0.tax_bps) == tax0 and int(region0.version) == ver0, "host: 待生效阶段税率/政策版本不变（v%d）" % ver0)
-	s.advance_time(6.0)
-	await process_frame
-	await process_frame
-	s.advance_time(6.0)
+	s.advance_time(GameClock.PERIOD - s.clock.seconds % GameClock.PERIOD - s.clock.remainder)
 	await process_frame
 	await process_frame
 	var settled := await _wait(func() -> bool: return bool(region0.protect_trade) and int(region0.version) == ver0 + 1, 6000)
-	check(settled and int(region0.tax_bps) == 200 and _pending_count(region0) == 0, "host: 星历周期结算后保护贸易生效、税率 200、政策版本 v%d" % (ver0 + 1))
+	check(settled and int(region0.tax_bps) == 200 and region0.pending_count() == 0, "host: 星历周期结算后保护贸易生效、税率 200、政策版本 v%d" % (ver0 + 1))
 	# 4) 等 guest 提交并撤回第二批（protect_trade=false 被撤回，不生效）
 	var got_withdraw := await _wait(func() -> bool: return s.governance.policy_batches(s, gov, "withdrawn").size() >= 1, 12000)
-	check(got_withdraw and bool(region0.protect_trade) and _pending_count(region0) == 0, "host: guest 提交并撤回第二批后保护贸易保持开启、无待生效")
+	check(got_withdraw and bool(region0.protect_trade) and region0.pending_count() == 0, "host: guest 提交并撤回第二批后保护贸易保持开启、无待生效")
 	# 5) 撤销 guest 政府首脑 → guest 后续发布被拒 forbidden；新首脑 player 经网关提交并撤回 service_level 批次
 	s.governance.governments[gov].leader = &"player"
 	var guest_forbid := await _wait(func() -> bool: return int(session.stats.forbidden) >= 2, 9000)
@@ -159,7 +125,7 @@ func _run_host() -> void:
 	var h_wd_seq := int(h_wd.get("seq", 0))
 	await _wait(func() -> bool: return rt.local_receipts.has(h_wd_seq), 5000)
 	var h_wd_receipt: Dictionary = rt.local_receipts.get(h_wd_seq, {})
-	check(bool(h_wd_receipt.get("ok", false)) and String(h_wd_receipt.get("result", {}).get("status", "")) == "withdrawn" and _pending_count(region0) == 0, "host: 新首脑 player 经房主网关撤回批次 #%d 成功" % h_batch)
+	check(bool(h_wd_receipt.get("ok", false)) and String(h_wd_receipt.get("result", {}).get("status", "")) == "withdrawn" and region0.pending_count() == 0, "host: 新首脑 player 经房主网关撤回批次 #%d 成功" % h_batch)
 	# 6) 等 guest 断线重连与幂等重放（duplicates 计数增加）
 	var reconnected := await _wait(func() -> bool: return int(session.stats.disconnects) >= 1 and int(session.stats.reconnects) >= 1 and int(session.stats.duplicates) >= 1, 16000)
 	check(reconnected, "host: 记录 guest 断线/重连与重复提交幂等（disconnects=%d, reconnects=%d, duplicates=%d）" % [int(session.stats.disconnects), int(session.stats.reconnects), int(session.stats.duplicates)])
@@ -180,9 +146,9 @@ func _run_host() -> void:
 		"guest_docked": String(rt.port_obj._operator_docked(op_name)), "guest_berth": int(rt.port_obj._operator_berth(op_name)),
 		"guest_ship_present": rt.port_obj._net_ships.has(&"guest_ship"),
 		"host_wallet": int(s.credits), "host_cargo": _clean(s.cargo),
-		"guest_wallet": int(rt.port_obj.operator_wallets.get(op_name, -1)), "guest_cargo": _clean(rt.port_obj.operator_cargo.get(op_name, {})),
+		"guest_wallet": int(rt.port_obj._operator_wallet(op_name)), "guest_cargo": _clean(rt.port_obj._operator_cargo_map(op_name)),
 		"protect_trade": bool(region0.protect_trade), "tax_bps": int(region0.tax_bps), "policy_version": int(region0.version), "policy_version0": ver0,
-		"service_level": int(region0.service), "pending": _pending_count(region0),
+		"service_level": int(region0.service), "pending": region0.pending_count(),
 		"batches_withdrawn": s.governance.policy_batches(s, gov, "withdrawn").size(),
 		"h_sub_ok": bool(h_sub_receipt.get("ok", false)), "h_wd_ok": bool(h_wd_receipt.get("ok", false)), "h_batch": h_batch,
 		"stats": _clean(session.stats), "network": _clean(rt.server.network_stats), "perf": _clean(perf),
@@ -192,142 +158,8 @@ func _run_host() -> void:
 	await create_timer(0.3).timeout
 	done("rpg_net_trade_policy_host")
 
-func _pending_count(r: RegionalState) -> int:
-	var pending: Variant = r.get("pending")
-	if pending is Dictionary and (pending as Dictionary).get("items") is Dictionary:
-		var total := 0
-		for key in (pending as Dictionary).items:
-			var arr: Variant = (pending as Dictionary).items[key]
-			if arr is Array:
-				total += (arr as Array).size()
-		return total
-	return 0
-
 # ---------------------------------------------------------------------------
 # GUEST
-
-func _wait_panel_receipt(panel: Variant, seq: int, timeout_ms: int = 6000) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + timeout_ms
-	while Time.get_ticks_msec() < deadline:
-		if int(panel.last_receipt.get("seq", 0)) == seq and not panel.last_receipt.is_empty():
-			return panel.last_receipt
-		await process_frame
-	return {}
-
-func _wait_view_receipt(room: Node, seq: int, timeout_ms: int = 6000) -> Dictionary:
-	var deadline := Time.get_ticks_msec() + timeout_ms
-	while Time.get_ticks_msec() < deadline:
-		var r: Dictionary = room.view.last_receipt_for(seq)
-		if not r.is_empty():
-			return r
-		await process_frame
-	return {}
-
-func _wait_guest_cond(guest: Node, cond: Callable, timeout_ms: int = 8000) -> bool:
-	var deadline := Time.get_ticks_msec() + timeout_ms
-	while Time.get_ticks_msec() < deadline:
-		if bool(cond.call()):
-			return true
-		await process_frame
-	return bool(cond.call())
-
-func _own_row(v: Variant, guest: Node) -> Dictionary:
-	var sid: StringName = guest.own_ship_id()
-	if sid.is_empty() and v != null:
-		sid = v.own_ship_id()
-	if sid.is_empty():
-		return {}
-	return v.ship(sid)
-
-func _station_row(v: Variant, station_id: StringName) -> Dictionary:
-	var rows: Variant = v.snapshot.get("stations", [])
-	if rows is Array:
-		for st in (rows as Array):
-			if st is Dictionary and StringName(st.get("id", &"")) == station_id:
-				return st
-	return {}
-
-## 正常飞行到站并靠泊：经 guest.send_command_now 发送真实 ShipCommand（朝站推进 → 制动减速 → 中性停推），
-## 再由 guest.request_dock（同一权威网关）提交 dock 命令，由房主校验位置/速度/站点/泊位；被拒则按原因修正后重试。
-func _fly_and_dock(guest: Node, room: Node, station_id: StringName, target_dist: float = 150.0, timeout_ms: int = 10000) -> Dictionary:
-	var v: Variant = room.view
-	var st_row := _station_row(v, station_id)
-	if st_row.is_empty():
-		return {"ok": false, "reason": "no_station_row"}
-	var st_pos := Vector2(float(st_row.get("x", 0.0)), float(st_row.get("y", 0.0)))
-	var start_ms := Time.get_ticks_msec()
-	var deadline := start_ms + timeout_ms
-	var phase := "approach"
-	var last_send := -1000
-	var next_dock_ms := 0
-	var sent := 0
-	var last_dist := -1.0
-	var last_speed := -1.0
-	var last_code := ""
-	var cmd := ShipCommand.new()
-	while Time.get_ticks_msec() < deadline:
-		if v.is_docked() and String(v.docked_station) == String(station_id):
-			return {"ok": true, "sent": sent, "ms": Time.get_ticks_msec() - start_ms, "distance": last_dist, "speed": last_speed, "last_code": last_code}
-		var row := _own_row(v, guest)
-		if not row.is_empty():
-			var pos := Vector2(float(row.get("x", 0.0)), float(row.get("y", 0.0)))
-			var vel := Vector2(float(row.get("vx", 0.0)), float(row.get("vy", 0.0)))
-			var to_station := st_pos - pos
-			var dist := to_station.length()
-			var speed := vel.length()
-			last_dist = dist
-			last_speed = speed
-			if phase == "approach" and dist <= target_dist:
-				phase = "brake"
-			if phase == "brake" and speed <= 12.0:
-				phase = "ready"
-			if phase == "approach":
-				cmd.aim_direction = to_station.normalized() if dist > 0.001 else Vector2.RIGHT
-				cmd.thrusting = true
-				cmd.thrust_strength = 1.0
-				cmd.brake_strength = 0.0
-				cmd.brake_only = false
-			elif phase == "brake":
-				cmd.thrusting = false
-				cmd.thrust_strength = 0.0
-				cmd.brake_strength = 1.0
-				cmd.brake_only = false
-			else:
-				cmd.thrusting = false
-				cmd.thrust_strength = 0.0
-				cmd.brake_strength = 0.0
-				cmd.brake_only = false
-			var now := Time.get_ticks_msec()
-			if phase == "ready":
-				if now >= next_dock_ms:
-					# 先发一条中性输入停推，再经同一网关请求靠泊，等待回执；被拒则按原因调整后重试。
-					guest.send_command_now(cmd)
-					sent += 1
-					var dock_req: Dictionary = guest.request_dock(station_id)
-					var seq := int(dock_req.get("seq", 0))
-					next_dock_ms = now + 600
-					var wait_until := Time.get_ticks_msec() + 700
-					var receipt: Dictionary = {}
-					while Time.get_ticks_msec() < wait_until:
-						if seq > 0:
-							receipt = v.last_receipt_for(seq)
-						if not receipt.is_empty():
-							break
-						await process_frame
-					if bool(receipt.get("ok", false)):
-						return {"ok": true, "sent": sent, "ms": Time.get_ticks_msec() - start_ms, "distance": dist, "speed": speed,
-							"receipt": receipt, "last_code": String(receipt.get("code", ""))}
-					last_code = String(receipt.get("code", "timeout"))
-					if last_code == "too_far":
-						phase = "approach"
-					elif last_code == "too_fast":
-						phase = "brake"
-			elif now - last_send >= 40:
-				guest.send_command_now(cmd)
-				sent += 1
-				last_send = now
-		await process_frame
-	return {"ok": false, "sent": sent, "ms": Time.get_ticks_msec() - start_ms, "distance": last_dist, "speed": last_speed, "last_code": last_code}
 
 func _run_guest() -> void:
 	var port := int(_env("RPG_TP_PORT", "46700"))
@@ -378,10 +210,10 @@ func _run_guest() -> void:
 	check(room != null and room.is_client() and Gateway.is_networked(), "guest: 客户端运行时与网关房间模式就绪")
 	var panel: Variant = guest.trade_policy_panel()
 	check(panel != null and panel.visible == false and guest.find_child("TradePolicyButton", true, false) is Button, "guest: HUD 提供「贸易/政策」面板按钮（默认隐藏）")
-	var ready_ok := await _wait_guest_cond(guest, func() -> bool: return guest.status() == &"connected" and guest.own_ship_id() == &"guest_ship", 12000)
+	var ready_ok := await _wait(func() -> bool: return guest.status() == &"connected" and guest.own_ship_id() == &"guest_ship", 12000)
 	check(ready_ok, "guest: 连接就绪并识别本机舰 guest_ship")
 	var v: Variant = room.view
-	var snap_ok := await _wait_guest_cond(guest, func() -> bool: return int(v.wallet) == 1000 and not v.markets.is_empty() and not v.policy_state.is_empty(), 6000)
+	var snap_ok := await _wait(func() -> bool: return int(v.wallet) == 1000 and not v.markets.is_empty() and not v.policy_state.is_empty(), 6000)
 	# 房间配置带 docked_station 也不伪造实际靠泊：来宾初始必为未停靠（泊位 -1）。
 	check(snap_ok and v.docked_station == "" and int(v.berth) == -1 and int(v.cargo_capacity) == 20 and int(v.market_version(&"qiming_station", &"red_iron_ore")) == 0 and int(v.market_row(&"qiming_station", &"red_iron_ore").get("stock", -1)) == 1, "guest: 快照带钱包 1000/货舱容量 20/初始未停靠（配置 docked_station 被忽略，泊位 -1）/市场 v0 库存 1")
 	check(int(v.policy_row(&"qiming_hub").get("version", -1)) >= 1 and bool(v.policy_row(&"qiming_hub").get("protect_trade", true)) == false and int(v.clock_cycle) >= 0, "guest: 快照带政策版本与保护贸易初始关闭状态")
@@ -397,11 +229,11 @@ func _run_guest() -> void:
 	var dock_flow: Dictionary = await _fly_and_dock(guest, room, &"qiming_station")
 	var dock_receipt: Dictionary = dock_flow.get("receipt", {}) if dock_flow.get("receipt", {}) is Dictionary else {}
 	check(bool(dock_flow.get("ok", false)) and bool(dock_receipt.get("ok", false)) and StringName(dock_receipt.get("operator", &"")) == op_name and StringName(dock_receipt.get("result", {}).get("station", &"")) == &"qiming_station" and int(dock_receipt.get("result", {}).get("berth", -1)) >= 0, "guest: 正常飞行到站（输入 %d 条，%.1fs）并靠泊成功（泊位 #%d）" % [int(dock_flow.get("sent", 0)), float(dock_flow.get("ms", 0)) / 1000.0, int(dock_receipt.get("result", {}).get("berth", -1))])
-	var docked_sync := await _wait_guest_cond(guest, func() -> bool: return v.is_docked() and v.docked_station == "qiming_station" and int(v.berth) >= 0 and v.ship(guest.own_ship_id()).is_empty(), 4000)
+	var docked_sync := await _wait(func() -> bool: return v.is_docked() and v.docked_station == "qiming_station" and int(v.berth) >= 0 and v.ship(guest.own_ship_id()).is_empty(), 4000)
 	check(docked_sync and guest.is_docked() and String(guest.docked_station()) == "qiming_station" and int(guest.berth()) == int(v.berth), "guest: 快照/场景同步停靠启明站/泊位 #%d，本机舰行已入泊移除" % int(v.berth))
 	var dock_button := guest.find_child("DockButton", true, false) as Button
 	var undock_button := guest.find_child("UndockButton", true, false) as Button
-	var hud_dock_ok := await _wait_guest_cond(guest, func() -> bool: return dock_button != null and dock_button.disabled and undock_button != null and not undock_button.disabled, 2500)
+	var hud_dock_ok := await _wait(func() -> bool: return dock_button != null and dock_button.disabled and undock_button != null and not undock_button.disabled, 2500)
 	check(hud_dock_ok, "guest: 停靠后 HUD 靠泊禁用、离泊可用")
 	# 3) 抢最后一件货（与房主同时以市场版本 0 提交）
 	var race_sub: Dictionary = panel.submit_buy(&"qiming_station", &"red_iron_ore", 1)
@@ -433,7 +265,7 @@ func _run_guest() -> void:
 	var undock_seq := int(undock_req.get("seq", 0))
 	var undock_receipt: Dictionary = await _wait_view_receipt(room, undock_seq)
 	check(bool(undock_receipt.get("ok", false)) and StringName(undock_receipt.get("kind", &"")) == &"undock" and int(undock_receipt.get("result", {}).get("previous_berth", -1)) >= 0 and int(undock_receipt.get("result", {}).get("berth", 0)) == -1, "guest: 离泊成功（释放泊位 #%d，当前泊位 -1）" % int(undock_receipt.get("result", {}).get("previous_berth", -1)))
-	var undocked_sync := await _wait_guest_cond(guest, func() -> bool: return not v.is_docked() and int(v.berth) == -1 and not v.ship(guest.own_ship_id()).is_empty() and not guest.is_docked(), 5000)
+	var undocked_sync := await _wait(func() -> bool: return not v.is_docked() and int(v.berth) == -1 and not v.ship(guest.own_ship_id()).is_empty() and not guest.is_docked(), 5000)
 	var undock_row := _own_row(v, guest)
 	var undock_st := _station_row(v, &"qiming_station")
 	var undock_pos := Vector2(float(undock_row.get("x", 0.0)), float(undock_row.get("y", 0.0)))
@@ -445,16 +277,16 @@ func _run_guest() -> void:
 	var redock_flow: Dictionary = await _fly_and_dock(guest, room, &"qiming_station")
 	var redock_receipt: Dictionary = redock_flow.get("receipt", {}) if redock_flow.get("receipt", {}) is Dictionary else {}
 	check(bool(redock_flow.get("ok", false)) and bool(redock_receipt.get("ok", false)) and int(redock_receipt.get("result", {}).get("berth", -1)) >= 0, "guest: 离泊后再次正常飞行到站靠泊成功（泊位 #%d）" % int(redock_receipt.get("result", {}).get("berth", -1)))
-	var redock_sync := await _wait_guest_cond(guest, func() -> bool: return v.is_docked() and String(v.docked_station) == "qiming_station" and v.ship(guest.own_ship_id()).is_empty(), 4000)
+	var redock_sync := await _wait(func() -> bool: return v.is_docked() and String(v.docked_station) == "qiming_station" and v.ship(guest.own_ship_id()).is_empty(), 4000)
 	check(redock_sync, "guest: 再次靠泊后快照确认停靠/泊位并移除本机舰行")
 	# 5) 硬断线 → 自动重连 → 重连后幂等重放原 command_id 取回 duplicate 原回执
 	var before_disc: Dictionary = guest.metrics()
 	guest.simulate_disconnect()
 	await create_timer(0.3).timeout
 	check(guest.status() != &"connected", "guest: 模拟断线后状态提示中断/重连（%s）" % guest.status_text())
-	var reconnected := await _wait_guest_cond(guest, func() -> bool: return guest.status() == &"connected", 9000)
+	var reconnected := await _wait(func() -> bool: return guest.status() == &"connected", 9000)
 	check(reconnected, "guest: 自动重连恢复连接")
-	var resumed := await _wait_guest_cond(guest, func() -> bool: return int(v.snapshot_count) > int(before_disc.snapshot_count) and bool(v.welcome.get("resume", false)), 5000)
+	var resumed := await _wait(func() -> bool: return int(v.snapshot_count) > int(before_disc.snapshot_count) and bool(v.welcome.get("resume", false)), 5000)
 	check(resumed, "guest: 重连后欢迎帧 resume=true 并收到新快照")
 	var dup_send: Dictionary = room.submit_command(&"market_trade", {"station": &"qiming_station", "commodity": &"compute_chip", "side": "buy", "quantity": 1}, 0, {"seq": buy_seq, "command_id": "guest-reconnect-buy"})
 	# 视图里已保留断线前的原回执（同 seq）；等待重连后新到的 duplicate 回执（duplicate=true）。
@@ -487,12 +319,14 @@ func _run_guest() -> void:
 	var p_seq := int(p_sub.get("seq", 0))
 	var p_receipt: Dictionary = await _wait_panel_receipt(panel, p_seq)
 	var batch1 := int(p_receipt.get("result", {}).get("batch_id", 0))
-	check(bool(p_receipt.get("ok", false)) and batch1 > 0 and String(p_receipt.get("result", {}).get("status", "")) == "pending" and int(p_receipt.get("result", {}).get("effective_cycle", -1)) == int(v.clock_cycle) + 1, "guest: 原子提交保护贸易+税率批次 #%d（pending，星历 %d 生效）" % [batch1, int(p_receipt.get("result", {}).get("effective_cycle", 0))])
-	var p_dup: Dictionary = room.submit_command(&"policy_batch_submit", {"government": gov, "changes": good_changes, "options": {"effective_cycle": int(v.clock_cycle) + 1, "source": "guest_trade_policy_panel"}}, pver0, {"command_id": "guest-policy-1"})
+	var scheduled: Dictionary = p_receipt.get("result", {})
+	check(p_receipt.get("ok", false) and batch1 > 0 and scheduled.status == "pending" and scheduled.effective_cycle == scheduled.proposed_cycle + 1,
+		"guest: 原子提交保护贸易+税率批次 #%d（pending，星历 %d 生效）" % [batch1, scheduled.get("effective_cycle", 0)])
+	var p_dup: Dictionary = room.submit_command(&"policy_batch_submit", {"government": gov, "changes": good_changes, "options": {}}, pver0, {"command_id": "guest-policy-1"})
 	var p_dup_receipt: Dictionary = await _wait_view_receipt(room, int(p_dup.get("seq", 0)))
 	check(bool(p_dup_receipt.get("duplicate", false)) and bool(p_dup_receipt.get("ok", false)) and int(p_dup_receipt.get("result", {}).get("batch_id", 0)) == batch1, "guest: 同 command_id 重放政策批次返回 duplicate 原回执（#%d）" % batch1)
-	# 等房主推进星历周期结算（host 端在检测到 pending 后 advance_time 12s）
-	var settled_ok := await _wait_guest_cond(guest, func() -> bool: return bool(v.policy_row(&"qiming_hub").get("protect_trade", false)) and int(v.policy_version(&"qiming_hub")) == pver0 + 1 and int(v.policy_row(&"qiming_hub").get("pending", -1)) == 0 and v.pending_batches.is_empty(), 14000)
+	# 等房主推进到星历周期结算。
+	var settled_ok := await _wait(func() -> bool: return bool(v.policy_row(&"qiming_hub").get("protect_trade", false)) and int(v.policy_version(&"qiming_hub")) == pver0 + 1 and int(v.policy_row(&"qiming_hub").get("pending", -1)) == 0 and v.pending_batches.is_empty(), 14000)
 	check(settled_ok and int(v.policy_row(&"qiming_hub").get("tax_rate", -1)) == 200, "guest: 快照同步周期结算结果（保护贸易 true、税率 200、政策版本 v%d、待生效 0）" % (pver0 + 1))
 	var kinds: Array = v.event_kinds()
 	check(kinds.has(&"policy_batch_submitted") and kinds.has(&"policy_changed"), "guest: 收到 policy_batch_submitted 与 policy_changed 可靠事件")
@@ -501,11 +335,12 @@ func _run_guest() -> void:
 	var b2_sub: Dictionary = panel.submit_protect_trade(gov, &"qiming_hub", false)
 	var b2_receipt: Dictionary = await _wait_panel_receipt(panel, int(b2_sub.get("seq", 0)))
 	var batch2 := int(b2_receipt.get("result", {}).get("batch_id", 0))
-	check(bool(b2_receipt.get("ok", false)) and batch2 > 0, "guest: 提交保护贸易撤回批次 #%d（pending）" % batch2)
+	check(bool(b2_receipt.get("ok", false)) and batch2 > 0, "guest: 提交保护贸易撤回批次 #%d（pending）：%s %s" % [batch2, b2_receipt.get("code"), b2_receipt.get("reason")])
 	var wd_sub: Dictionary = panel.submit_withdraw(gov, batch2)
 	var wd_receipt: Dictionary = await _wait_panel_receipt(panel, int(wd_sub.get("seq", 0)))
-	check(bool(wd_receipt.get("ok", false)) and String(wd_receipt.get("result", {}).get("status", "")) == "withdrawn" and int(wd_receipt.get("result", {}).get("batch_id", 0)) == batch2, "guest: 撤回批次 #%d 成功（withdrawn）" % batch2)
-	var wd_synced := await _wait_guest_cond(guest, func() -> bool: return v.pending_batches.is_empty() and bool(v.policy_row(&"qiming_hub").get("protect_trade", false)) and int(v.policy_version(&"qiming_hub")) == ver1, 5000)
+	check(wd_sub.get("target_version") == ver1 and wd_receipt.get("ok", false) and wd_receipt.result.status == "withdrawn" and wd_receipt.result.batch_id == batch2,
+		"guest: 撤回批次 #%d（v%d）：%s %s" % [batch2, wd_sub.get("target_version", -1), wd_receipt.get("code"), wd_receipt.get("reason")])
+	var wd_synced := await _wait(func() -> bool: return v.tick >= wd_receipt.get("tick", 0) and v.snapshot.get("pending_batches", []).is_empty() and bool(v.policy_row(&"qiming_hub").get("protect_trade", false)) and int(v.policy_version(&"qiming_hub")) == ver1, 5000)
 	check(wd_synced, "guest: 撤回后快照待生效清空、保护贸易保持开启")
 	# 失效权限：房主撤销 guest 首脑 → guest 再提交政策被拒 forbidden（等房主切换后再试，失败重试几次）
 	var rev_ok := false

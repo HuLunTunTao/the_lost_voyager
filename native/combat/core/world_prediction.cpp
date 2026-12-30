@@ -155,6 +155,51 @@ inline bool body_too_far(const PredictShip &a, double bx, double by, double radi
 	return dx * dx + dy * dy > safe * safe;
 }
 
+// 全量重建最后统一建堆，增量更新必须在每次插入后保持堆序。两者共用同一预测与取整规则。
+struct PairPrediction {
+	Well &well;
+	int64_t tick;
+	const Options &options;
+	bool incremental;
+	double contact_horizon;
+	double collision_horizon;
+
+	int64_t due_from(bool immediate, double t_abs) const {
+		if (immediate) {
+			return tick + 1;
+		}
+		const double steps = std::ceil(t_abs * double(TICKS_PER_SECOND) - 1.0e-9);
+		const int64_t due = tick + static_cast<int64_t>(steps) - static_cast<int64_t>(options.wake_lead_steps);
+		return std::max(tick + 1, due);
+	}
+
+	void push(int32_t kind, int64_t due, Id a, Id b, int64_t va, int64_t vb) const {
+		well.wake_heap.push_back({due, kind, a, b, va, vb});
+		if (incremental) {
+			std::push_heap(well.wake_heap.begin(), well.wake_heap.end(), wake_key_greater);
+		}
+	}
+
+	void evaluate(const PredictShip &a, const PredictShip &b, bool contact) const {
+		const PredictShip &first = a.id <= b.id ? a : b;
+		const PredictShip &second = a.id <= b.id ? b : a;
+		double radius = first.collision_radius + second.collision_radius + options.collision_margin;
+		if (contact) {
+			radius =
+				std::max({radius, first.sensor_range, second.sensor_range, first.weapon_reach, second.weapon_reach});
+		}
+		if (pair_too_far(first, second, radius, contact)) {
+			return;
+		}
+		bool immediate = false;
+		double t_abs = 0.0;
+		const double horizon = contact ? contact_horizon : collision_horizon;
+		if (pair_earliest_entry(first.px, first.py, first.vx, first.vy, first.t_end, second.px, second.py, second.vx,
+								second.vy, second.t_end, radius, horizon, !contact, t_abs, immediate)) {
+			push(contact ? 1 : 2, due_from(immediate, t_abs), first.id, second.id, first.version, second.version);
+		}
+	}
+};
 } // namespace
 
 void WorldSimulation::invalidate_predictions(Well &well) {
@@ -413,24 +458,7 @@ void WorldSimulation::recompute_predictions(Well &well, int64_t tick) {
 	const double contact_horizon = double(_options.contact_horizon_steps) / double(TICKS_PER_SECOND);
 	const double collision_horizon = double(_options.collision_horizon_steps) / double(TICKS_PER_SECOND);
 	const double margin = _options.collision_margin;
-	const auto due_from = [&](bool immediate, double t_abs) -> int64_t {
-		if (immediate) {
-			return tick + 1;
-		}
-		const double steps = std::ceil(t_abs * double(TICKS_PER_SECOND) - 1.0e-9);
-		const int64_t due = tick + static_cast<int64_t>(steps) - static_cast<int64_t>(_options.wake_lead_steps);
-		return std::max(tick + 1, due);
-	};
-	const auto push = [&](int32_t kind, int64_t due, Id a, Id b, int64_t va, int64_t vb) {
-		WakeCandidate c;
-		c.due = due;
-		c.kind = kind;
-		c.a = a;
-		c.b = b;
-		c.version_a = va;
-		c.version_b = vb;
-		well.wake_heap.push_back(c);
-	};
+	const PairPrediction prediction{well, tick, _options, false, contact_horizon, collision_horizon};
 
 	std::vector<PredictShip> ships;
 	ships.reserve(well.ships.size());
@@ -486,38 +514,14 @@ void WorldSimulation::recompute_predictions(Well &well, int64_t tick) {
 	int64_t pairs_examined = 0;
 	const auto evaluate_collision = [&](const PredictShip &a, const PredictShip &b) {
 		pairs_examined++;
-		const PredictShip &first = a.id <= b.id ? a : b;
-		const PredictShip &second = a.id <= b.id ? b : a;
-		const double collision_radius = first.collision_radius + second.collision_radius + margin;
-		if (pair_too_far(first, second, collision_radius, false)) {
-			return;
-		}
-		bool immediate = false;
-		double t_abs = 0.0;
-		if (pair_earliest_entry(first.px, first.py, first.vx, first.vy, first.t_end, second.px, second.py, second.vx,
-								second.vy, second.t_end, collision_radius, collision_horizon, true, t_abs, immediate)) {
-			push(2, due_from(immediate, t_abs), first.id, second.id, first.version, second.version);
-		}
+		prediction.evaluate(a, b, false);
 	};
 	const auto evaluate_contact = [&](const PredictShip &a, const PredictShip &b) {
 		if (!is_hostile(a.org, b.org)) {
 			return;
 		}
 		pairs_examined++;
-		const PredictShip &first = a.id <= b.id ? a : b;
-		const PredictShip &second = a.id <= b.id ? b : a;
-		const double collision_radius = first.collision_radius + second.collision_radius + margin;
-		const double contact_radius = std::max(
-			{collision_radius, first.sensor_range, second.sensor_range, first.weapon_reach, second.weapon_reach});
-		if (pair_too_far(first, second, contact_radius, true)) {
-			return;
-		}
-		bool immediate = false;
-		double t_abs = 0.0;
-		if (pair_earliest_entry(first.px, first.py, first.vx, first.vy, first.t_end, second.px, second.py, second.vx,
-								second.vy, second.t_end, contact_radius, contact_horizon, false, t_abs, immediate)) {
-			push(1, due_from(immediate, t_abs), first.id, second.id, first.version, second.version);
-		}
+		prediction.evaluate(a, b, true);
 	};
 
 	const size_t n = ships.size();
@@ -525,32 +529,9 @@ void WorldSimulation::recompute_predictions(Well &well, int64_t tick) {
 		for (size_t i = 0; i < n; ++i) {
 			for (size_t j = i + 1; j < n; ++j) {
 				pairs_examined++;
-				const PredictShip &first = ships[i].id <= ships[j].id ? ships[i] : ships[j];
-				const PredictShip &second = ships[i].id <= ships[j].id ? ships[j] : ships[i];
-				const double collision_radius = first.collision_radius + second.collision_radius + margin;
-				if (!pair_too_far(first, second, collision_radius, false)) {
-					bool immediate = false;
-					double t_abs = 0.0;
-					if (pair_earliest_entry(first.px, first.py, first.vx, first.vy, first.t_end, second.px, second.py,
-											second.vx, second.vy, second.t_end, collision_radius, collision_horizon,
-											true, t_abs, immediate)) {
-						push(2, due_from(immediate, t_abs), first.id, second.id, first.version, second.version);
-					}
-				}
-				if (!is_hostile(first.org, second.org)) {
-					continue;
-				}
-				const double contact_radius = std::max({collision_radius, first.sensor_range, second.sensor_range,
-														first.weapon_reach, second.weapon_reach});
-				if (pair_too_far(first, second, contact_radius, true)) {
-					continue;
-				}
-				bool immediate = false;
-				double t_abs = 0.0;
-				if (pair_earliest_entry(first.px, first.py, first.vx, first.vy, first.t_end, second.px, second.py,
-										second.vx, second.vy, second.t_end, contact_radius, contact_horizon, false,
-										t_abs, immediate)) {
-					push(1, due_from(immediate, t_abs), first.id, second.id, first.version, second.version);
+				prediction.evaluate(ships[i], ships[j], false);
+				if (is_hostile(ships[i].org, ships[j].org)) {
+					prediction.evaluate(ships[i], ships[j], true);
 				}
 			}
 		}
@@ -644,7 +625,7 @@ void WorldSimulation::recompute_predictions(Well &well, int64_t tick) {
 				double t_abs = 0.0;
 				if (pair_earliest_entry(ship.px, ship.py, ship.vx, ship.vy, ship.t_end, st.x, st.y, 0.0, 0.0, kInfinity,
 										collision_radius, collision_horizon, true, t_abs, immediate)) {
-					push(4, due_from(immediate, t_abs), ship.id, st.id, ship.version, 0);
+					prediction.push(4, prediction.due_from(immediate, t_abs), ship.id, st.id, ship.version, 0);
 				}
 			}
 			if (!is_hostile(ship.org, st.org)) {
@@ -660,7 +641,7 @@ void WorldSimulation::recompute_predictions(Well &well, int64_t tick) {
 			double t_abs = 0.0;
 			if (pair_earliest_entry(ship.px, ship.py, ship.vx, ship.vy, ship.t_end, st.x, st.y, 0.0, 0.0, kInfinity,
 									contact_radius, contact_horizon, true, t_abs, immediate)) {
-				push(3, due_from(immediate, t_abs), ship.id, st.id, ship.version, 0);
+				prediction.push(3, prediction.due_from(immediate, t_abs), ship.id, st.id, ship.version, 0);
 			}
 		}
 		for (const StaticBody &ob : obstacles) {
@@ -673,7 +654,7 @@ void WorldSimulation::recompute_predictions(Well &well, int64_t tick) {
 			double t_abs = 0.0;
 			if (pair_earliest_entry(ship.px, ship.py, ship.vx, ship.vy, ship.t_end, ob.x, ob.y, 0.0, 0.0, kInfinity,
 									collision_radius, collision_horizon, true, t_abs, immediate)) {
-				push(5, due_from(immediate, t_abs), ship.id, ob.id, ship.version, 0);
+				prediction.push(5, prediction.due_from(immediate, t_abs), ship.id, ob.id, ship.version, 0);
 			}
 		}
 	}
@@ -699,57 +680,15 @@ void WorldSimulation::on_ship_changed(Ship &ship, int64_t tick_arg) {
 	const double contact_horizon = double(_options.contact_horizon_steps) / double(TICKS_PER_SECOND);
 	const double collision_horizon = double(_options.collision_horizon_steps) / double(TICKS_PER_SECOND);
 	const double margin = _options.collision_margin;
-	const auto due_from = [&](bool immediate, double t_abs) -> int64_t {
-		if (immediate) {
-			return tick + 1;
-		}
-		const double steps = std::ceil(t_abs * double(TICKS_PER_SECOND) - 1.0e-9);
-		const int64_t due = tick + static_cast<int64_t>(steps) - static_cast<int64_t>(_options.wake_lead_steps);
-		return std::max(tick + 1, due);
-	};
-	const auto push = [&](int32_t kind, int64_t due, Id a, Id b, int64_t va, int64_t vb) {
-		WakeCandidate c;
-		c.due = due;
-		c.kind = kind;
-		c.a = a;
-		c.b = b;
-		c.version_a = va;
-		c.version_b = vb;
-		well->wake_heap.push_back(c);
-		std::push_heap(well->wake_heap.begin(), well->wake_heap.end(), wake_key_greater);
-	};
+	const PairPrediction prediction{*well, tick, _options, true, contact_horizon, collision_horizon};
 	const auto evaluate_collision = [&](const PredictShip &x, const PredictShip &y) {
-		const PredictShip &first = x.id <= y.id ? x : y;
-		const PredictShip &second = x.id <= y.id ? y : x;
-		const double collision_radius = first.collision_radius + second.collision_radius + margin;
-		if (pair_too_far(first, second, collision_radius, false)) {
-			return;
-		}
-		bool immediate = false;
-		double t_abs = 0.0;
-		if (pair_earliest_entry(first.px, first.py, first.vx, first.vy, first.t_end, second.px, second.py, second.vx,
-								second.vy, second.t_end, collision_radius, collision_horizon, true, t_abs, immediate)) {
-			push(2, due_from(immediate, t_abs), first.id, second.id, first.version, second.version);
-		}
+		prediction.evaluate(x, y, false);
 	};
 	const auto evaluate_contact = [&](const PredictShip &x, const PredictShip &y) {
 		if (!is_hostile(x.org, y.org)) {
 			return;
 		}
-		const PredictShip &first = x.id <= y.id ? x : y;
-		const PredictShip &second = x.id <= y.id ? y : x;
-		const double collision_radius = first.collision_radius + second.collision_radius + margin;
-		const double contact_radius = std::max(
-			{collision_radius, first.sensor_range, second.sensor_range, first.weapon_reach, second.weapon_reach});
-		if (pair_too_far(first, second, contact_radius, true)) {
-			return;
-		}
-		bool immediate = false;
-		double t_abs = 0.0;
-		if (pair_earliest_entry(first.px, first.py, first.vx, first.vy, first.t_end, second.px, second.py, second.vx,
-								second.vy, second.t_end, contact_radius, contact_horizon, false, t_abs, immediate)) {
-			push(1, due_from(immediate, t_abs), first.id, second.id, first.version, second.version);
-		}
+		prediction.evaluate(x, y, true);
 	};
 	const PredictShip self = make_predict_ship(ship, tick, collision_horizon, contact_horizon);
 	int64_t pairs_examined = 0;
@@ -889,7 +828,7 @@ void WorldSimulation::on_ship_changed(Ship &ship, int64_t tick_arg) {
 			double t_abs = 0.0;
 			if (pair_earliest_entry(self.px, self.py, self.vx, self.vy, self.t_end, body.x, body.y, 0.0, 0.0, kInfinity,
 									collision_radius, collision_horizon, true, t_abs, immediate)) {
-				push(4, due_from(immediate, t_abs), self.id, body.id, self.version, 0);
+				prediction.push(4, prediction.due_from(immediate, t_abs), self.id, body.id, self.version, 0);
 			}
 		}
 		if (is_hostile(self.org, body.org)) {
@@ -900,7 +839,7 @@ void WorldSimulation::on_ship_changed(Ship &ship, int64_t tick_arg) {
 				double t_abs = 0.0;
 				if (pair_earliest_entry(self.px, self.py, self.vx, self.vy, self.t_end, body.x, body.y, 0.0, 0.0,
 										kInfinity, contact_radius, contact_horizon, true, t_abs, immediate)) {
-					push(3, due_from(immediate, t_abs), self.id, body.id, self.version, 0);
+					prediction.push(3, prediction.due_from(immediate, t_abs), self.id, body.id, self.version, 0);
 				}
 			}
 		}
@@ -920,7 +859,7 @@ void WorldSimulation::on_ship_changed(Ship &ship, int64_t tick_arg) {
 		double t_abs = 0.0;
 		if (pair_earliest_entry(self.px, self.py, self.vx, self.vy, self.t_end, ob.x, ob.y, 0.0, 0.0, kInfinity,
 								collision_radius, collision_horizon, true, t_abs, immediate)) {
-			push(5, due_from(immediate, t_abs), self.id, ob.id, self.version, 0);
+			prediction.push(5, prediction.due_from(immediate, t_abs), self.id, ob.id, self.version, 0);
 		}
 	}
 	WorkStats &work = _in_step ? _report.work : _pending_work;

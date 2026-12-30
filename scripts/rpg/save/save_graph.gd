@@ -7,9 +7,10 @@ const MARK := &"@voyager.object"
 const MAX_DEPTH := 48
 const MAX_VALUES := 2200000
 const RpgWorldRuntimeScript := preload("res://scripts/rpg/world_runtime.gd")
-## 这三个脚本服务以 snapshot()/restore(s,data) 为权威边界：编码时按字段表从 snapshot() 取值，
-## 解码时先只建对象并暂存字段，等民事/世界记录恢复后再由 UniverseState.restore_pending_services 调用 restore。
+## 服务快照暂存在本次解码器中，等市场、地图和舰船配置就位再按依赖顺序恢复。
 const SERVICE_RECORDS := ["trade_policy", "defense", "world"]
+var _services := {}
+var _pre_services: bool
 var SCHEMA := {
 	"universe": [UniverseState,"current_well_id docked_station_id last_well_entry_mode ledger people enterprise corporate_governance governance disputes peer_claims reputation civil_ops facilities military pins cargo _parked_ship_state active_ship_id active_ship_hp weapons_armed active_ship_weapon_ammo tablet last_tablet_app recruited_wingmates _retired_station_ids _station_serial _control_overrides _danger_overrides markets quests story_flags news_feed clock economy supply forge_commerce forge_refit refinery fabrication provisioning civic_affairs public_security enclave_watch facility_relief equity exchange venture feed net_tab last_station_id saved_flight defense trade_policy world"],
 	"ledger": [AccountLedger,CivilFields.PERSISTED.ledger],
@@ -71,9 +72,21 @@ var error := ""
 var _budget := MAX_VALUES
 var _tags := {}
 
-func _init() -> void:
+func _init(pre_services := false) -> void:
+	_pre_services = pre_services
 	for key in SCHEMA:
 		_tags[SCHEMA[key][0]] = key
+
+func restore_services(state: UniverseState) -> bool:
+	if _pre_services:
+		return state.setup_services(true)
+	for key: String in SERVICE_RECORDS:
+		if not _services.has(key): return false
+		var blob: Variant = decode(_services[key], state, 2)
+		if not error.is_empty(): return false
+		if key == "trade_policy": blob["schema"] = RpgPolicyBook.SCHEMA_VERSION
+		if not state.get(key).restore(state, blob): return false
+	return true
 
 func _bad(message: String) -> Variant:
 	if error.is_empty():
@@ -171,19 +184,20 @@ func _object(row: Dictionary, state: UniverseState, depth: int) -> Variant:
 	var key: String = row[MARK]
 	var fields: Dictionary = row.fields
 	var expected := String(SCHEMA[key][1]).split(" ")
+	if _pre_services:
+		if key == "universe":
+			for service in SERVICE_RECORDS: expected.remove_at(expected.find(service))
+		elif key == "region":
+			expected.remove_at(expected.find("protect_trade"))
 	if fields.size() != expected.size() + CivilFields.extra_wire_count(key):
 		return _bad("存档记录字段数不符：" + key)
 	if key in SERVICE_RECORDS:
+		if _pre_services or depth != 1 or _services.has(key): return _bad("服务记录位置无效：" + key)
 		for field in expected:
 			if not fields.has(field):
 				return _bad("缺少存档字段：" + key + "/" + field)
-		if state == null or not state.has_method("stage_service_record"):
-			return _bad("服务记录缺少宿主：" + key)
-		var service: Variant = (SCHEMA[key][0] as Script).new()
-		if service == null:
-			return _bad("无法创建服务对象：" + key)
-		state.call("stage_service_record", key, fields.duplicate(true))
-		return service
+		_services[key] = fields
+		return state.get(key)
 	var object := _make(key,fields,state,depth)
 	if not object:
 		return _bad("存档的配置或引用无效：" + key)

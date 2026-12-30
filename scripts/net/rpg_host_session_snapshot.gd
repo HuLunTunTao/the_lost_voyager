@@ -53,13 +53,15 @@ const MAX_SHIP_AMMO := 1000000
 static func capture(session: Variant, port: Variant, runtime: Dictionary = {}) -> Dictionary:
 	if session == null or port == null:
 		return {}
+	var state: Dictionary = session.export_state()
+	if state.is_empty(): return {}
 	var meta := {
 		"host_operator": StringName(runtime.get("host_operator", &"player")),
 		"room_name": String(runtime.get("room_name", "")),
 		"local_next_seq": int(runtime.get("local_next_seq", 0)),
 		"local_last_ship_seq": int(runtime.get("local_last_ship_seq", 0)),
 	}
-	return {"version": VERSION, "session": session.export_state(), "port": port.export_state(), "runtime": meta}
+	return {"version": VERSION, "session": state, "port": port.export_state(), "runtime": meta}
 
 ## 完整快照校验：成功返回空串，失败返回具体原因。
 static func validate(data: Variant) -> String:
@@ -191,7 +193,7 @@ static func validate_session(data: Variant) -> String:
 	if queue.size() > MAX_QUEUE:
 		return "session_queue_limit"
 	var seen_queue := {}
-	var max_recv_order := 0
+	var seen_order := {}
 	for item in queue:
 		if not item is Dictionary:
 			return "session_queue_item"
@@ -211,11 +213,12 @@ static func validate_session(data: Variant) -> String:
 			return "session_queue_recv_tick"
 		if not _is_int(q.get("recv_order", null)) or int(q.recv_order) <= 0 or int(q.recv_order) > int(dict.recv_order):
 			return "session_queue_recv_order"
-		max_recv_order = maxi(max_recv_order, int(q.recv_order))
+		if seen_order.has(q.recv_order): return "session_queue_recv_order"
+		seen_order[q.recv_order] = true
 		var key := "%s|%s|%d" % [String(op_id), qtype, seq]
 		if seen_queue.has(key):
 			return "session_queue_duplicate"
-		seen_queue[key] = true
+		seen_queue[key] = q
 		if qtype == "command":
 			err = _check_keys(q, ["type", "operator", "seq", "kind", "target_version", "payload", "command_id", "recv_tick", "recv_order"], [], "session_queue_command")
 			if not err.is_empty():
@@ -242,8 +245,6 @@ static func validate_session(data: Variant) -> String:
 				return "session_queue_ship_seq_mismatch"
 		else:
 			return "session_queue_type"
-	if max_recv_order > int(dict.recv_order):
-		return "session_queue_recv_order"
 	# 回执表（按操作者/序号唯一；同 command_id 映射）
 	if not dict.receipts is Dictionary:
 		return "session_receipts"
@@ -266,6 +267,7 @@ static func validate_session(data: Variant) -> String:
 			var seq := int(seq_key)
 			if not _has_seq(last_seq, op_id, seq):
 				return "session_receipts_seq_mismatch"
+			if seen_queue.has("%s|command|%d" % [op_id, seq]): return "session_queue_already_committed"
 			var receipt: Variant = table[seq_key]
 			if not receipt is Dictionary:
 				return "session_receipts_receipt"
@@ -283,7 +285,7 @@ static func validate_session(data: Variant) -> String:
 				return "session_receipt_kind"
 			if not _is_int(rr.target_version) or int(rr.target_version) < -1:
 				return "session_receipt_target_version"
-			if not (rr.duplicate is bool) or not (rr.pending is bool) or not (rr.ok is bool):
+			if not (rr.duplicate is bool) or rr.duplicate or not (rr.pending is bool) or rr.pending or not (rr.ok is bool):
 				return "session_receipt_flags"
 			if not (rr.code is String) or String(rr.code).length() > 64:
 				return "session_receipt_code"
@@ -326,13 +328,19 @@ static func validate_session(data: Variant) -> String:
 			if seen_targets.has(int(seq)):
 				return "session_command_ids_duplicate_seq"
 			seen_targets[int(seq)] = true
+			var pending: Dictionary = seen_queue.get("%s|command|%d" % [op_id, seq], {})
+			if not pending.is_empty() and pending.command_id != cid: return "session_queue_command_id_mismatch"
+	# 历史快照可含已经断线丢弃的映射，由导入时清理。仍在排队的命令必须与映射双向一致。
+	for q: Dictionary in queue:
+		if q.type == "command" and not q.command_id.is_empty() and command_ids.get(q.operator, {}).get(q.command_id) != q.seq:
+			return "session_queue_command_id_mismatch"
 	# 可靠事件环与事件序号
 	if not dict.events is Array:
 		return "session_events"
 	var events: Array = dict.events
 	if events.size() > mini(MAX_ARRAY, maxi(4, int(options.max_events))):
 		return "session_events_limit"
-	var prev_seq := 0
+	var prev_seq: int = dict.oldest_event_seq - 1
 	for ev in events:
 		if not ev is Dictionary:
 			return "session_event"
@@ -340,7 +348,7 @@ static func validate_session(data: Variant) -> String:
 		err = _check_keys(e, EVENT_KEYS, [], "session_event")
 		if not err.is_empty():
 			return err
-		if not _is_int(e.seq) or int(e.seq) <= prev_seq or int(e.seq) > event_seq:
+		if not _is_int(e.seq) or e.seq != prev_seq + 1:
 			return "session_event_seq"
 		prev_seq = int(e.seq)
 		if not _is_int(e.tick) or int(e.tick) < 0 or int(e.tick) > tick:
@@ -356,15 +364,7 @@ static func validate_session(data: Variant) -> String:
 		for target in e.targets:
 			if not _valid_operator_id(target):
 				return "session_event_target"
-	var oldest := int(dict.oldest_event_seq)
-	if events.is_empty():
-		if oldest != event_seq + 1:
-			return "session_oldest_event_seq"
-		if event_seq != 0:
-			return "session_event_seq"
-	else:
-		if oldest != int((events[0] as Dictionary).seq):
-			return "session_oldest_event_seq"
+	if prev_seq != event_seq or (events.is_empty() and event_seq != 0): return "session_event_seq"
 	return ""
 
 static func validate_port(port: Variant) -> String:
@@ -760,7 +760,7 @@ static func _validate_defense_data(data: Dictionary, _session_kind: bool = false
 		var owner := StringName(String(owned_ships[ship_id]))
 		if not ship_owner.has(ship_id) and not ship_owner.has(String(ship_id)):
 			return "port_defense_owner_missing"
-		var mapped := StringName(String(_lookup_name(ship_owner, ship_id)))
+		var mapped := StringName(ship_owner[ship_id])
 		if mapped != owner:
 			return "port_defense_owner_mismatch"
 	return ""
@@ -779,13 +779,6 @@ static func _validate_seq_table(table: Variant, operators: Dictionary, label: St
 			return "session_%s_value" % label
 	return ""
 
-static func _lookup_name(dict: Dictionary, key: StringName) -> Variant:
-	if dict.has(key):
-		return dict[key]
-	if dict.has(String(key)):
-		return dict[String(key)]
-	return null
-
 static func _array_has_name(arr: Array, value: Variant) -> bool:
 	for item in arr:
 		if StringName(String(item)) == StringName(String(value)):
@@ -793,12 +786,8 @@ static func _array_has_name(arr: Array, value: Variant) -> bool:
 	return false
 
 static func _has_seq(table: Dictionary, op_id: StringName, seq: int) -> bool:
-	var raw: Variant = null
-	if table.has(op_id):
-		raw = table[op_id]
-	elif table.has(String(op_id)):
-		raw = table[String(op_id)]
-	return raw != null and _is_int(raw) and int(raw) >= seq
+	# 两张序号表都已经过 _validate_seq_table 的类型及范围校验。
+	return table.get(op_id, 0) >= seq
 
 static func _check_keys(dict: Dictionary, required: Array, optional: Array, label: String) -> String:
 	for key in required:

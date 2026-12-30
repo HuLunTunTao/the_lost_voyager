@@ -151,9 +151,9 @@ func _configure_guest(overrides: Dictionary) -> void:
 	# 注意：docked_station 配置不再被端口接受（防伪造靠泊），停靠只能经权威 dock/undock。
 	var port: Variant = _runtime.port_obj
 	var data := {"well": &"qiming_hub",
-		"credits": int(port.operator_wallets.get(&"guest", _guest_wallet_start)),
-		"cargo": (port.operator_cargo.get(&"guest", {}) as Dictionary).duplicate(true),
-		"cargo_capacity": int(port.operator_cargo_capacity.get(&"guest", 20)),
+		"credits": int(port._operator_wallet(&"guest")),
+		"cargo": (port._operator_cargo_map(&"guest") as Dictionary).duplicate(true),
+		"cargo_capacity": int(port._operator_cargo_cap(&"guest")),
 		"ships": [&"guest_ship"], "permissions": [&"all"]}
 	for k in overrides:
 		data[k] = overrides[k]
@@ -242,6 +242,10 @@ func _check_snapshot_and_host_player_trade() -> void:
 	var r_nodock := _host_receipt_wait(int(no_dock.get("seq", 0)))
 	check(not bool(r_nodock.get("ok", true)) and StringName(r_nodock.get("code", &"")) == &"not_docked", "房主在太空中（未停靠）交易被拒 not_docked")
 	_s.docked_station_id = &"qiming_station"
+	_s.current_well_id = &"red_iron_belt"
+	var wrong := Gateway.market_buy(_s, _d, &"player", &"qiming_station", &"compute_chip", 1)
+	check(_host_receipt_wait(wrong.seq).get("code") == "wrong_well", "房主离井后不能沿用旧井的房间配置和泊位交易")
+	_s.current_well_id = &"qiming_hub"
 	_sync_guest_view()
 	var gmk: Dictionary = _client.snapshot.get("market_versions", {})
 	check(int(gmk.get("qiming_station/fusion_cell", -1)) == 2 and int(_client.snapshot.markets.qiming_station.fusion_cell.stock) == stock0, "guest 快照同步房主交易后的市场版本 v2 与库存")
@@ -359,7 +363,7 @@ func _check_guest_trade_validation() -> void:
 	_poll_only(4)
 	var r_dup: Dictionary = _client.receipt_for(int(send1.seq))
 	check(bool(dup_send.get("ok", false)) and bool(r_dup.get("duplicate", false)) and bool(r_dup.get("ok", false)) and int(r_dup.get("result", {}).get("spent", -1)) == spent, "重复提交同 seq/command_id 返回 duplicate 原回执")
-	check(market.stock_of(&"compute_chip") == stock0 - 1 and int(_runtime.port_obj.operator_wallets.get(&"guest", -1)) == wallet1, "幂等重放不重复扣款/出库")
+	check(market.stock_of(&"compute_chip") == stock0 - 1 and int(_runtime.port_obj._operator_wallet(&"guest")) == wallet1, "幂等重放不重复扣款/出库")
 	# 3) guest 卖出 compute_chip（目标版本 = ver+1）
 	var send_sell: Dictionary = _guest_send(&"market_trade", {"station": &"qiming_station", "commodity": &"compute_chip", "side": "sell", "quantity": 1}, ver + 1)
 	var r_sell := _guest_receipt_wait(int(send_sell.seq))
@@ -404,7 +408,7 @@ func _check_guest_trade_validation() -> void:
 	var no_own: Dictionary = _guest_send(&"market_trade", {"station": &"qiming_station", "commodity": &"fusion_cell", "side": "sell", "quantity": 1}, 2)
 	var r_noown := _guest_receipt_wait(int(no_own.seq))
 	check(not bool(r_noown.get("ok", true)) and StringName(r_noown.get("code", &"")) == &"insufficient_cargo", "卖出未持有货物被拒 insufficient_cargo")
-	check(int(_runtime.port_obj.operator_wallets.get(&"guest", -1)) == wallet_after_sell, "所有被拒交易不改变 guest 钱包（仍为 %d）" % wallet_after_sell)
+	check(int(_runtime.port_obj._operator_wallet(&"guest")) == wallet_after_sell, "所有被拒交易不改变 guest 钱包（仍为 %d）" % wallet_after_sell)
 	_sync_guest_view()
 	check(int(_client.snapshot.get("wallet", -1)) == wallet_after_sell and int(_client.snapshot.market_versions.get("qiming_station/compute_chip", -1)) == ver + 2, "guest 快照同步最新钱包与市场版本 v%d" % (ver + 2))
 
@@ -415,7 +419,7 @@ func _check_last_item_race_and_duplicate() -> void:
 	_sync_guest_view()
 	check(int(_client.snapshot.market_versions.get("qiming_station/red_iron_ore", -1)) == 0 and int(_client.snapshot.markets.qiming_station.red_iron_ore.stock) == 1, "抢购前 guest 快照：red_iron_ore 库存 1 / 市场版本 v0")
 	var host_credits0 := int(_s.credits)
-	var guest_wallet0 := int(_runtime.port_obj.operator_wallets.get(&"guest", 0))
+	var guest_wallet0 := int(_runtime.port_obj._operator_wallet(&"guest"))
 	# 同一 tick 内房主 player（本地对等端）与 guest（真实 ENet）同时以 target_version=0 抢最后一件 red_iron_ore。
 	var host_buy: Dictionary = Gateway.market_buy(_s, _d, &"player", &"qiming_station", &"red_iron_ore", 1)
 	var guest_buy: Dictionary = _guest_send(&"market_trade", {"station": &"qiming_station", "commodity": &"red_iron_ore", "side": "buy", "quantity": 1}, 0, {"command_id": "race-guest-last"})
@@ -432,7 +436,7 @@ func _check_last_item_race_and_duplicate() -> void:
 	check(not bool(hr.get("ok", true)) and StringName(hr.get("code", &"")) == &"version_conflict" and int(hr.get("state", {}).get("stock", -1)) == 0 and int(hr.get("state", {}).get("version", -1)) == 1, "房主被拒 version_conflict 并收到当前状态（库存 0 / 市场版本 v1）")
 	check(market.stock_of(&"red_iron_ore") == 0, "真实市场库存归零（只成交一次）")
 	var guest_spent := int(gr.get("result", {}).get("spent", 0))
-	check(int(_runtime.port_obj.operator_wallets.get(&"guest", 0)) == guest_wallet0 - guest_spent and int(_runtime.port_obj.operator_cargo[&"guest"].get(&"red_iron_ore", 0)) == 1, "仅 guest 扣款并得到货物（red_iron_ore ×1）")
+	check(int(_runtime.port_obj._operator_wallet(&"guest")) == guest_wallet0 - guest_spent and int(_runtime.port_obj._operator_cargo_qty(&"guest", &"red_iron_ore")) == 1, "仅 guest 扣款并得到货物（red_iron_ore ×1）")
 	check(int(_s.credits) == host_credits0 and int(_s.cargo.get(&"red_iron_ore", 0)) == 0, "房主钱包/货舱未变化（失败交易不扣款）")
 	# 房主刷新版本后重试：库存不足（sold_out），仍附当前状态
 	var retry: Dictionary = Gateway.market_buy(_s, _d, &"player", &"qiming_station", &"red_iron_ore", 1, 1)
@@ -445,7 +449,7 @@ func _check_last_item_race_and_duplicate() -> void:
 	_poll_only(4)
 	var r_dup: Dictionary = _client.receipt_for(int(dup_send.seq))
 	check(bool(r_dup.get("duplicate", false)) and bool(r_dup.get("ok", false)) and int(r_dup.get("duplicate_original_seq", 0)) == int(guest_buy.seq), "guest 换 seq 重放同 command_id 返回 duplicate 原回执（original_seq=%d）" % int(guest_buy.seq))
-	check(int(_runtime.port_obj.operator_wallets.get(&"guest", 0)) == guest_wallet0 - guest_spent and int(_runtime.port_obj.operator_cargo[&"guest"].get(&"red_iron_ore", 0)) == 1 and market.stock_of(&"red_iron_ore") == 0, "幂等重放不重复成交")
+	check(int(_runtime.port_obj._operator_wallet(&"guest")) == guest_wallet0 - guest_spent and int(_runtime.port_obj._operator_cargo_qty(&"guest", &"red_iron_ore")) == 1 and market.stock_of(&"red_iron_ore") == 0, "幂等重放不重复成交")
 	_sync_guest_view()
 	check(int(_client.snapshot.get("wallet", -1)) == guest_wallet0 - guest_spent and int(_client.snapshot.market_versions.get("qiming_station/red_iron_ore", -1)) == 1 and int(_client.snapshot.markets.qiming_station.red_iron_ore.stock) == 0, "guest 快照同步成交后钱包/市场版本 v1/库存 0")
 
@@ -466,7 +470,7 @@ func _check_policy_atomic_and_permissions() -> void:
 	var bad_send: Dictionary = _guest_send(&"policy_batch_submit", {"government": _gov, "changes": bad_batch}, ver0)
 	var r_bad := _guest_receipt_wait(int(bad_send.seq))
 	check(not bool(r_bad.get("ok", true)) and StringName(r_bad.get("code", &"")) == &"invalid_change" and int(r_bad.get("state", {}).get("policy_versions", {}).get("qiming_hub", -1)) == ver0, "政策批次含非法改动被整批拒绝 invalid_change 并附当前政策版本 v%d" % ver0)
-	check(_s.governance.policy_batches(_s, _gov, "pending").is_empty() and not bool(region.protect_trade) and _runtime.port_obj._pending_count(region) == 0 and int(region.version) == ver0, "原子拒绝不留下待生效项/批次（pending=0，保护贸易仍未开启）")
+	check(_s.governance.policy_batches(_s, _gov, "pending").is_empty() and not bool(region.protect_trade) and region.pending_count() == 0 and int(region.version) == ver0, "原子拒绝不留下待生效项/批次（pending=0，保护贸易仍未开启）")
 	# 3) 跨政府井改动 → forbidden（目标井不属于该政府）
 	var foreign: Array = [{"well": &"red_iron_belt", "policy_id": &"protect_trade", "value": true}]
 	var f_send: Dictionary = _guest_send(&"policy_batch_submit", {"government": _gov, "changes": foreign}, int(_runtime.port_obj.policy_aggregate_version([&"red_iron_belt"])))
@@ -482,7 +486,7 @@ func _check_policy_atomic_and_permissions() -> void:
 	var batch_id := int(r_good.get("result", {}).get("batch_id", 0))
 	check(bool(r_good.get("ok", false)) and batch_id > 0 and StringName(r_good.get("operator", &"")) == &"guest" and String(r_good.get("result", {}).get("status", "")) == "pending", "guest（政府首脑）原子提交保护贸易+税率批次 #%d 成功（pending）" % batch_id)
 	check(int(r_good.get("result", {}).get("effective_cycle", -1)) == cycle0 + 1 and (r_good.get("result", {}).get("wells", []) as Array) == ["qiming_hub"], "批次生效星历=%d（当前星历+1），涉及井 qiming_hub" % (cycle0 + 1))
-	check(_runtime.port_obj._pending_count(region) == 2 and not bool(region.protect_trade) and int(region.tax_bps) == tax0 and int(region.version) == ver0, "待生效 2 项尚未生效：保护贸易仍关闭、税率仍为 %d%%、政策版本仍 v%d" % [tax0 / 100, ver0])
+	check(region.pending_count() == 2 and not bool(region.protect_trade) and int(region.tax_bps) == tax0 and int(region.version) == ver0, "待生效 2 项尚未生效：保护贸易仍关闭、税率仍为 %d%%、政策版本仍 v%d" % [tax0 / 100, ver0])
 	var ev_sub := false
 	for ev in _runtime.local_events:
 		if StringName(ev.get("kind", &"")) == &"policy_batch_submitted" and int(ev.payload.get("batch_id", 0)) == batch_id and StringName(ev.get("well", &"")) == &"qiming_hub":
@@ -521,7 +525,7 @@ func _check_policy_settlement_withdraw_and_revocation() -> void:
 	check(batch_id > 0 and int(_s.clock.cycle) >= 0, "待生效批次 #%d 待结算" % batch_id)
 	_advance_cycle(2)
 	check(bool(region.protect_trade) and int(region.tax_bps) == 200 and int(region.version) == ver0 + 1, "周期结算后保护贸易生效、税率 200、政策版本 v%d -> v%d" % [ver0, int(region.version)])
-	check(_s.governance.policy_batches(_s, _gov, "pending").is_empty() and _runtime.port_obj._pending_count(region) == 0, "结算后无待生效批次")
+	check(_s.governance.policy_batches(_s, _gov, "pending").is_empty() and region.pending_count() == 0, "结算后无待生效批次")
 	var ev_changed := false
 	for ev in _runtime.local_events:
 		if StringName(ev.get("kind", &"")) == &"policy_changed" and StringName(ev.get("well", &"")) == &"qiming_hub" and bool(ev.payload.get("protect_trade", false)) == true and int(ev.payload.get("version", 0)) == ver0 + 1:
@@ -558,10 +562,14 @@ func _check_policy_settlement_withdraw_and_revocation() -> void:
 	var r_rev := _guest_receipt_wait(int(rev_sub.seq))
 	check(not bool(r_rev.get("ok", true)) and StringName(r_rev.get("code", &"")) == &"forbidden" and bool(region.protect_trade) and _s.governance.policy_batches(_s, _gov, "pending").is_empty(), "撤销 guest 首脑后 guest 发布保护贸易被拒 forbidden，政策不变")
 	# 新首脑 player 经房主网关发布（service_level=2）→ pending #3
-	var h_sub: Dictionary = Gateway.policy_batch_submit(_s, _d, &"player", _gov, [{"well": &"qiming_hub", "policy_id": &"service_level", "value": 2}])
+	var stale_base := Gateway.policy_batch_submit(_s, _d, &"player", _gov,
+		[{"well": &"qiming_hub", "policy_id": &"service_level", "value": 2}], {"base_versions": {"qiming_hub": ver0}})
+	check(_host_receipt_wait(stale_base.seq).code == "version_conflict", "网关 options 中的逐井版本也须复核")
+	var h_sub: Dictionary = Gateway.policy_batch_submit(_s, _d, &"player", _gov,
+		[{"well": &"qiming_hub", "policy_id": &"service_level", "value": 2}], {}, -1, {"command_id": "guest-protect-batch-1"})
 	var r_hsub := _host_receipt_wait(int(h_sub.get("seq", 0)))
 	var batch3 := int(r_hsub.get("result", {}).get("batch_id", 0))
-	check(bool(r_hsub.get("ok", false)) and batch3 > 0 and StringName(r_hsub.get("operator", &"")) == &"player", "新首脑 player 经房主网关提交政策批次 #%d 成功" % batch3)
+	check(bool(r_hsub.get("ok", false)) and batch3 > batch2 and StringName(r_hsub.get("operator", &"")) == &"player", "新首脑 player 使用与来宾相同的 command_id，独立创建政策批次 #%d" % batch3)
 	var rev_wd: Dictionary = _guest_send(&"policy_batch_withdraw", {"government": _gov, "batch_id": batch3}, ver1)
 	var r_revwd := _guest_receipt_wait(int(rev_wd.seq))
 	check(not bool(r_revwd.get("ok", true)) and StringName(r_revwd.get("code", &"")) == &"forbidden" and _s.governance.policy_batches(_s, _gov, "pending").size() == 1, "失效权限的 guest 撤回批次 #%d 被拒 forbidden，批次仍在" % batch3)

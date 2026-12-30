@@ -48,7 +48,7 @@ func _process(_delta: float) -> void:
 					stale.queue_free()
 				c.physical = false
 			continue
-		if managed_mode and not bool(state.world.manages_convoy(c.id)):
+		if managed_mode:
 			_fleet_unmanaged = true
 		if not c.airborne() or c.well != well or CivilianOreLift.waiting_for_market(c):
 			continue

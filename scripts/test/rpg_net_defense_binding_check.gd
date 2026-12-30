@@ -48,6 +48,14 @@ func _run() -> void:
 	check(d.orders_for(&"qiming_guard", true).size() == 1 and int(d.ships[&"qiming_guard_c"].order_id) == 0, "新局卫队仅默认守站令，C 舰空闲")
 	check(int(d.ships[&"qiming_guard_c"].hp) > 0 and not d.orders.orders.has(base_next), "军令簿下一编号 %d 尚未占用" % base_next)
 	var order_segments := [{"kind": &"patrol", "well": &"qiming_hub", "ships": [&"qiming_guard_c"], "duration_ticks": 600}]
+	for kind in [&"military_order", &"military_order_edit"]:
+		var invalid := {"kind": kind, "payload": {"org": &"qiming_guard", "segments": order_segments, "options": {"system": true}}}
+		check(port.command_permission(&"player", invalid, session).code == "bad_payload", "拒绝网络军令自带系统权限：%s" % kind)
+	var malformed := {"kind": &"garrison_update", "payload": {"station": &"qiming_station", "data": []}}
+	check(port.command_permission(&"player", malformed, session).code == "bad_payload", "拒绝非字典驻防设置，保留原需求")
+	var patrol := order_segments + [{"kind": &"patrol", "well": &"qiming_hub", "ships": [&"qiming_guard_a"]}]
+	check(d.issue_order(s, &"player", &"qiming_guard", patrol).code == "garrison_shortage" and d.orders.next_id == base_next,
+		"后段预留守站舰也复核驻防，失败不消耗编号")
 	# ---- 陌生人 / 未登记操作者下令：权限拒绝 ----
 	check(bool(session.receive_command("p3", {"t": "cmd", "seq": 1, "kind": &"military_order", "target_version": base_next,
 		"payload": {"org": &"qiming_guard", "segments": order_segments}, "command_id": "stranger-order"}).get("queued", false)), "stranger 军令入队待提交复核")

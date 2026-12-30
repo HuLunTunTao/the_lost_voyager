@@ -212,8 +212,6 @@ func send_command(kind: StringName, payload: Dictionary = {}, target_version: in
 	if ok:
 		next_seq = maxi(next_seq, seq)
 		last_sent_seq = seq
-		if explicit:
-			next_seq = maxi(next_seq, seq)
 	return {"ok": ok, "seq": seq, "code": "ok" if ok else last_error}
 
 func send_ship_input(ship_id: StringName, input: Dictionary, opts: Dictionary = {}) -> Dictionary:
@@ -253,6 +251,7 @@ func _handle_message(msg: Dictionary) -> void:
 				stats.welcome = int(stats.welcome) + 1
 				if String(msg.get("resync", "full")) == "full":
 					# 全量重同步：清空本地事件去重集与旧日志，等待紧随其后的权威快照。
+					last_event_seq = 0
 					_event_seen.clear()
 					event_log.clear()
 			else:
@@ -278,22 +277,12 @@ func _handle_message(msg: Dictionary) -> void:
 				last_event_seq = snap_seq
 			snapshot_received.emit(msg)
 		"events":
-			var rows: Array = msg.get("events", []) if msg.get("events", []) is Array else []
-			var is_replay := bool(msg.get("replay", false))
-			for ev in rows:
-				if not ev is Dictionary:
-					continue
-				var ev_seq := int(ev.get("seq", 0))
-				if ev_seq <= 0 or _event_seen.has(ev_seq):
-					continue
-				_event_seen[ev_seq] = true
-				event_log.append((ev as Dictionary).duplicate(true))
-				if ev_seq > last_event_seq:
-					last_event_seq = ev_seq
-				stats.events = int(stats.events) + 1
-				if is_replay:
-					stats.replays = int(stats.replays) + 1
-			event_log.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("seq", 0)) < int(b.get("seq", 0)))
+			var added := collect_events(msg, event_log, _event_seen)
+			if not added.is_empty():
+				last_event_seq = maxi(last_event_seq, int(event_log.back().seq))
+				stats.events += added.size()
+				if msg.get("replay", false):
+					stats.replays += added.size()
 		"kicked":
 			kicked = true
 			last_error = "kicked: " + String(msg.get("reason", ""))
@@ -301,11 +290,31 @@ func _handle_message(msg: Dictionary) -> void:
 			close_transport_only()
 		"pong":
 			last_pong = msg
-			last_event_seq = last_event_seq
 		"error":
 			stats.errors = int(stats.errors) + 1
 			last_error = "%s: %s" % [String(msg.get("code", "")), String(msg.get("reason", ""))]
 	message_received.emit(msg)
+
+## 日志按序号排列，给界面发送的新增事件保留包内顺序。常规递增流无需反复排序整个日志。
+static func collect_events(msg: Dictionary, log_rows: Array[Dictionary], seen: Dictionary) -> Array[Dictionary]:
+	var added: Array[Dictionary] = []
+	if not msg.get("events") is Array:
+		return added
+	var unordered := false
+	for ev in msg.events:
+		if not ev is Dictionary:
+			continue
+		var seq := int(ev.get("seq", 0))
+		if seq <= 0 or seen.has(seq):
+			continue
+		seen[seq] = true
+		unordered = unordered or (not log_rows.is_empty() and int(log_rows.back().seq) > seq)
+		var copy: Dictionary = ev.duplicate(true)
+		log_rows.append(copy)
+		added.append(copy)
+	if unordered:
+		log_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.seq) < int(b.seq))
+	return added
 
 # ---------------------------------------------------------------------------
 # 测试/调用便利查询

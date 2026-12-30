@@ -202,7 +202,12 @@ bool WorldSimulation::validate_options(const Options &opt, const char *&error) c
 	return true;
 }
 
-bool WorldSimulation::configure(Id seed, const Options &options) {
+bool WorldSimulation::configure(Id seed, const Options &options, int64_t initial_tick) {
+	// 迁入既有经济时钟时直接从该步建世界，避免回演存档前的历史。保留 tick 加法余量。
+	if (initial_tick < 0 || initial_tick > (1LL << 53)) {
+		fail(Status::INVALID_ARGUMENT, "invalid_initial_tick");
+		return false;
+	}
 	const char *error = "invalid_options";
 	if (!validate_options(options, error)) {
 		fail(Status::INVALID_ARGUMENT, error);
@@ -211,6 +216,7 @@ bool WorldSimulation::configure(Id seed, const Options &options) {
 	_options = options;
 	_seed = seed;
 	clear_world();
+	_now = initial_tick;
 	++_epoch;
 	if (_epoch == 0 || _epoch > 0x7FFFFFFFULL) {
 		_epoch = 1;
@@ -809,13 +815,22 @@ Status WorldSimulation::register_ship(uint64_t token, const ShipInit &init) {
 	return ok();
 }
 
-Status WorldSimulation::update_ship_profile(uint64_t token, Id ship_id, const ShipProfile &profile) {
+Ship *WorldSimulation::ship_for_write(uint64_t token, Id ship_id) {
 	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
+		fail(Status::STALE_WRITER, "stale_writer");
+		return nullptr;
 	}
 	Ship *ship = find_ship(ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		fail(Status::NOT_FOUND, "ship_not_found");
+	}
+	return ship;
+}
+
+Status WorldSimulation::update_ship_profile(uint64_t token, Id ship_id, const ShipProfile &profile) {
+	Ship *ship = ship_for_write(token, ship_id);
+	if (!ship) {
+		return last_status();
 	}
 	const char *error = "invalid_profile";
 	if (!validate_profile(profile, error)) {
@@ -841,12 +856,9 @@ Status WorldSimulation::update_ship_profile(uint64_t token, Id ship_id, const Sh
 }
 
 Status WorldSimulation::destroy_ship(uint64_t token, Id ship_id) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
+	Ship *ship = ship_for_write(token, ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		return last_status();
 	}
 	if (ship->loc == LocationKind::TRANSIT) {
 		for (const auto &kv : _persons) {
@@ -946,23 +958,29 @@ Status WorldSimulation::place_person_aboard(uint64_t token, Id person_id, Id shi
 	if (!person || !ship) {
 		return fail(Status::NOT_FOUND, person ? "ship_not_found" : "person_not_found");
 	}
+	// 换船前先检查目标驾驶席，拒绝时原船的驾驶员仍须在岗。
+	if (as_pilot && ship->pilot != NO_ID && ship->pilot != person_id) {
+		return fail(Status::INVALID_STATE, "pilot_occupied");
+	}
 	if (person->kind == PersonKind::ABOARD && person->ship == ship_id) {
 		if (as_pilot) {
-			if (ship->pilot != NO_ID && ship->pilot != person_id) {
-				return fail(Status::INVALID_STATE, "pilot_occupied");
-			}
 			ship->pilot = person_id;
+		} else if (ship->pilot == person_id) {
+			// 同船改任乘员也要交出驾驶席；航行中不得撤走驾驶员。
+			if (ship->loc != LocationKind::BERTH) {
+				return fail(Status::INVALID_STATE, "leave_requires_docked_ship");
+			}
+			ship->pilot = NO_ID;
 		}
 		return ok();
 	}
 	if (person->kind == PersonKind::WELL_ENTITY) {
 		return fail(Status::INVALID_STATE, "person_in_well_entity");
 	}
-	if (person->kind == PersonKind::ABOARD && person->ship != ship_id) {
+	if (person->kind == PersonKind::ABOARD) {
 		Ship *old_ship = find_ship(person->ship);
-		Ship *new_ship = ship;
-		if (!old_ship || old_ship->loc != LocationKind::BERTH || new_ship->loc != LocationKind::BERTH ||
-			old_ship->station != new_ship->station) {
+		if (!old_ship || old_ship->loc != LocationKind::BERTH || ship->loc != LocationKind::BERTH ||
+			old_ship->station != ship->station) {
 			return fail(Status::INVALID_STATE, "transfer_requires_same_station");
 		}
 		if (old_ship->pilot == person_id) {
@@ -974,9 +992,6 @@ Status WorldSimulation::place_person_aboard(uint64_t token, Id person_id, Id shi
 		}
 	}
 	if (as_pilot) {
-		if (ship->pilot != NO_ID && ship->pilot != person_id) {
-			return fail(Status::INVALID_STATE, "pilot_occupied");
-		}
 		ship->pilot = person_id;
 	}
 	person->kind = PersonKind::ABOARD;
@@ -1095,33 +1110,10 @@ Status WorldSimulation::person_go_rest(uint64_t token, Id person_id, Id station_
 		if (!ship || ship->loc != LocationKind::BERTH || ship->station != station_id) {
 			return fail(Status::INVALID_STATE, "rest_requires_station");
 		}
-		if (ship->pilot == person_id) {
-			ship->pilot = NO_ID;
-		}
 	} else if (person->kind != PersonKind::STATION || person->station != station_id) {
 		return fail(Status::INVALID_STATE, "rest_requires_station");
 	}
-	person->kind = PersonKind::STATION;
-	person->station = station_id;
-	person->room = room;
-	person->ship = NO_ID;
-	person->well = NO_ID;
-	person->x = 0.0;
-	person->y = 0.0;
-	person->busy = true;
-	person->busy_until_tick = until_tick;
-	person->location_version++;
-	person->activity_version++;
-	PendingEvent ev;
-	ev.due_tick = until_tick;
-	ev.kind = EventKind::PERSON_WAKE;
-	ev.person = person_id;
-	ev.station = station_id;
-	ev.well = station->well;
-	ev.location_version = person->location_version;
-	ev.aux = person->activity_version;
-	add_event(ev);
-	return ok();
+	return place_person_station(token, person_id, station_id, room, until_tick);
 }
 
 Status WorldSimulation::recall_person(uint64_t token, Id person_id, Id ship_id, bool as_pilot) {
@@ -1139,24 +1131,7 @@ Status WorldSimulation::recall_person(uint64_t token, Id person_id, Id ship_id, 
 	if (ship->loc != LocationKind::BERTH || ship->station != person->station) {
 		return fail(Status::INVALID_STATE, "recall_ship_not_at_station");
 	}
-	if (as_pilot && ship->pilot != NO_ID && ship->pilot != person_id) {
-		return fail(Status::INVALID_STATE, "pilot_occupied");
-	}
-	person->kind = PersonKind::ABOARD;
-	person->ship = ship_id;
-	person->station = NO_ID;
-	person->room = 0;
-	person->well = NO_ID;
-	person->x = 0.0;
-	person->y = 0.0;
-	person->busy = false;
-	person->busy_until_tick = 0;
-	person->location_version++;
-	person->activity_version++;
-	if (as_pilot) {
-		ship->pilot = person_id;
-	}
-	return ok();
+	return place_person_aboard(token, person_id, ship_id, as_pilot);
 }
 
 // ---------------------------------------------------------------------------
@@ -1234,58 +1209,49 @@ Status WorldSimulation::set_well_danger(uint64_t token, Id well_id, bool danger)
 	return ok();
 }
 
-Status WorldSimulation::set_trajectory(uint64_t token, Id ship_id, double vx, double vy, int64_t end_tick) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
-	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
-	}
-	if (ship->loc != LocationKind::FLYING) {
+void WorldSimulation::store_trajectory(Ship &ship, int64_t tick, Position anchor, Velocity velocity, int64_t due) {
+	ship.traj_valid = true;
+	ship.traj_version++;
+	ship.traj_start_tick = tick;
+	ship.traj_x = anchor.x;
+	ship.traj_y = anchor.y;
+	ship.traj_vx = velocity.x;
+	ship.traj_vy = velocity.y;
+	ship.traj_end_tick = due;
+}
+
+Status WorldSimulation::check_trajectory(const Ship &ship) const {
+	if (ship.loc != LocationKind::FLYING) {
 		return fail(Status::INVALID_STATE, "ship_not_flying");
 	}
-	Well *well = find_well(ship->well);
+	const Well *well = find_well(ship.well);
 	if (!well || well->layer != Layer::L3) {
 		return fail(Status::INVALID_STATE, "well_not_in_trajectory_layer");
 	}
-	if (is_active_order(ship->order.phase)) {
+	if (is_active_order(ship.order.phase)) {
 		return fail(Status::INVALID_STATE, "order_owns_trajectory");
+	}
+	return Status::OK;
+}
+
+Status WorldSimulation::set_trajectory(uint64_t token, Id ship_id, double vx, double vy, int64_t end_tick) {
+	Ship *ship = ship_for_write(token, ship_id);
+	if (!ship || check_trajectory(*ship) != Status::OK) {
+		return last_status();
 	}
 	if (!finite_in(vx) || !finite_in(vy) || end_tick < -1 || end_tick > _now + kMaxFutureTicks ||
 		(end_tick >= 0 && end_tick <= _now)) {
 		return fail(Status::INVALID_ARGUMENT, "invalid_trajectory");
 	}
-	const Position anchor = ship_position_at(*ship, _now);
-	ship->traj_valid = true;
-	ship->traj_version++;
-	ship->traj_start_tick = _now;
-	ship->traj_x = anchor.x;
-	ship->traj_y = anchor.y;
-	ship->traj_vx = vx;
-	ship->traj_vy = vy;
-	ship->traj_end_tick = end_tick;
+	store_trajectory(*ship, _now, ship_position_at(*ship, _now), {vx, vy}, end_tick);
 	on_ship_changed(*ship);
 	return ok();
 }
 
 Status WorldSimulation::set_trajectory_to(uint64_t token, Id ship_id, double x, double y, double speed) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
-	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
-	}
-	if (ship->loc != LocationKind::FLYING) {
-		return fail(Status::INVALID_STATE, "ship_not_flying");
-	}
-	Well *well = find_well(ship->well);
-	if (!well || well->layer != Layer::L3) {
-		return fail(Status::INVALID_STATE, "well_not_in_trajectory_layer");
-	}
-	if (is_active_order(ship->order.phase)) {
-		return fail(Status::INVALID_STATE, "order_owns_trajectory");
+	Ship *ship = ship_for_write(token, ship_id);
+	if (!ship || check_trajectory(*ship) != Status::OK) {
+		return last_status();
 	}
 	if (!finite_in(x) || !finite_in(y) || !finite_in(speed, 1.0e6) || speed <= 0.0) {
 		return fail(Status::INVALID_ARGUMENT, "invalid_trajectory_target");
@@ -1306,25 +1272,15 @@ Status WorldSimulation::set_trajectory_to(uint64_t token, Id ship_id, double x, 
 		}
 		end_tick = _now + std::max<int64_t>(1, static_cast<int64_t>(ticks));
 	}
-	ship->traj_valid = true;
-	ship->traj_version++;
-	ship->traj_start_tick = _now;
-	ship->traj_x = anchor.x;
-	ship->traj_y = anchor.y;
-	ship->traj_vx = vx;
-	ship->traj_vy = vy;
-	ship->traj_end_tick = end_tick;
+	store_trajectory(*ship, _now, anchor, {vx, vy}, end_tick);
 	on_ship_changed(*ship);
 	return ok();
 }
 
 Status WorldSimulation::set_ship_pose(uint64_t token, Id ship_id, double x, double y, double vx, double vy) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
+	Ship *ship = ship_for_write(token, ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		return last_status();
 	}
 	if (ship->loc != LocationKind::FLYING) {
 		return fail(Status::INVALID_STATE, "ship_not_flying");
@@ -1344,7 +1300,7 @@ Status WorldSimulation::set_ship_pose(uint64_t token, Id ship_id, double x, doub
 }
 
 Status WorldSimulation::set_ship_poses_batch(uint64_t token, const Id *ids, const double *xs, const double *ys,
-											  const double *vxs, const double *vys, size_t count) {
+											 const double *vxs, const double *vys, size_t count) {
 	if (!holds_writer(token)) {
 		return fail(Status::STALE_WRITER, "stale_writer");
 	}
@@ -1382,12 +1338,9 @@ Status WorldSimulation::set_ship_poses_batch(uint64_t token, const Id *ids, cons
 }
 
 Status WorldSimulation::apply_ship_damage(uint64_t token, Id ship_id, double shield_damage, double heat_gain) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
+	Ship *ship = ship_for_write(token, ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		return last_status();
 	}
 	if (!finite_in(shield_damage) || shield_damage < 0.0 || !finite_in(heat_gain)) {
 		return fail(Status::INVALID_ARGUMENT, "invalid_damage");
@@ -1445,12 +1398,9 @@ Status WorldSimulation::install_order(Ship &ship, OrderPhase phase, Id station, 
 
 Status WorldSimulation::order_move_to_station(uint64_t token, Id ship_id, Id station_id, Id task_id,
 											  Id fallback_station) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
+	Ship *ship = ship_for_write(token, ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		return last_status();
 	}
 	Station *dest = find_station(station_id);
 	if (!dest) {
@@ -1506,12 +1456,9 @@ Status WorldSimulation::order_move_to_station(uint64_t token, Id ship_id, Id sta
 }
 
 Status WorldSimulation::order_dock(uint64_t token, Id ship_id, Id station_id, Id task_id, Id fallback_station) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
+	Ship *ship = ship_for_write(token, ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		return last_status();
 	}
 	if (ship->loc != LocationKind::FLYING) {
 		return fail(Status::INVALID_STATE, "ship_not_flying");
@@ -1544,12 +1491,9 @@ Status WorldSimulation::order_dock(uint64_t token, Id ship_id, Id station_id, Id
 }
 
 Status WorldSimulation::order_undock(uint64_t token, Id ship_id, Id task_id) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
+	Ship *ship = ship_for_write(token, ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		return last_status();
 	}
 	if (ship->loc != LocationKind::BERTH) {
 		return fail(Status::INVALID_STATE, "ship_not_berthed");
@@ -1566,12 +1510,9 @@ Status WorldSimulation::order_undock(uint64_t token, Id ship_id, Id task_id) {
 }
 
 Status WorldSimulation::cancel_order(uint64_t token, Id ship_id) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
+	Ship *ship = ship_for_write(token, ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		return last_status();
 	}
 	if (!is_active_order(ship->order.phase)) {
 		return fail(Status::INVALID_STATE, "no_active_order");
@@ -1595,12 +1536,9 @@ Status WorldSimulation::cancel_order(uint64_t token, Id ship_id) {
 }
 
 Status WorldSimulation::resolve_transit(uint64_t token, Id ship_id, Id well_id, Id gate_id) {
-	if (!holds_writer(token)) {
-		return fail(Status::STALE_WRITER, "stale_writer");
-	}
-	Ship *ship = find_ship(ship_id);
+	Ship *ship = ship_for_write(token, ship_id);
 	if (!ship) {
-		return fail(Status::NOT_FOUND, "ship_not_found");
+		return last_status();
 	}
 	if (ship->loc != LocationKind::TRANSIT || !ship->transit_suspended) {
 		return fail(Status::INVALID_STATE, "ship_not_suspended");
@@ -1649,90 +1587,54 @@ void WorldSimulation::plan_route(Ship &ship, Well &well, int64_t tick) {
 	ev.order_version = ship.order_version;
 	ev.action_seq = ship.action_seq;
 	ev.location_version = ship.location_version;
+	Position target;
+	double radius = 0.0;
+	double approach = 0.0;
 	if (order.phase == OrderPhase::DOCKING) {
 		Station *st = find_station(order.dest_station);
 		if (!st || st->well != well.id) {
 			emit_blocked(ship, BlockCode::DEST_GONE, order.dest_station, tick);
 			return;
 		}
-		const double dx = st->x - anchor.x;
-		const double dy = st->y - anchor.y;
-		const double dist = std::hypot(dx, dy);
-		double vx = 0.0;
-		double vy = 0.0;
-		int64_t due = tick + 1;
-		if (dist > st->dock_radius) {
-			const double approach = std::max(0.0, st->dock_radius - 1.0);
-			const double travel = dist - approach;
-			if (travel <= 1.0e-9) {
-				due = tick + 1;
-			} else {
-				const double ticks = std::ceil(travel / speed * 60.0);
-				if (!std::isfinite(ticks) || ticks > double(kMaxFutureTicks)) {
-					emit_blocked(ship, BlockCode::NO_ROUTE, order.dest_station, tick);
-					return;
-				}
-				vx = dx / dist * speed;
-				vy = dy / dist * speed;
-				due = tick + std::max<int64_t>(1, static_cast<int64_t>(ticks));
-			}
-		}
-		ship.traj_valid = true;
-		ship.traj_version++;
-		ship.traj_start_tick = tick;
-		ship.traj_x = anchor.x;
-		ship.traj_y = anchor.y;
-		ship.traj_vx = vx;
-		ship.traj_vy = vy;
-		ship.traj_end_tick = due;
-		clear_block(ship);
-		ev.due_tick = due;
+		target = {st->x, st->y};
+		radius = st->dock_radius;
+		approach = std::max(0.0, radius - 1.0);
 		ev.kind = EventKind::DOCK_ARRIVAL;
 		ev.station = st->id;
-		ev.trajectory_version = ship.traj_version;
-		add_event(ev);
-		return;
-	}
-	Gate *gate = find_gate(order.gate);
-	if (!gate || gate->well != well.id) {
-		emit_blocked(ship, BlockCode::GATE_MISSING, order.gate, tick);
-		return;
-	}
-	if (!find_link(gate->id, order.dest_well)) {
-		emit_blocked(ship, BlockCode::NO_ROUTE, order.dest_well, tick);
-		return;
-	}
-	const double dx = gate->x - anchor.x;
-	const double dy = gate->y - anchor.y;
-	const double dist = std::hypot(dx, dy);
-	double vx = 0.0;
-	double vy = 0.0;
-	int64_t due = tick + 1;
-	if (dist > gate->radius) {
-		const double travel = dist - gate->radius * 0.98;
-		if (travel > 1.0e-9) {
-			const double ticks = std::ceil(travel / speed * 60.0);
-			if (!std::isfinite(ticks) || ticks > double(kMaxFutureTicks)) {
-				emit_blocked(ship, BlockCode::NO_ROUTE, order.dest_well, tick);
-				return;
-			}
-			vx = dx / dist * speed;
-			vy = dy / dist * speed;
-			due = tick + std::max<int64_t>(1, static_cast<int64_t>(ticks));
+	} else {
+		Gate *gate = find_gate(order.gate);
+		if (!gate || gate->well != well.id) {
+			emit_blocked(ship, BlockCode::GATE_MISSING, order.gate, tick);
+			return;
 		}
+		if (!find_link(gate->id, order.dest_well)) {
+			emit_blocked(ship, BlockCode::NO_ROUTE, order.dest_well, tick);
+			return;
+		}
+		target = {gate->x, gate->y};
+		radius = gate->radius;
+		approach = radius * 0.98;
+		ev.kind = EventKind::GATE_ARRIVAL;
+		ev.gate = gate->id;
 	}
-	ship.traj_valid = true;
-	ship.traj_version++;
-	ship.traj_start_tick = tick;
-	ship.traj_x = anchor.x;
-	ship.traj_y = anchor.y;
-	ship.traj_vx = vx;
-	ship.traj_vy = vy;
-	ship.traj_end_tick = due;
+	const double dx = target.x - anchor.x;
+	const double dy = target.y - anchor.y;
+	const double dist = std::hypot(dx, dy);
+	const double travel = dist - approach;
+	Velocity velocity;
+	ev.due_tick = tick + 1;
+	if (dist > radius && travel > 1.0e-9) {
+		const double ticks = std::ceil(travel / speed * 60.0);
+		if (!std::isfinite(ticks) || ticks > double(kMaxFutureTicks)) {
+			emit_blocked(ship, BlockCode::NO_ROUTE,
+						 order.phase == OrderPhase::DOCKING ? order.dest_station : order.dest_well, tick);
+			return;
+		}
+		velocity = {dx / dist * speed, dy / dist * speed};
+		ev.due_tick = tick + std::max<int64_t>(1, static_cast<int64_t>(ticks));
+	}
+	store_trajectory(ship, tick, anchor, velocity, ev.due_tick);
 	clear_block(ship);
-	ev.due_tick = due;
-	ev.kind = EventKind::GATE_ARRIVAL;
-	ev.gate = gate->id;
 	ev.trajectory_version = ship.traj_version;
 	add_event(ev);
 }
@@ -1933,6 +1835,22 @@ bool WorldSimulation::complete_arrival(Ship &ship, int64_t tick) {
 	Well *dest_well = find_well(ship.to_well);
 	Gate *dest_gate = find_gate(ship.to_gate);
 	if (!dest_well || !dest_gate || dest_gate->well != ship.to_well) {
+		const auto suspend_arrival = [&]() {
+			ship.transit_waiting = false;
+			ship.transit_suspended = true;
+			_arrival_waiting.erase(ship.id);
+			WorldEvent notice;
+			notice.tick = tick;
+			notice.kind = Notice::JUMP_SUSPENDED;
+			notice.ship = ship.id;
+			notice.well = ship.to_well;
+			notice.gate = ship.to_gate;
+			notice.order = ship.order.id;
+			notice.other = ship.order.task_id;
+			notice.amount = ship.arrive_tick;
+			emit(notice);
+			return false;
+		};
 		Gate *fb_gate = ship.fallback_gate != NO_ID ? find_gate(ship.fallback_gate) : nullptr;
 		if (fb_gate && ship.fallback_well != NO_ID && _wells.find(ship.fallback_well) != _wells.end() &&
 			fb_gate->well == ship.fallback_well) {
@@ -1941,38 +1859,12 @@ bool WorldSimulation::complete_arrival(Ship &ship, int64_t tick) {
 			ship.fallback_well = NO_ID;
 			ship.fallback_gate = NO_ID;
 		} else {
-			ship.transit_waiting = false;
-			ship.transit_suspended = true;
-			_arrival_waiting.erase(ship.id);
-			WorldEvent notice;
-			notice.tick = tick;
-			notice.kind = Notice::JUMP_SUSPENDED;
-			notice.ship = ship.id;
-			notice.well = ship.to_well;
-			notice.gate = ship.to_gate;
-			notice.order = ship.order.id;
-			notice.other = ship.order.task_id;
-			notice.amount = ship.arrive_tick;
-			emit(notice);
-			return false;
+			return suspend_arrival();
 		}
 		dest_well = find_well(ship.to_well);
 		dest_gate = find_gate(ship.to_gate);
 		if (!dest_well || !dest_gate) {
-			ship.transit_waiting = false;
-			ship.transit_suspended = true;
-			_arrival_waiting.erase(ship.id);
-			WorldEvent notice;
-			notice.tick = tick;
-			notice.kind = Notice::JUMP_SUSPENDED;
-			notice.ship = ship.id;
-			notice.well = ship.to_well;
-			notice.gate = ship.to_gate;
-			notice.order = ship.order.id;
-			notice.other = ship.order.task_id;
-			notice.amount = ship.arrive_tick;
-			emit(notice);
-			return false;
+			return suspend_arrival();
 		}
 	}
 	const int32_t used = _arrivals_this_step[ship.to_well];
@@ -2570,33 +2462,60 @@ void WorldSimulation::step_world() {
 // 只读查询
 // ---------------------------------------------------------------------------
 
+// 两种查询都从同一时刻的舰船状态取值；跃迁舰沿用视图默认的 L4 和零位姿。
+template <typename View> void WorldSimulation::sample_ship(const Ship &ship, View &out) const {
+	out = View{};
+	out.id = ship.id;
+	out.org = ship.org;
+	out.loc = ship.loc;
+	out.station = ship.station;
+	out.well = ship.well;
+	out.pilot = ship.pilot;
+	out.order_phase = ship.order.phase;
+	out.dest_station = ship.order.dest_station;
+	out.dest_well = ship.order.dest_well;
+	out.arrive_tick = ship.arrive_tick;
+	out.trajectory_valid = ship.traj_valid;
+	out.trajectory_end_tick = ship.traj_end_tick;
+	if (ship.loc == LocationKind::FLYING) {
+		if (const Well *well = find_well(ship.well)) {
+			out.layer = static_cast<int32_t>(well->layer);
+		}
+		const Position pos = ship_position_at(ship, _now);
+		out.x = pos.x;
+		out.y = pos.y;
+		if (!ship.traj_valid) {
+			out.vx = ship.vx;
+			out.vy = ship.vy;
+		} else if (ship.traj_end_tick < 0 || _now < ship.traj_end_tick) {
+			out.vx = ship.traj_vx;
+			out.vy = ship.traj_vy;
+		}
+	} else if (ship.loc == LocationKind::BERTH) {
+		if (const Station *st = find_station(ship.station)) {
+			out.x = st->x;
+			out.y = st->y;
+		}
+	}
+}
+
 bool WorldSimulation::get_ship(Id ship_id, ShipView &out) const {
 	const Ship *ship = find_ship(ship_id);
 	if (!ship) {
 		return false;
 	}
-	out = ShipView{};
-	out.id = ship->id;
-	out.org = ship->org;
-	out.loc = ship->loc;
-	out.station = ship->station;
+	sample_ship(*ship, out);
 	out.berth = ship->berth;
-	out.well = ship->well;
 	out.from_well = ship->from_well;
 	out.to_well = ship->to_well;
 	out.from_gate = ship->from_gate;
 	out.to_gate = ship->to_gate;
 	out.depart_tick = ship->depart_tick;
-	out.arrive_tick = ship->arrive_tick;
 	out.transit_waiting = ship->transit_waiting;
 	out.transit_suspended = ship->transit_suspended;
 	out.arrival_hold_steps = ship->arrival_hold_steps;
-	out.pilot = ship->pilot;
 	out.order_id = ship->order.id;
-	out.order_phase = ship->order.phase;
-	out.dest_station = ship->order.dest_station;
 	out.fallback_station = ship->order.fallback_station;
-	out.dest_well = ship->order.dest_well;
 	out.gate = ship->order.gate;
 	out.task_id = ship->order.task_id;
 	out.blocked = ship->order.blocked;
@@ -2605,8 +2524,6 @@ bool WorldSimulation::get_ship(Id ship_id, ShipView &out) const {
 	out.order_version = ship->order_version;
 	out.action_seq = ship->action_seq;
 	out.trajectory_version = ship->traj_version;
-	out.trajectory_valid = ship->traj_valid;
-	out.trajectory_end_tick = ship->traj_end_tick;
 	out.profile.org = ship->org;
 	out.profile.cruise_speed = ship->cruise_speed;
 	out.profile.sensor_range = ship->sensor_range;
@@ -2621,25 +2538,6 @@ bool WorldSimulation::get_ship(Id ship_id, ShipView &out) const {
 	out.profile.heat_cool_per_sec = ship->heat_cool_per_sec;
 	out.profile.jump_range_hops = ship->jump_range_hops;
 	out.profile.cargo_ready = ship->cargo_ready;
-	out.layer = 4;
-	if (ship->loc == LocationKind::FLYING) {
-		if (const Well *well = find_well(ship->well)) {
-			out.layer = static_cast<int32_t>(well->layer);
-		}
-		const Position pos = ship_position_at(*ship, _now);
-		const bool moving = ship->traj_valid && (ship->traj_end_tick < 0 || _now < ship->traj_end_tick);
-		out.x = pos.x;
-		out.y = pos.y;
-		out.vx = ship->traj_valid ? (moving ? ship->traj_vx : 0.0) : ship->vx;
-		out.vy = ship->traj_valid ? (moving ? ship->traj_vy : 0.0) : ship->vy;
-	} else if (ship->loc == LocationKind::BERTH) {
-		if (const Station *st = find_station(ship->station)) {
-			out.x = st->x;
-			out.y = st->y;
-		}
-		out.vx = 0.0;
-		out.vy = 0.0;
-	}
 	return true;
 }
 
@@ -2648,19 +2546,7 @@ bool WorldSimulation::get_ship_dense(Id ship_id, ShipDense &out) const {
 	if (!ship) {
 		return false;
 	}
-	out = ShipDense{};
-	out.id = ship->id;
-	out.org = ship->org;
-	out.loc = ship->loc;
-	out.well = ship->well;
-	out.station = ship->station;
-	out.order_phase = ship->order.phase;
-	out.dest_station = ship->order.dest_station;
-	out.dest_well = ship->order.dest_well;
-	out.pilot = ship->pilot;
-	out.arrive_tick = ship->arrive_tick;
-	out.trajectory_end_tick = ship->traj_end_tick;
-	out.trajectory_valid = ship->traj_valid;
+	sample_ship(*ship, out);
 	out.cruise_speed = ship->cruise_speed;
 	out.sensor_range = ship->sensor_range;
 	out.weapon_reach = ship->weapon_reach;
@@ -2670,23 +2556,6 @@ bool WorldSimulation::get_ship_dense(Id ship_id, ShipDense &out) const {
 	out.heat_max = ship->heat_max;
 	out.heat = effective_heat(*ship, _now);
 	out.cargo_ready = ship->cargo_ready;
-	out.layer = 4;
-	if (ship->loc == LocationKind::FLYING) {
-		if (const Well *well = find_well(ship->well)) {
-			out.layer = static_cast<int32_t>(well->layer);
-		}
-		const Position pos = ship_position_at(*ship, _now);
-		const bool moving = ship->traj_valid && (ship->traj_end_tick < 0 || _now < ship->traj_end_tick);
-		out.x = pos.x;
-		out.y = pos.y;
-		out.vx = ship->traj_valid ? (moving ? ship->traj_vx : 0.0) : ship->vx;
-		out.vy = ship->traj_valid ? (moving ? ship->traj_vy : 0.0) : ship->vy;
-	} else if (ship->loc == LocationKind::BERTH) {
-		if (const Station *st = find_station(ship->station)) {
-			out.x = st->x;
-			out.y = st->y;
-		}
-	}
 	return true;
 }
 

@@ -166,6 +166,13 @@ func _test_rest_conflict_death() -> void:
 	check(convoy.phase == ConvoyState.Phase.DOCKED and convoy.trip == trip0 and s.ledger.sequence == ledger0,
 		"船长休息时派单被拒绝（不扣航费、不占航次）")
 	check(convoy.status == "船长不在岗", "拒绝原因写入商船状态")
+	var resting := RpgSaveStore.from_snapshot(RpgSaveStore.snapshot(s).data)
+	check(resting.ok, "休息中的船长可存读档")
+	if resting.ok:
+		var copy: UniverseState = resting.state
+		copy.advance_time(1.0)
+		check(copy.world.person_info("xiaohu").busy and copy.world.ship_info_for("convoy:express1").pilot == 0,
+			"读档复核船长任职不打断休息或补上替班员")
 	# 2) 提前召回：返船任驾驶，旧休息日程到期不得再次触发。
 	s.advance_time(1.0)
 	check(s.world.recall_person(s, "xiaohu", "convoy:express1", true), "40 秒前提前召回船长返船")
@@ -223,6 +230,8 @@ func _test_rest_conflict_death() -> void:
 	check(s.world.ship_native_id("convoy:express1") > 0 and s.world.ship_native_id("convoy:express1") != dead_ship_id,
 		"重建船取得新原生舰 ID，不重用已毁 ID")
 	check(not s.world.ship_info_for("convoy:express1").is_empty(), "重建后的商船重新登记进原生世界")
+	check(s.world.person_info("xiaohu").kind == "well_entity" and s.world.ship_info_for("convoy:express1").pilot > 0
+		and s.world.ship_info_for("convoy:express1").pilot != s.world.person_native_id("xiaohu"), "重建船另配驾驶员，救生舱保留原位")
 
 
 func _test_load_mid_transit() -> void:
@@ -246,6 +255,10 @@ func _test_load_mid_transit() -> void:
 	var frames := _advance_until(s, func() -> bool:
 		return String(s.world.ship_info_for("convoy:express1").get("location", "")) == "transit", 6000)
 	check(frames < 6000, "商船进入跃迁航道")
+	var before_attack := s.ledger.sequence
+	check(not s.world.report_ship_destroyed(s, "convoy:express1") and s.ledger.sequence == before_attack
+		and convoy.phase == ConvoyState.Phase.JUMPING and s.world.manages_convoy(convoy.id),
+		"航道中拒绝击毁且不结算损失、不移除商船")
 	var q_before := _transit_query(s, "xiaohu")
 	check(bool(q_before.get("ok", false)) and q_before.get("location_kind", "") == "transit", "存档前船长在航道中")
 	var saved := RpgSaveStore.snapshot(s)
@@ -282,6 +295,76 @@ func _test_load_mid_transit() -> void:
 	var q_after2 := _transit_query(s2, "xiaohu")
 	check(bool(q_after2.get("ok", false)) and q_after2.get("location_kind", "") == "berth"
 		and q_after2.get("station", &"") == dest_station, "读档续跑后船长随船到达目的站")
+	convoy2.captain = ""
+	s2.people.xiaohu.vessel = ""
+	s2.advance_time(1.0 / 60.0)
+	var former: Dictionary = s2.world.person_info("xiaohu")
+	check(former.kind == "station" and former.station == s2.world._station_int(dest_well, dest_station),
+		"读档后船长离职，在当前外站下船")
+	var replacement: int = s2.world.pilot_native_id("convoy:express1")
+	check(replacement > 0 and replacement != s2.world.person_native_id("xiaohu")
+		and s2.world.can_dispatch_convoy(s2, convoy2), "离职后补上专用驾驶员，商船可继续派单")
+	s2.people.xiaohu.vessel = "express1"
+	s2.advance_time(1.0 / 60.0)
+	check(s2.world.person_info("xiaohu").ship == s2.world.ship_native_id("convoy:express1")
+		and s2.world.ship_info_for("convoy:express1").pilot == replacement, "重新挂靠为乘员不占用驾驶席")
+	convoy2.captain = "xiaohu"
+	s2.advance_time(1.0 / 60.0)
+	check(s2.world.ship_info_for("convoy:express1").pilot == s2.world.person_native_id("xiaohu")
+		and s2.world.native_simulation().person_info(replacement).station == former.station, "同船晋升时替班员留在当前站")
+	convoy2.captain = ""
+	s2.advance_time(1.0 / 60.0)
+	check(s2.world.ship_info_for("convoy:express1").pilot == replacement
+		and s2.world.person_info("xiaohu").ship == s2.world.ship_native_id("convoy:express1"), "同船卸任后保留乘员身份并复用替班员")
+
+
+func _test_pending_crew() -> void:
+	var s := UniverseState.create_new()
+	var c := _prepare(s)
+	var dest := _pick_transfer_dest(s, c.well, c.company)
+	_configure_markets(s, c.station, dest.first, c)
+	c.planned_destination = dest.well
+	c.planned_station = dest.first
+	s.economy.fleet.dispatch(s, c)
+	check(_advance_until(s, func() -> bool: return c.phase == ConvoyState.Phase.JUMPING, 6000) < 6000, "换岗前进入航道")
+	var pilot: int = s.world.person_native_id("xiaohu")
+	c.captain = ""
+	s.people.xiaohu.vessel = ""
+	s.advance_time(1.0)
+	check(s.world.ship_info_for("convoy:express1").pilot == pilot and s.world.person_info("xiaohu").station == 0,
+		"航道中离职不撤走驾驶员")
+	_advance_until(s, func() -> bool: return c.phase == ConvoyState.Phase.DOCKED, 6000)
+	s.advance_time(1.0 / 60.0)
+	check(s.world.person_info("xiaohu").station == s.world._station_for(dest.first)
+		and s.world.person_info("xiaohu").kind == "station" and s.world.can_dispatch_convoy(s, c), "原航次到站后完成离职和交班")
+	var passenger := "administration_qiming_civil"
+	s.people[passenger].vessel = "express1"
+	s.advance_time(1.0 / 60.0)
+	check(s.world.person_info(passenger).station == s.world._station_for(&"qiming_station"), "异站挂靠不传送")
+	_configure_markets(s, dest.first, &"qiming_station", c)
+	c.planned_destination = &"qiming_hub"
+	c.planned_station = &"qiming_station"
+	s.economy.fleet.dispatch(s, c)
+	_advance_until(s, func() -> bool: return c.phase == ConvoyState.Phase.DOCKED, 6000)
+	s.advance_time(1.0 / 60.0)
+	check(s.world.person_info(passenger).ship == s.world.ship_native_id("convoy:express1"), "回到同一泊位后完成待处理的挂靠")
+
+
+func _test_migrating_passenger() -> void:
+	var s := UniverseState.create_new()
+	var c := _prepare(s)
+	var passenger := "administration_qiming_civil"
+	s.people[passenger].vessel = "express1"
+	var dest := _pick_transfer_dest(s, c.well, c.company)
+	_configure_markets(s, c.station, dest.first, c)
+	c.planned_destination = dest.well
+	c.planned_station = dest.first
+	s.economy.fleet.dispatch(s, c)
+	check(s.world.setup(s, true) and not s.world.manages_convoy(c.id), "迁移保留原航段")
+	for i in int(2 * ConvoyState.LEG + ConvoyState.JUMP_SECONDS): s.advance_time(1.0)
+	var ship: Dictionary = s.world.ship_info_for("convoy:express1")
+	check(not ship.is_empty() and ship.pilot == s.world.person_native_id("xiaohu")
+		and s.world.person_info(passenger).ship == ship.id, "旧船首次靠泊，船长和挂靠乘员均进入原生名册")
 
 
 func _test_defense_mapping_and_orders() -> void:
@@ -373,6 +456,8 @@ func _run() -> void:
 	_test_transfer_and_same_well()
 	_test_rest_conflict_death()
 	_test_load_mid_transit()
+	_test_pending_crew()
+	_test_migrating_passenger()
 	_test_defense_mapping_and_orders()
 	_test_person_initial_positions()
 	done("world_runtime_lifecycle")

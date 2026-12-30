@@ -489,9 +489,8 @@ void NativeWorldSimulation::_bind_methods() {
 						 &NativeWorldSimulation::set_trajectory_to);
 	ClassDB::bind_method(D_METHOD("set_ship_pose", "token", "ship_id", "x", "y", "vx", "vy"),
 						 &NativeWorldSimulation::set_ship_pose);
-	ClassDB::bind_method(
-		D_METHOD("set_ship_poses_batch", "token", "ship_ids", "xs", "ys", "vxs", "vys"),
-		&NativeWorldSimulation::set_ship_poses_batch);
+	ClassDB::bind_method(D_METHOD("set_ship_poses_batch", "token", "ship_ids", "xs", "ys", "vxs", "vys"),
+						 &NativeWorldSimulation::set_ship_poses_batch);
 	ClassDB::bind_method(D_METHOD("apply_ship_damage", "token", "ship_id", "shield_damage", "heat_gain"),
 						 &NativeWorldSimulation::apply_ship_damage);
 	ClassDB::bind_method(D_METHOD("next_random", "token", "ship_id", "purpose"), &NativeWorldSimulation::next_random);
@@ -515,6 +514,7 @@ void NativeWorldSimulation::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_well_danger", "token", "well_id", "danger"),
 						 &NativeWorldSimulation::set_well_danger);
 	ClassDB::bind_method(D_METHOD("is_hostile", "org_a", "org_b"), &NativeWorldSimulation::is_hostile);
+	ClassDB::bind_method(D_METHOD("hostile_pairs"), &NativeWorldSimulation::hostile_pairs);
 
 	ClassDB::bind_method(
 		D_METHOD("order_move_to_station", "token", "ship_id", "station_id", "task_id", "fallback_station"),
@@ -532,8 +532,8 @@ void NativeWorldSimulation::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("ship_info", "ship_id"), &NativeWorldSimulation::ship_info);
 	ClassDB::bind_method(D_METHOD("ships_dense", "ship_ids"), &NativeWorldSimulation::ships_dense);
 	ClassDB::bind_method(D_METHOD("ships_motion_dense", "ship_ids"), &NativeWorldSimulation::ships_motion_dense);
-	ClassDB::bind_method(D_METHOD("well_ships_dense", "well_id", "max_layer"),
-						 &NativeWorldSimulation::well_ships_dense, int64_t(3));
+	ClassDB::bind_method(D_METHOD("well_ships_dense", "well_id", "max_layer"), &NativeWorldSimulation::well_ships_dense,
+						 int64_t(3));
 	ClassDB::bind_method(D_METHOD("active_well_org_pairs"), &NativeWorldSimulation::active_well_org_pairs);
 	ClassDB::bind_method(D_METHOD("person_info", "person_id"), &NativeWorldSimulation::person_info);
 	ClassDB::bind_method(D_METHOD("well_info", "well_id"), &NativeWorldSimulation::well_info);
@@ -648,7 +648,13 @@ bool NativeWorldSimulation::configure(int64_t seed, const Dictionary &options) {
 		_error = error;
 		return false;
 	}
-	const bool ok = _core.configure(static_cast<uint64_t>(seed), opt);
+	int64_t initial_tick = 0;
+	if (!opt_int(options, "initial_tick", initial_tick)) {
+		_status = static_cast<int32_t>(world::Status::INVALID_ARGUMENT);
+		_error = "invalid_initial_tick";
+		return false;
+	}
+	const bool ok = _core.configure(static_cast<uint64_t>(seed), opt, initial_tick);
 	sync_from_core();
 	return ok;
 }
@@ -1249,6 +1255,16 @@ int32_t NativeWorldSimulation::set_well_danger(int64_t token, int64_t well_id, b
 
 bool NativeWorldSimulation::is_hostile(int64_t org_a, int64_t org_b) const {
 	return _core.is_hostile(to_id(org_a), to_id(org_b));
+}
+
+PackedInt64Array NativeWorldSimulation::hostile_pairs() const {
+	// 相邻两个 ID 为一对，按原生集合顺序返回，不依赖快照文本格式。
+	PackedInt64Array ids;
+	for (const auto &pair : _core.hostile_pairs()) {
+		ids.push_back(from_id(pair.first));
+		ids.push_back(from_id(pair.second));
+	}
+	return ids;
 }
 
 int32_t NativeWorldSimulation::order_move_to_station(int64_t token, int64_t ship_id, int64_t station_id,

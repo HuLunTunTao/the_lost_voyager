@@ -120,49 +120,27 @@ func reset() -> void:
 
 
 func save_game(path := RpgSaveStore.SLOT) -> Dictionary:
-	return _save_to_path(path, {})
+	return _save_current(RpgSaveStore.write.bind(path))
 
 
 func save_manual_slot(index: int) -> Dictionary:
-	if not state: return {"ok":false,"reason":"没有正在游玩的会话"}
-	var scene := get_tree().current_scene
-	if not (scene is GravityWellGround or scene is StationInterior):
-		return {"ok":false,"reason":"请在 RPG 航行或停靠时保存"}
-	var previous := state.saved_flight
-	if scene is GravityWellGround:
-		var flight := (scene as GravityWellGround).capture_save_position()
-		if flight.is_empty(): return {"ok":false,"reason":"等待本次航行或救援完成后保存"}
-		state.saved_flight = flight
-	else:
-		state.saved_flight = {}
-	var result := RpgSaveSlotCatalog.save_manual(state, index)
-	state.saved_flight = previous
-	return result
+	return _save_current(RpgSaveSlotCatalog.save_manual.bind(index))
 
 
 func autosave(reason: String, defer_thumbnail := true) -> Dictionary:
-	if not state: return {"ok":false,"reason":"没有正在游玩的会话"}
-	var scene := get_tree().current_scene
-	if not (scene is GravityWellGround or scene is StationInterior):
-		return {"ok":false,"reason":"当前场景不能自动存档"}
-	var previous := state.saved_flight
-	if scene is GravityWellGround:
-		var flight := (scene as GravityWellGround).capture_save_position()
-		if flight.is_empty(): return {"ok":false,"reason":"当前航行状态尚不能保存"}
-		state.saved_flight = flight
-	else:
-		state.saved_flight = {}
-	var result := RpgSaveSlotCatalog.save_auto(state, reason)
-	state.saved_flight = previous
+	var result := _save_current(RpgSaveSlotCatalog.save_auto.bind(reason), true)
 	if result.ok and defer_thumbnail:
 		capture_autosave_thumbnail(String(result.slot_id))
 	return result
 
 
 func _autosave_after_scene(reason: String) -> void:
-	# 场景切换在帧末才发布 current_scene；等新场景就绪后再捕获位置与缩略图。
+	# 等新场景完成初始化；下一帧若已切走或读入另一局，丢弃原请求。
+	var expected := state
+	await get_tree().scene_changed
+	var scene := get_tree().current_scene
 	await get_tree().process_frame
-	if not is_inside_tree(): return
+	if not is_inside_tree() or state != expected or not is_instance_valid(scene) or get_tree().current_scene != scene: return
 	var result := autosave(reason)
 	if not result.ok:
 		push_warning("自动存档失败（%s）：%s" % [reason, result.reason])
@@ -205,20 +183,21 @@ func capture_slot_thumbnail(slot_id: String) -> void:
 	_save_thumbnail(slot_id)
 
 
-func _save_to_path(path: String, metadata: Dictionary) -> Dictionary:
+func _save_current(write: Callable, automatic := false) -> Dictionary:
 	if not state: return {"ok":false,"reason":"没有正在游玩的会话"}
 	var scene := get_tree().current_scene
-	if not (scene is GravityWellGround or scene is StationInterior):
-		return {"ok":false,"reason":"请在 RPG 航行或停靠时保存"}
-	var previous := state.saved_flight
+	if not (scene is GravityWellGround or scene is StationInterior) or scene._state != state:
+		return {"ok":false,"reason":"当前场景不能自动存档" if automatic else "请在 RPG 航行或停靠时保存"}
+	var session := state
+	var flight := {}
 	if scene is GravityWellGround:
-		var flight := (scene as GravityWellGround).capture_save_position()
-		if flight.is_empty(): return {"ok":false,"reason":"等待本次航行或救援完成后保存"}
-		state.saved_flight = flight
-	else:
-		state.saved_flight = {}
-	var result := RpgSaveStore.write(state,path,metadata)
-	state.saved_flight = previous
+		flight = (scene as GravityWellGround).capture_save_position()
+		if flight.is_empty():
+			return {"ok":false,"reason":"当前航行状态尚不能保存" if automatic else "等待本次航行或救援完成后保存"}
+	var previous := session.saved_flight
+	session.saved_flight = flight
+	var result: Dictionary = write.call(session)
+	session.saved_flight = previous
 	return result
 
 
@@ -230,12 +209,16 @@ func load_slot(slot_id: String) -> Dictionary:
 	return _enter_loaded_state(RpgSaveSlotCatalog.read_slot(slot_id))
 
 
+## 驻港开局和续档也要推进无人井的物理航段，不能等玩家第一次离港才建立战场。
+func _activate_world(universe: UniverseState) -> void:
+	universe.world.enable_convoy_authority(true)
+	RpgBattleService.of(universe).externally_driven = true
+
+
 ## 先换会话再换场景：站内和井下场景都在 _ready 里读 RpgSession.state。
 func _enter_loaded_state(result: Dictionary) -> Dictionary:
 	if not result.ok: return result
 	var next: UniverseState = result.state
-	if next.world != null and next.world.has_method("enable_convoy_authority"):
-		next.world.enable_convoy_authority(true)
 	var dock := next.get_station(next.docked_station_id)
 	var previous_state := state
 	state = next
@@ -245,6 +228,7 @@ func _enter_loaded_state(result: Dictionary) -> Dictionary:
 		state = previous_state
 		SceneManager.cancel_presented_change()
 		return {"ok":false,"reason":"无法载入保存地点；当前游戏未更改"}
+	_activate_world(next)
 	if dock and dock.walkable:
 		var kicker := "恢复备份" if result.get("recovered",false) else (
 			"升级并读取存档" if result.get("migrated_from",0)>0 else "读取存档")
@@ -259,13 +243,12 @@ func start_new_session(start_docked: bool = true) -> void:
 	# 先把黑幕交到屏幕上，新局的商品、市场和配装构建才不会卡在开始页。
 	SceneManager.begin_presented_change()
 	var next := UniverseState.create_new()
-	if next.world != null and next.world.has_method("enable_convoy_authority"):
-		next.world.enable_convoy_authority(true)
 	var result := SceneManager.change_scene("station_interior") if start_docked else SceneManager.change_world_scene(next.current_well_id,next)
 	if result != OK:
 		SceneManager.cancel_presented_change()
 		push_error("无法打开新游戏场景: %s" % error_string(result))
 		return
+	_activate_world(next)
 	if start_docked:
 		next.docked_station_id = &"qiming_station"
 	else:

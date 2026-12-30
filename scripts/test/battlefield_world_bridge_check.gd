@@ -609,10 +609,17 @@ func _check_truce_blocks_l3_contact_wake() -> void:
 	if not bool(crew.get("ok", false)):
 		return
 	var pirate_org := StringName(crew.get("org_id", &""))
+	s.advance_time(1.0 / 60.0)
+	_Assert_keep(sim.is_hostile(RpgWorldRuntime._org_id(pirate_org), RpgWorldRuntime._org_id(guard_org)),
+		"停战用例：恢复前双方应已敌对")
+	_Assert_keep(s.world.restore(s, s.world.snapshot()), "停战用例：恢复交战中的原生世界")
+	sim = s.world.native_simulation()
+	token = s.world.writer_token()
+	var actors: Array = s.world.well_managed_facts(well, 3).get("actors", [])
+	_Assert_keep(actors.has(pirate_org) and actors.has(guard_org), "恢复后在航名册保留组织归属")
 	var truce_id: int = defense.set_truce(s, pirate_org, guard_org, well, -1, -1, "fixture")
 	_Assert_keep(truce_id > 0, "停战用例：写入停战关系失败")
-	for i in 2:
-		s.advance_time(1.0 / 60.0)
+	s.advance_time(1.0 / 60.0)
 	var rel: Dictionary = defense.relation_check(s, "attack", pirate_org, guard_org, well, {"target_class": &"merchant"})
 	_Assert_keep(bool(rel.get("prohibition", false)) and StringName(rel.get("basis", &"")) == &"truce", "停战关系判定未生效：%s" % str(rel))
 	_Assert_keep(not bool(sim.is_hostile(int(RpgWorldRuntime._org_id(pirate_org)), int(RpgWorldRuntime._org_id(guard_org)))),

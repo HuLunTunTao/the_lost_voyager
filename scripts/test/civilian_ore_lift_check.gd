@@ -17,10 +17,13 @@ func _run() -> void:
 		"guards":
 			_guards()
 			_tender_precedence()
-		"write": await _save_held()
+		"write":
+			_check_migration()
+			await _save_held()
+		"native": await _save_held()
 		"resume": await _resume_held()
 		"done": await _done_paid()
-		_: check(false,"选择 natural/guards/write/resume/done")
+		_: check(false,"选择 natural/guards/write/native/resume/done")
 	if current_scene: current_scene.queue_free()
 	await process_frame
 	done("civilian_ore_lift/"+stage)
@@ -165,23 +168,62 @@ func _tender_precedence() -> void:
 		and ship.destination_station==CivilianSupply.YARD and ship.forecast.get("civil_lift",&"")!=PROGRAM,
 		"已有公采的真实派单优先；补矿试点不抢占")
 
-func _save_held() -> void:
+func _check_migration() -> void:
 	var old_path := OS.get_environment("VOYAGER_AUTHENTIC_V10")
 	var digest := FileAccess.get_sha256(old_path)
 	var old := RpgSaveStore.read(old_path)
-	check(old.ok and old.get("migrated_from",0)==10 and FileAccess.get_sha256(old_path)==digest,"第十轮真实 v10 文件迁移但原档不改写")
+	check(old.ok and old.get("migrated_from",0)==10 and FileAccess.get_sha256(old_path)==digest,"第十轮真实 v10 文件迁移但原档不改写 "+str(old.get("reason","")))
 	if old.ok:
 		var old_state: UniverseState = old.state
 		check(old_state.supply.yard.stage==IndustryOrder.Stage.BUILDING and not old_state.supply.commissioned_for.is_empty()
 			and not old_state.economy.fleet.ships[VESSEL].forecast.has("civil_lift"),
 			"旧档未验收委托和原船保留，没有为旧船伪造通勤任务")
+		_check_old_voyages(old_state)
+
+func _check_old_voyages(s: UniverseState) -> void:
+	var tick := s.absolute_tick()
+	check(s.world.native_simulation().now()==tick and s.trade_policy.tick()==tick and s.defense.tick==tick,
+		"旧世界从存档时钟初始化，不回演历史")
+	var underway := {}
+	for c: ConvoyState in s.economy.fleet.ships.values():
+		if c.airborne() or c.phase == ConvoyState.Phase.JUMPING:
+			underway[c.id] = [c.trip, c.phase, c.remaining, c.quantity, c.fee, c.destination_station]
+	var upgraded := "user://upgraded_v10.sav"
+	s.world.enable_convoy_authority()
+	var written := RpgSaveStore.write(s, upgraded)
+	var loaded := RpgSaveStore.read(upgraded)
+	check(written.ok and loaded.ok and loaded.migrated_from==0 and not underway.is_empty(),
+		"有在途货物的旧档可按当前格式重写读回 "+str(written.get("reason","")))
+	if not written.ok or not loaded.ok: return
+	var resumed: UniverseState = loaded.state
+	check(resumed.ledger.balances==s.ledger.balances and resumed.ledger.sequence==s.ledger.sequence,
+		"迁移重写不改变托管、账户和流水")
+	for id in underway:
+		var c: ConvoyState = resumed.economy.fleet.ships[id]
+		check(underway[id]==[c.trip, c.phase, c.remaining, c.quantity, c.fee, c.destination_station]
+			and not resumed.world.manages_convoy(id), "保留未完成航段及货物："+String(id))
+	for second in int(2 * ConvoyState.LEG + ConvoyState.JUMP_SECONDS): resumed.advance_time(1.0)
+	for id in underway:
+		var c: ConvoyState = resumed.economy.fleet.ships[id]
+		var original: Array = underway[id]
+		var rows := c.history.filter(func(row: Dictionary) -> bool: return row.trip == original[0])
+		check(rows.size()==1 and rows[0].qty==original[3] and rows[0].fee==original[4]
+			and rows[0].to_station==original[5] and resumed.world.manages_convoy(id),
+			"旧航次只结算一次，靠泊后由原生世界接管："+String(id))
+	check(same_accounts(resumed) and RpgSaveValidation.check(resumed).is_empty(), "接管后总账和在途托管一致")
+
+func _save_held() -> void:
 	RpgSession.start_new_session()
 	await _frames()
 	var s := RpgSession.state
 	var ship: ConvoyState = s.economy.fleet.ships[VESSEL]
 	var mine := s.market_for(M)
 	var on_board := false
-	var departure_second := -1
+	var key := "convoy:" + String(VESSEL)
+	# 待卸验收从实际装矿开始；接矿途中反复遭劫会令准备阶段无法完成。
+	var relations: RpgRelationTable = s.defense.relations
+	var protection: Variant = relations.story_protection.get(OPERATOR)
+	relations.set_story_protection(OPERATOR, true, "待卸验收接矿")
 	for elapsed in 430:
 		var mined0 := s.supply.mined
 		var store0 := mine.stock_of(ORE)
@@ -195,18 +237,21 @@ func _save_held() -> void:
 				if other.trip>int(trips.get(other.id,0)) and other.origin_station==M and other.commodity==ORE:
 					total += other.quantity
 			on_board = true
-			departure_second = s.clock.seconds
 			check(mine.stock_of(ORE)==store0+(s.supply.mined-mined0)-total and ship.destination_station==P
 				and ship.phase==ConvoyState.Phase.OUTBOUND and _escrow(s),
 				"真实起航立刻从灰烬实物库存扣除，还在船上且锁定普通航费")
 			break
+	relations.set_story_protection(OPERATOR, protection != null, str(protection))
 	check(on_board,"不用编辑经济状态自然获得真实在途载矿船")
 	if not on_board: return
-	for sec in 35:
+	var crossed := false
+	for sec in 120:
+		if ship.phase==ConvoyState.Phase.JUMPING and s.world.ship_info_for(key).get("location")=="transit":
+			crossed = true
 		if ship.phase==ConvoyState.Phase.INBOUND: break
 		s.advance_time(1)
-	check(ship.phase==ConvoyState.Phase.INBOUND and ship.well==s.station_well(P)
-		and s.clock.seconds-departure_second==int(ConvoyState.LEG+ConvoyState.JUMP_SECONDS),
+	check(crossed and ship.phase==ConvoyState.Phase.INBOUND and ship.well==s.station_well(P)
+		and s.world.ship_info_for(key).get("location")=="flying",
 		"同船实际经过离港和星门阶段，尚未入港给钱或付税")
 	if ship.phase!=ConvoyState.Phase.INBOUND: return
 	var station := s.get_station(P)
@@ -227,12 +272,14 @@ func _save_held() -> void:
 	check(CivilianOreLift.docking_problem(s,ship)==&"margin","实际到站移动的价格仍需要足够支付本航与空程余量")
 	market.entries[ORE].base_price = base_price
 	station.dockable = false
-	s.advance_time(ship.remaining)
+	for sec in 120:
+		if CivilianOreLift.waiting_for_market(ship): break
+		s.advance_time(1)
 	var paying := _journal(s,String(OPERATOR),ref)
-	check(s.clock.seconds-departure_second==int(2*ConvoyState.LEG+ConvoyState.JUMP_SECONDS)
+	check(s.world.manages_convoy(VESSEL) and s.world.ship_info_for(key).get("location")=="berth"
 		and ship.quantity>=CivilianOreLift.MIN_BATCH and CivilianOreLift.waiting_for_market(ship)
 		and paying.size()==2 and _delivery_record(s,ref).is_empty() and _escrow(s),
-		"真实 30 游戏秒抵达；关闭泊位留货、保留同一航费托管，无出售或场站入库")
+		"原生靠泊后关闭泊位留货、保留同一航费托管，无出售或场站入库")
 	var saved := RpgSession.save_game(HELD)
 	check(saved.ok,"从真实 RPG 会话写入停靠前待卸档："+saved.get("reason",""))
 	if saved.ok:
@@ -263,14 +310,28 @@ func _resume_held() -> void:
 		"相同的早到或重复通知不结算")
 	station.dockable = true
 	check(CivilianOreLift.docking_problem(s,ship).is_empty(),"泊位重新开放后现货条件仍由服务重新核验")
-	s.economy.fleet.arrive(s,ship,ship.trip,ConvoyState.Phase.INBOUND)
+	var price: int = target.entries[ORE].base_price
+	target.entries[ORE].base_price = 1
+	for sec in int(ship.remaining): s.advance_time(1)
+	check(s.world.manages_convoy(VESSEL) and ship.forecast.get("hold")==&"margin" and ship.quantity==n
+		and _delivery_record(s,ref).is_empty() and _escrow(s),"已靠泊的船按期复核行情，亏损时继续待卸")
+	target.entries[ORE].base_price = price
+	# 在秒结算后、周期工厂领料和下一次派单前，核对本次确切入库量。
+	var trip := ship.trip
+	for sec in GameClock.PERIOD - 1: s.advance_time(1)
+	check(ship.quantity==n and ship.trip==trip and _delivery_record(s,ref).is_empty(),"复核周期未到，不能提前交货")
+	initial = target.stock_of(ORE)
+	s.clock.second_elapsed.connect(func() -> void:
+		check(ship.phase==ConvoyState.Phase.DOCKED and ship.station==P and ship.quantity==0 and target.stock_of(ORE)==initial+n,
+			"到期自动卸货时按原货量入库"), CONNECT_ONE_SHOT)
+	s.advance_time(1)
 	var receipt := _delivery_record(s,ref)
-	check(ship.phase==ConvoyState.Phase.DOCKED and ship.station==P and ship.quantity==0 and target.stock_of(ORE)==initial+n
-		and receipt.get("quantity")==n and _journal(s,s.governance.region(s.station_well(P)).treasury,ref).size()==1,
+	check(receipt.get("station")==P and receipt.get("quantity")==n and _journal(s,s.governance.region(s.station_well(P)).treasury,ref).size()==1,
 		"按原货量成交、原航次写一笔地区税，且只给三叉正式码头入库存")
 	seq = s.ledger.sequence
-	s.economy.fleet.arrive(s,ship,ship.trip,ConvoyState.Phase.INBOUND)
-	check(s.ledger.sequence==seq and target.stock_of(ORE)==initial+n and _escrow(s) and same_accounts(s),"后续重复到达无第二次交货及付款")
+	initial = target.stock_of(ORE)
+	s.economy.fleet.arrive(s,ship,trip,ConvoyState.Phase.INBOUND)
+	check(s.ledger.sequence==seq and target.stock_of(ORE)==initial and _escrow(s) and same_accounts(s),"后续重复到达无第二次交货及付款")
 	var saved := RpgSession.save_game(DELIVERED)
 	check(saved.ok,"正式会话再次保存真实完成航次："+saved.get("reason",""))
 
@@ -282,11 +343,12 @@ func _done_paid() -> void:
 	var s := RpgSession.state
 	var ship: ConvoyState = s.economy.fleet.ships[VESSEL]
 	var target := s.market_for(P)
-	var ref := "%s/%d" % [ship.id,ship.trip]
+	var trip := int(ship.history.front().trip)
+	var ref := "%s/%d" % [ship.id,trip]
 	var initial := target.stock_of(ORE)
 	var seq := s.ledger.sequence
 	var charges := _journal(s,s.governance.region(s.station_well(P)).treasury,ref).size()
-	s.economy.fleet.arrive(s,ship,ship.trip,ConvoyState.Phase.INBOUND)
+	s.economy.fleet.arrive(s,ship,trip,ConvoyState.Phase.INBOUND)
 	check(charges==1 and not _delivery_record(s,ref).is_empty() and target.stock_of(ORE)==initial
 		and s.ledger.sequence==seq and _escrow(s),"跨进程后不能重播收入、税和矿货")
 

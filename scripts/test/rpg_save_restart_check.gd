@@ -56,8 +56,12 @@ func _prepared() -> UniverseState:
 	s.economy.fleet.dispatch(s,ship)
 	check(ship.phase==ConvoyState.Phase.OUTBOUND and ship.quantity==6 and s.supply.shipment_ref==str(ship.id)+"/1",
 		"真实下单后带货起航、锁定公共项目")
-	s.advance_time(13.625)
-	check(ship.phase==ConvoyState.Phase.JUMPING and is_equal_approx(s.clock.remainder,0.625),"在跃迁与分数时钟时截取快照")
+	s.advance_time(0.625)
+	for second in 40:
+		s.advance_time(1.0)
+		if ship.phase == ConvoyState.Phase.JUMPING: break
+	check(ship.phase==ConvoyState.Phase.JUMPING and is_equal_approx(s.clock.remainder,0.625)
+		and s.world.ship_info_for("convoy:"+String(ship.id)).location=="transit","在跃迁与分数时钟时截取快照")
 	s.knowledge().favorites.append("well/twin_tide")
 	return s
 
@@ -73,7 +77,8 @@ func _outcome(s: UniverseState, id: StringName) -> Dictionary:
 
 func _complete(s: UniverseState) -> StringName:
 	var co := s.enterprise.company(s,&"isa_000001")
-	advance(s,6)
+	# 让靠泊入账先于下一次周期审议，保留六周期观察窗口。
+	for second in 6 * GameClock.PERIOD: s.advance_time(1.0)
 	check(s.supply.procurement==CivilianSupply.Procurement.FULFILLED and s.governance.region(W).procurement_deliveries==1,
 		"实际抵达后仅一笔采购与一次服务提升")
 	check(co.paid>0 and co.realized>0 and s.tablet.messages.entries.filter(
@@ -175,5 +180,7 @@ func _resume_phase() -> void:
 	incompatible.store_buffer(PackedByteArray([0]).duplicate())
 	for i in 40: incompatible.store_8(0)
 	incompatible.close()
+	var digest := FileAccess.get_sha256(BAD)
 	var rejected := RpgSession.continue_saved_game(BAD)
-	check(not rejected.ok and RpgSession.state==s and s.ledger.sequence==before,"未知版本不替换现场进度，也不覆盖文件")
+	check(not rejected.ok and RpgSession.state==s and s.ledger.sequence==before and FileAccess.get_sha256(BAD)==digest,
+		"未知版本不替换现场进度，也不覆盖文件")

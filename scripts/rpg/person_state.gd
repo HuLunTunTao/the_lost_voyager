@@ -22,7 +22,12 @@ var job := "待聘"
 var employer := ""
 ## 数据角色有资格参与经理遴选；在岗状态另行校验，不自动生成角色。
 var can_manage_enterprise := false
-var vessel := ""
+signal vessel_changed(person_id: String)
+var vessel := "":
+	set(value):
+		if vessel == value: return
+		vessel = value
+		vessel_changed.emit(id)
 var next_review := 0
 var decisions: Array[String] = []
 

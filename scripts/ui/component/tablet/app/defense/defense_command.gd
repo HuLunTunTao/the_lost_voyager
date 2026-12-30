@@ -28,7 +28,6 @@ var _last_draft: Dictionary = {}
 var _government: StringName = &""
 var _garrison_station: StringName = &""
 var _connected := false
-var _net_connected := false
 
 func _ready() -> void:
 	if _connected:
@@ -63,7 +62,6 @@ func _ready() -> void:
 	(%ViewOrg as Button).pressed.connect(_on_view_org)
 	_build_static_choices()
 	_build_tabs()
-	_ensure_net_signals()
 	if _state != null:
 		refresh()
 
@@ -109,7 +107,6 @@ func bind(state: UniverseState, defense: Defense = null, actor: StringName = &"p
 		_defense.setup(state)
 	_selected_ships.clear()
 	_org_id = &""
-	_ensure_net_signals()
 	refresh()
 
 func defense_service() -> Defense:
@@ -769,7 +766,7 @@ func _well_name(well_id: StringName) -> String:
 	return well.display_name if well != null else String(well_id)
 
 func _show_result(action: String, res: Dictionary) -> void:
-	if bool(res.get("queued", false)):
+	if NetGateway.await_receipt(res, _on_net_receipt.bind(action, _org_id, _actor)):
 		_say("%s已提交至权威端（序号 %d，目标版本 %d），等待权威 tick 确认…" % [action, int(res.get("seq", 0)), int(res.get("target_version", -1))])
 		return
 	if bool(res.get("ok", false)):
@@ -786,49 +783,10 @@ func _show_result(action: String, res: Dictionary) -> void:
 	else:
 		_say("%s被拒（%s）：%s" % [action, String(res.get("code", "rejected")), String(res.get("reason", ""))])
 
-## 多人房间：平板写操作统一走 RpgNetGateway（序号 + 目标版本）；回执到达后刷新面板并显示结果。
-func _ensure_net_signals() -> void:
-	if _net_connected:
+func _on_net_receipt(receipt: Dictionary, action: String, org: StringName, actor: StringName) -> void:
+	if not is_inside_tree() or _state == null or _org_id != org or _actor != actor:
 		return
-	var room: Variant = NetGateway.active_room()
-	if room == null:
-		return
-	_net_connected = true
-	if room.has_signal("receipt_received") and not room.receipt_received.is_connected(_on_net_receipt):
-		room.receipt_received.connect(_on_net_receipt)
-
-func _net_action_label(kind: StringName, receipt: Dictionary) -> String:
-	var op := String(receipt.get("result", {}).get("op", "")) if receipt.get("result", {}) is Dictionary else ""
-	match kind:
-		&"military_order":
-			return "下达任务"
-		&"military_order_edit":
-			match op:
-				"append": return "追加任务段"
-				"replace": return "替换待执行段"
-				"reorder": return "重排待执行段"
-				"withdraw": return "撤回军令"
-			return "编辑军令"
-		&"garrison_update":
-			return "应用驻防设置"
-		&"garrison_reinforce":
-			return "驻防增援"
-	return "命令"
-
-func _on_net_receipt(receipt: Dictionary) -> void:
-	if not is_inside_tree() or _state == null:
-		return
-	var room: Variant = NetGateway.active_room()
-	if room == null or bool(room.is_client()):
-		return
-	if StringName(receipt.get("operator", &"")) != _actor:
-		return
-	var kind := StringName(receipt.get("kind", &""))
-	if not (kind in [&"military_order", &"military_order_edit", &"garrison_update", &"garrison_reinforce"]):
-		return
-	if bool(receipt.get("pending", false)):
-		return
-	_show_result(_net_action_label(kind, receipt), receipt)
+	_show_result(action, receipt)
 	if bool(receipt.get("ok", false)):
 		refresh()
 		var detail: Dictionary = receipt.get("result", {}) if receipt.get("result", {}) is Dictionary else {}
@@ -847,7 +805,6 @@ func _on_submit() -> void:
 	if not _can_command():
 		_say("公开档案只读：无权下达任务")
 		return
-	_ensure_net_signals()
 	var res: Dictionary = NetGateway.issue_order(_state, _defense, _actor, _org_id, _segments_for_form(), _form_options())
 	_show_result("下达任务", res)
 	if bool(res.get("ok", false)) and not bool(res.get("queued", false)):
@@ -861,16 +818,8 @@ func _on_append() -> void:
 	if order_id <= 0:
 		_say("请先在任务队列中选择一条执行中的军令")
 		return
-	_ensure_net_signals()
-	var res: Dictionary = {}
-	var segments := _segments_for_form()
-	if NetGateway.is_networked():
-		res = NetGateway.edit_order(_state, _defense, _actor, &"append", order_id, {"segments": segments}, _form_options())
-	else:
-		for spec in segments:
-			res = _defense.append_segment(_state, _actor, order_id, spec, _form_options())
-			if not bool(res.get("ok", false)):
-				break
+	var res := NetGateway.edit_order(_state, _defense, _actor, &"append", order_id,
+		{"segments": _segments_for_form()}, _form_options())
 	_show_result("追加任务段", res)
 	if bool(res.get("ok", false)) and not bool(res.get("queued", false)):
 		_selected_ships.clear()
@@ -883,7 +832,6 @@ func _on_replace() -> void:
 	if order_id <= 0 or index < 0:
 		_say("请先选择军令与要替换的待执行段")
 		return
-	_ensure_net_signals()
 	var res: Dictionary = NetGateway.edit_order(_state, _defense, _actor, &"replace", order_id, {"index": index, "segment": _main_spec_from_form()}, _form_options())
 	_show_result("替换待执行段", res)
 	if bool(res.get("ok", false)) and not bool(res.get("queued", false)):
@@ -1040,7 +988,6 @@ func _on_reorder(direction: int) -> void:
 		_say("待执行段已到边界")
 		return
 	var target_index := int(pending[target_pos])
-	_ensure_net_signals()
 	var res: Dictionary = NetGateway.edit_order(_state, _defense, _actor, &"reorder", order_id, {"from_index": current, "to_index": target_index})
 	_show_result("重排待执行段", res)
 	if bool(res.get("ok", false)) and not bool(res.get("queued", false)):
@@ -1063,7 +1010,6 @@ func _on_withdraw() -> void:
 	var options := {}
 	if (%EmergencyWithdraw as CheckBox).button_pressed:
 		options = {"emergency": true, "emergency_until": _defense.tick + 1800, "reason": "面板紧急撤回"}
-	_ensure_net_signals()
 	var res: Dictionary = NetGateway.edit_order(_state, _defense, _actor, &"withdraw", order_id, {}, options)
 	_show_result("撤回军令", res)
 	if bool(res.get("ok", false)) and not bool(res.get("queued", false)):
@@ -1249,7 +1195,6 @@ func _on_requirement_selected() -> void:
 func _on_apply_garrison() -> void:
 	if _garrison_station.is_empty():
 		return
-	_ensure_net_signals()
 	var res: Dictionary = NetGateway.garrison_update(_state, _defense, _actor, _garrison_station, {
 		"min_ships": int((%MinShips as SpinBox).value), "delegate": _selected_meta_id(%DelegateOrg), "priority": (%Priority as OptionButton).selected})
 	_show_result("应用驻防设置", res)
@@ -1284,7 +1229,6 @@ func _on_request_reinforce() -> void:
 	if (_last_draft.get("suggested", []) as Array).is_empty():
 		_say("暂无可用增援舰")
 		return
-	_ensure_net_signals()
 	var res: Dictionary = NetGateway.request_reinforcement(_state, _defense, _actor, _garrison_station,
 		{"ships": _last_draft.suggested})
 	_show_result("驻防增援", res)

@@ -18,7 +18,7 @@ func _run() -> void:
 	done("parts_delivery/"+stage)
 
 func _race() -> void:
-	var yard := await _fresh_parts()
+	var yard := await _fresh_parts(false, true)
 	if not yard: return
 	var s := RpgSession.state
 	var button := yard._supply.get_node("%Contract") as Button
@@ -31,12 +31,16 @@ func _race() -> void:
 	for wait in 65:
 		if not s.supply.shipment_ref.is_empty(): break
 		if s.supply.procurement!=CivilianSupply.Procurement.OPEN: break
+		_offer_parts_carrier(s)
 		advance(s,1)
 	var reserved := s.supply.tender_state(s,&"player")
 	check(not s.supply.shipment_ref.is_empty() and reserved==CivilianSupply.TenderState.RESERVED,
 		"正常 NPC 航线在玩家预览之后取得托管订单，未注入资金或货物")
 	if reserved!=CivilianSupply.TenderState.RESERVED: return
 	var ship_label := s.supply.shipment_ref
+	var vessel: ConvoyState = s.economy.fleet.ships[ship_label.get_slice("/", 0)]
+	check(vessel.quantity == CivilianSupply.CONTRACT_QTY and vessel.commodity == PART and vessel.origin_station == FORGE
+		and vessel.destination_station == YARD and vessel.contract == CivilianSupply.CONTRACT_ID, "承运船已实际装载采购批次并发往双潮")
 	var before := _money(s)
 	check(button.disabled and not ticket._confirm_btn.visible and ticket._empty_label.text.contains("另一运单"),
 		"竞争后停用而不是显示普通现货确认")

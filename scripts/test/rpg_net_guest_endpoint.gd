@@ -469,6 +469,7 @@ func _run_guest() -> void:
 			await process_frame
 		order_id = int(receipt.get("result", {}).get("order_id", 0))
 		check(bool(receipt.get("ok", false)) and StringName(receipt.get("operator", &"")) == op_name and order_id > 0, "guest[%s]: 权威回执 ok，操作者=guest，order_id=#%d" % [operator, order_id])
+		check(guest.room().client_order_version_of(order_id) == 1, "guest[%s]: 本井或跨井签发后可按单令版本 v1 编辑" % operator)
 		if expected_well == &"qiming_hub":
 			t0 = Time.get_ticks_msec()
 			while Time.get_ticks_msec() - t0 < 5000 and not (int(guest.metrics().orders_next_id) == order_id + 1 and int(guest.room().view.ship(&"qiming_guard_b").get("order_id", 0)) == order_id):

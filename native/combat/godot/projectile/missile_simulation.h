@@ -25,9 +25,15 @@ protected:
 	static void _bind_methods();
 
 public:
-	int64_t last_volley() const { return _last_volley; }
-	int64_t detonating_volley() const { return _detonating_volley; }
-	void step_missiles(double delta) { _physics_process(delta); }
+	int64_t last_volley() const {
+		return _last_volley;
+	}
+	int64_t detonating_volley() const {
+		return _detonating_volley;
+	}
+	void step_missiles(double delta) {
+		_physics_process(delta);
+	}
 	bool configure_draw(const godot::Array &meshes);
 	bool launch_volley(godot::Vector2 origin, godot::Vector2 velocity, godot::Object *source, godot::Object *target,
 					   double proximity, int64_t team, int64_t damage, int64_t type);

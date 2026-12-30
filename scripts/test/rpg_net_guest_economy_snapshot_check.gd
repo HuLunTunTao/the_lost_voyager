@@ -85,7 +85,9 @@ func _test_contract_validation() -> void:
 	check(HostSnapshot.validate_port(_port(_base_port_data())).is_empty(), "旧快照缺 guest_ships 仍通过校验")
 	# 3) 结构/操作者/数值/泊位一致性/重复泊位
 	var bad_cases: Array = []
-	var d := _base_port_data()
+	var d: Dictionary
+	var row: Dictionary
+	d = _base_port_data()
 	d["guest_economy"] = []
 	bad_cases.append(["guest_economy 非字典", d])
 	d = _base_port_data()
@@ -94,36 +96,12 @@ func _test_contract_validation() -> void:
 	d = _base_port_data()
 	d["guest_economy"] = {&"Bad Id!": _guest_economy_row()}
 	bad_cases.append(["非法操作者 ID", d])
-	d = _base_port_data()
-	var row := _guest_economy_row()
-	row["wallet"] = -1
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["负钱包", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["wallet"] = 1.5
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["浮点钱包", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["cargo_capacity"] = 0
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["货舱容量 0", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["cargo"] = {"compute_chip": 0}
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["货舱数量 0", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["cargo"] = {"compute_chip": -2}
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["货舱数量负", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["cargo"] = {"bad/item": 1}
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["货舱商品名含斜杠", d])
+	bad_cases.append(["负钱包", _bad_economy("wallet", -1)])
+	bad_cases.append(["浮点钱包", _bad_economy("wallet", 1.5)])
+	bad_cases.append(["货舱容量 0", _bad_economy("cargo_capacity", 0)])
+	bad_cases.append(["货舱数量 0", _bad_economy("cargo", {"compute_chip": 0})])
+	bad_cases.append(["货舱数量负", _bad_economy("cargo", {"compute_chip": -2})])
+	bad_cases.append(["货舱商品名含斜杠", _bad_economy("cargo", {"bad/item": 1})])
 	d = _base_port_data()
 	row = _guest_economy_row()
 	row["docked_station"] = ""
@@ -136,29 +114,13 @@ func _test_contract_validation() -> void:
 	row["berth"] = -1
 	d["guest_economy"] = {&"guest": row}
 	bad_cases.append(["停靠但泊位 -1", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["berth"] = 64
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["泊位越界", d])
+	bad_cases.append(["泊位越界", _bad_economy("berth", 64)])
 	d = _base_port_data()
 	d["guest_economy"] = {&"guest": _guest_economy_row(), &"other": _guest_economy_row()}
 	bad_cases.append(["同站同泊位冲突", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["extra"] = 1
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["来宾经济行未知键", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["token"] = "leak"
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["来宾经济行夹带 token", d])
-	d = _base_port_data()
-	row = _guest_economy_row()
-	row["cargo"] = {"compute_chip": 1, "token": 2}
-	d["guest_economy"] = {&"guest": row}
-	bad_cases.append(["货舱夹带 token 键", d])
+	bad_cases.append(["来宾经济行未知键", _bad_economy("extra", 1)])
+	bad_cases.append(["来宾经济行夹带 token", _bad_economy("token", "leak")])
+	bad_cases.append(["货舱夹带 token 键", _bad_economy("cargo", {"compute_chip": 1, "token": 2})])
 	# 4) market_versions 校验
 	d = _base_port_data()
 	d["market_versions"] = []
@@ -194,146 +156,56 @@ func _test_contract_validation() -> void:
 	d = _base_port_data()
 	d["guest_ships"] = {&"guest_ship": []}
 	bad_cases.append(["舰体行非字典", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["extra"] = 1
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体行未知键", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["operator"] = &"ghost"
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体未知操作者", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["operator"] = &"other"
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体归属不符（other 不拥有 guest_ship）", d])
+	bad_cases.append(["舰体行未知键", _bad_ship("extra", 1)])
+	bad_cases.append(["舰体未知操作者", _bad_ship("operator", &"ghost")])
+	bad_cases.append(["舰体归属不符（other 不拥有 guest_ship）", _bad_ship("operator", &"other")])
 	d = _base_port_data()
 	d["defense"]["operators"][&"guest"]["ships"] = [&"guest_ship", &"guest_ship_2"]
 	row = _guest_ship_row()
 	row["entity_id"] = "guest_ship_2"
 	d["guest_ships"] = {&"guest_ship": _guest_ship_row(), &"guest_ship_2": row}
 	bad_cases.append(["同一操作者多条舰体记录", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["entity_id"] = "other_ship"
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["entity_id 与舰船 ID 不一致", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["well"] = ""
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体井为空", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["name"] = 5
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体名称非字符串", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["team"] = "0"
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体队伍非整数", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["position"] = [1.0, 2.0]
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体位置非 Vector2", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["velocity"] = Vector2(INF, 0.0)
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体速度非有限", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["rotation"] = "0.5"
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体朝向非数字", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["hp"] = -1
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体 HP 负", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["hp"] = 1.5
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体 HP 浮点", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["hp"] = 1000001
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体 HP 越界", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["shield"] = -0.5
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体护盾负", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["since_last_hit"] = -1.0
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体受击计时负", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["cooling_remaining"] = -2.0
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体散热余量负", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["overheated"] = 1
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体过热标志非布尔", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["dead"] = "no"
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体死亡标志非布尔", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["weapons"] = [{}, {}, {}]
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体武器槽数量不符", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["weapons"] = [[], {}, {}, {}]
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体武器槽非字典", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["weapons"] = [{"ammo": 1, "extra": 2}, {}, {}, {}]
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体武器行未知键", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["weapons"] = [{"ammo": -1, "cooldown_left": 0.0, "can_fire": false, "regen_bank": 0.0, "sustain_left": 0.0, "damage_accum": 0.0, "firing_team": -1}, {}, {}, {}]
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体武器弹药负", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["weapons"] = [{"ammo": 1, "cooldown_left": -0.1, "can_fire": false, "regen_bank": 0.0, "sustain_left": 0.0, "damage_accum": 0.0, "firing_team": -1}, {}, {}, {}]
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体武器冷却负", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["weapons"] = [{"ammo": 1, "cooldown_left": 0.0, "can_fire": "yes", "regen_bank": 0.0, "sustain_left": 0.0, "damage_accum": 0.0, "firing_team": -1}, {}, {}, {}]
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体武器可开火非布尔", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["weapons"] = [{"ammo": 1, "cooldown_left": 0.0, "can_fire": false, "regen_bank": 0.0, "sustain_left": 0.0, "damage_accum": 0.0, "firing_team": -2}, {}, {}, {}]
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体武器开火队伍越界", d])
-	d = _base_port_data()
-	row = _guest_ship_row()
-	row["token"] = "leak"
-	d["guest_ships"] = {&"guest_ship": row}
-	bad_cases.append(["舰体行夹带 token 凭据键", d])
+	bad_cases.append(["entity_id 与舰船 ID 不一致", _bad_ship("entity_id", "other_ship")])
+	bad_cases.append(["舰体井为空", _bad_ship("well", "")])
+	bad_cases.append(["舰体名称非字符串", _bad_ship("name", 5)])
+	bad_cases.append(["舰体队伍非整数", _bad_ship("team", "0")])
+	bad_cases.append(["舰体位置非 Vector2", _bad_ship("position", [1.0, 2.0])])
+	bad_cases.append(["舰体速度非有限", _bad_ship("velocity", Vector2(INF, 0.0))])
+	bad_cases.append(["舰体朝向非数字", _bad_ship("rotation", "0.5")])
+	bad_cases.append(["舰体 HP 负", _bad_ship("hp", -1)])
+	bad_cases.append(["舰体 HP 浮点", _bad_ship("hp", 1.5)])
+	bad_cases.append(["舰体 HP 越界", _bad_ship("hp", 1000001)])
+	bad_cases.append(["舰体护盾负", _bad_ship("shield", -0.5)])
+	bad_cases.append(["舰体受击计时负", _bad_ship("since_last_hit", -1.0)])
+	bad_cases.append(["舰体散热余量负", _bad_ship("cooling_remaining", -2.0)])
+	bad_cases.append(["舰体过热标志非布尔", _bad_ship("overheated", 1)])
+	bad_cases.append(["舰体死亡标志非布尔", _bad_ship("dead", "no")])
+	bad_cases.append(["舰体武器槽数量不符", _bad_ship("weapons", [{}, {}, {}])])
+	bad_cases.append(["舰体武器槽非字典", _bad_ship("weapons", [[], {}, {}, {}])])
+	bad_cases.append(["舰体武器行未知键", _bad_ship("weapons", [{"ammo": 1, "extra": 2}, {}, {}, {}])])
+	bad_cases.append(["舰体武器弹药负", _bad_ship("weapons", [{"ammo": -1, "cooldown_left": 0.0, "can_fire": false, "regen_bank": 0.0, "sustain_left": 0.0, "damage_accum": 0.0, "firing_team": -1}, {}, {}, {}])])
+	bad_cases.append(["舰体武器冷却负", _bad_ship("weapons", [{"ammo": 1, "cooldown_left": -0.1, "can_fire": false, "regen_bank": 0.0, "sustain_left": 0.0, "damage_accum": 0.0, "firing_team": -1}, {}, {}, {}])])
+	bad_cases.append(["舰体武器可开火非布尔", _bad_ship("weapons", [{"ammo": 1, "cooldown_left": 0.0, "can_fire": "yes", "regen_bank": 0.0, "sustain_left": 0.0, "damage_accum": 0.0, "firing_team": -1}, {}, {}, {}])])
+	bad_cases.append(["舰体武器开火队伍越界", _bad_ship("weapons", [{"ammo": 1, "cooldown_left": 0.0, "can_fire": false, "regen_bank": 0.0, "sustain_left": 0.0, "damage_accum": 0.0, "firing_team": -2}, {}, {}, {}])])
+	bad_cases.append(["舰体行夹带 token 凭据键", _bad_ship("token", "leak")])
 	for case in bad_cases:
 		var label: String = String(case[0])
 		var err := HostSnapshot.validate_port(_port(case[1]))
 		check(not err.is_empty(), "非法快照被拒绝：" + label + "（%s）" % err)
+
+func _bad_economy(field: String, value: Variant) -> Dictionary:
+	var d := _base_port_data()
+	var row := _guest_economy_row()
+	row[field] = value
+	d["guest_economy"] = {&"guest": row}
+	return d
+
+func _bad_ship(field: String, value: Variant) -> Dictionary:
+	var d := _base_port_data()
+	var row := _guest_ship_row()
+	row[field] = value
+	d["guest_ships"] = {&"guest_ship": row}
+	return d
 
 func _test_port_roundtrip_and_defaults() -> void:
 	var s := UniverseState.create_new()

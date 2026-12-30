@@ -107,24 +107,26 @@ func _first_segment(segments: Variant) -> Dictionary:
 		return segments[0]
 	return {}
 
-func _manager_ship_well() -> StringName:
-	return &""
-
 func command_permission(operator: StringName, command: Dictionary, _session: Variant) -> Dictionary:
 	if defense == null or state == null:
 		return {"ok": false, "code": "no_defense", "reason": "未绑定 UniverseState/RpgDefense"}
 	if not operators.has(operator):
 		return {"ok": false, "code": "forbidden", "reason": "操作者未登记舰队/驻地"}
 	var payload: Dictionary = command.get("payload", {}) if command.get("payload", {}) is Dictionary else {}
-	match StringName(String(command.get("kind", ""))):
+	var kind := StringName(command.get("kind", &""))
+	if kind in [&"military_order", &"military_order_edit"]:
+		if not _has_permission(operator, &"order") or operator == &"system":
+			return {"ok": false, "code": "forbidden", "reason": "无军令权限"}
+		var options: Variant = payload.get("options", {})
+		if not options is Dictionary or options.get("system", false) or options.has("actor"):
+			return {"ok": false, "code": "bad_payload", "reason": "军令选项不能指定系统权限或操作者"}
+	match kind:
 		&"military_order":
-			if not _has_permission(operator, &"order"):
-				return {"ok": false, "code": "forbidden", "reason": "无军令权限"}
 			var org_id := StringName(String(payload.get("org", "")))
 			var seg := _first_segment(payload.get("segments", []))
-			var kind := StringName(String(seg.get("kind", "")))
+			var order_kind := StringName(String(seg.get("kind", "return")))
 			var well_id := StringName(String(seg.get("well", "")))
-			var auth: Dictionary = Access.military_authority(state, org_id, operator, kind, well_id)
+			var auth: Dictionary = Access.military_authority(state, org_id, operator, order_kind, well_id)
 			if not bool(auth.get("ok", false)):
 				return {"ok": false, "code": String(auth.get("code", "forbidden")), "reason": String(auth.get("reason", "无军令权限"))}
 			return {"ok": true, "code": "ok", "reason": ""}
@@ -133,35 +135,27 @@ func command_permission(operator: StringName, command: Dictionary, _session: Var
 				return {"ok": false, "code": "forbidden", "reason": "无驻防设置权限"}
 			var station_id := StringName(String(payload.get("station", "")))
 			var req: Dictionary = defense.garrison_requirement(station_id)
-			var government: StringName = StringName(req.get("government", StringName(String((payload.get("data", {}) as Dictionary).get("government", "")))))
-			if government.is_empty() or not s_has_government(government):
+			var data: Variant = payload.get("data", {})
+			if not data is Dictionary:
+				return {"ok": false, "code": "bad_payload", "reason": "驻防设置必须为字典"}
+			var government := StringName(String(req.get("government", data.get("government", ""))))
+			if not state.governance.governments.has(government):
 				return {"ok": false, "code": "unknown_requirement", "reason": "未知驻防需求"}
 			if not Access.new(state, operator).controls(government):
 				return {"ok": false, "code": "forbidden", "reason": "只有责任政府首脑或控制者可调整驻防需求"}
 			return {"ok": true, "code": "ok", "reason": ""}
 	return {"ok": true, "code": "ok", "reason": ""}
 
-func s_has_government(government: StringName) -> bool:
-	if state == null:
-		return false
-	var govs: Variant = state.governance.governments
-	return govs is Dictionary and (govs as Dictionary).has(government)
-
-func _order_state(org_id: StringName, payload: Dictionary, command: Dictionary) -> Dictionary:
+func _order_state(org_id: StringName, order_id: int = -1) -> Dictionary:
 	var next_id := int(defense.orders.next_id) if defense != null else 0
-	var org_version := 1
-	if defense != null and defense.orgs.has(org_id):
-		org_version = int(defense.orgs[org_id].get("version", 1))
-	var state_row := {"next_order_id": next_id, "org_version": org_version, "target_version_kind": "orders_next_id"}
-	if defense != null and defense.orgs.has(org_id):
-		state_row["org_status"] = StringName(defense.orgs[org_id].get("status", &"active"))
+	var org: Dictionary = defense.orgs.get(org_id, {}) if defense != null else {}
+	var state_row := {"next_order_id": next_id, "org_version": int(org.get("version", 1)), "target_version_kind": "orders_next_id"}
+	if not org.is_empty():
+		state_row["org_status"] = StringName(org.get("status", &"active"))
+	if order_id >= 0:
+		state_row.merge({"order_id": order_id, "order_version": int(defense.order(order_id).get("version", 0)),
+			"target_version_kind": "order_version"}, true)
 	return state_row
-
-func _garrison_version(station_id: StringName) -> int:
-	if defense == null:
-		return 0
-	var req: Dictionary = defense.garrison_requirement(station_id)
-	return int(req.get("updated_tick", 0)) if not req.is_empty() else 0
 
 func command_apply(operator: StringName, command: Dictionary, session: Variant) -> Dictionary:
 	if defense == null or state == null:
@@ -172,24 +166,22 @@ func command_apply(operator: StringName, command: Dictionary, session: Variant) 
 		&"military_order":
 			var org_id := StringName(String(payload.get("org", "")))
 			if not defense.orgs.has(org_id):
-				return {"ok": false, "code": "unknown_org", "reason": "未知组织：" + String(org_id), "state": _order_state(org_id, payload, command)}
+				return {"ok": false, "code": "unknown_org", "reason": "未知组织：" + String(org_id), "state": _order_state(org_id)}
 			var current_next := int(defense.orders.next_id)
 			if expected != current_next:
-				var state_now := _order_state(org_id, payload, command)
 				return {"ok": false, "code": "version_conflict",
-					"reason": "军令簿版本已变化：当前 next_order_id=%d，提交 target_version=%d" % [current_next, expected], "state": state_now}
+					"reason": "军令簿版本已变化：当前 next_order_id=%d，提交 target_version=%d" % [current_next, expected], "state": _order_state(org_id)}
 			var segments: Variant = payload.get("segments", [])
 			var options: Dictionary = payload.get("options", {}) if payload.get("options", {}) is Dictionary else {}
-			var result: Variant = defense.issue_order(state, operator, org_id, segments, options)
-			var res: Dictionary = result if result is Dictionary else {"ok": false, "code": "rejected", "reason": "issue_order 无返回"}
-			var state_after := _order_state(org_id, payload, command)
+			var res: Dictionary = defense.issue_order(state, operator, org_id, segments, options)
+			var state_after := _order_state(org_id)
 			if not bool(res.get("ok", false)):
 				return {"ok": false, "code": String(res.get("code", "rejected")), "reason": String(res.get("reason", "")), "state": state_after}
 			var first := _first_segment(segments)
 			var well_id := StringName(String(first.get("well", "")))
 			var order_id := int(res.get("order_id", 0))
 			return {"ok": true, "code": "ok", "reason": "",
-				"result": {"order_id": order_id, "segment_id": String(res.get("segment_id", "")), "state": String(res.get("state", "")),
+				"result": {"order_id": order_id, "order_version": res.order.version, "segment_id": String(res.get("segment_id", "")), "state": String(res.get("state", "")),
 					"eta_tick": int(res.get("eta_tick", -1)), "risk": String(res.get("risk", "")), "state_after": state_after},
 				"state": state_after,
 				"events": [{"kind": &"order_issued", "well": well_id,
@@ -197,13 +189,12 @@ func command_apply(operator: StringName, command: Dictionary, session: Variant) 
 						"eta_tick": int(res.get("eta_tick", -1)), "next_order_id": int(state_after.next_order_id)}}]}
 		&"garrison_update":
 			var station_id := StringName(String(payload.get("station", "")))
-			var current_ver := _garrison_version(station_id)
+			var current_ver := int(defense.garrison_requirement(station_id).get("updated_tick", 0))
 			if expected != current_ver:
 				return {"ok": false, "code": "version_conflict",
 					"reason": "驻防需求版本已变化：当前 %d，提交 %d" % [current_ver, expected], "state": _garrison_state(station_id)}
 			var data: Dictionary = payload.get("data", {}) if payload.get("data", {}) is Dictionary else {}
-			var gres: Variant = defense.set_garrison_requirement(state, operator, station_id, data)
-			var g: Dictionary = gres if gres is Dictionary else {"ok": false, "code": "rejected", "reason": ""}
+			var g: Dictionary = defense.set_garrison_requirement(state, operator, station_id, data)
 			var st := _garrison_state(station_id)
 			if not bool(g.get("ok", false)):
 				return {"ok": false, "code": String(g.get("code", "rejected")), "reason": String(g.get("reason", "")), "state": st}
@@ -231,7 +222,7 @@ func command_state(_operator: StringName, command: Dictionary, _session: Variant
 	var payload: Dictionary = command.get("payload", {}) if command.get("payload", {}) is Dictionary else {}
 	match StringName(String(command.get("kind", ""))):
 		&"military_order":
-			return _order_state(StringName(String(payload.get("org", ""))), payload, command)
+			return _order_state(StringName(String(payload.get("org", ""))))
 		&"garrison_update":
 			return _garrison_state(StringName(String(payload.get("station", ""))))
 	return {}
@@ -362,11 +353,13 @@ func well_snapshot(session: Variant, well_id: StringName, viewer: StringName) ->
 		var operator_id := StringName(_ship_owner.get(StringName(sid), org_id))
 		var online := bool(session.is_operator_online(operator_id)) if session != null else false
 		var state_name := StringName(ship.get("state", &"station"))
+		var order_id := int(ship.get("order_id", 0))
 		rows.append({"id": StringName(sid), "name": String(ship.get("name", String(sid))), "class": StringName(ship.get("class", &"fighter")),
 			"well": well_id, "station": StringName(ship.get("station", &"")), "hp": int(ship.get("hp", 0)),
 			"max_hp": int(ship.get("max_hp", 0)), "owner": org_id, "operator": operator_id, "online": online,
-			"control": StringName(ship_control.get(StringName(sid), &"autopilot")), "order_version": int(ship.get("order_version", 0)),
+			"control": StringName(ship_control.get(StringName(sid), &"autopilot")),
+			"order_version": int(defense.order(order_id).get("version", 0)) if order_id > 0 else 0,
 			"destroyed": state_name in [&"lost", &"disabled", &"destroyed", &"surrender"],
 			"viewer_controls": (viewer_ships as Array).has(sid) and online and _capable(ship),
-			"state": state_name, "order_id": int(ship.get("order_id", 0))})
+			"state": state_name, "order_id": order_id})
 	return {"ships": rows}

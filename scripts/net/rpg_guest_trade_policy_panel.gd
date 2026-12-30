@@ -1,15 +1,9 @@
-extends PanelContainer
+extends "res://scripts/net/rpg_guest_panel.gd"
 
 ## 来宾端市场交易与保护贸易政策面板（客户端只读视图 + 同一 RpgNetGateway）：
 ## - 市场买卖：Gateway.market_buy/market_sell（state/defense=null 客户端路径；目标版本=只读视图市场版本 "station/commodity"）；
-## - 保护贸易政策：Gateway.policy_batch_submit/policy_batch_withdraw（目标版本=受影响井政策版本之和，生效周期=视图 clock_cycle+1）；
+## - 保护贸易政策：Gateway.policy_batch_submit/policy_batch_withdraw（目标版本=受影响井政策版本之和）；
 ## 房主权威会话校验操作者权限/目标版本/货物与余额/按井停靠访问/重复提交并提交真实 StationMarketState / RpgPolicyBook，回执刷新显示。
-const Gateway := preload("res://scripts/net/rpg_net_gateway.gd")
-
-signal command_submitted(kind: StringName, result: Dictionary)
-
-var _room: Node = null
-var _operator: StringName = &""
 var _station_edit: LineEdit
 var _commodity_edit: LineEdit
 var _side_opt: OptionButton
@@ -20,14 +14,6 @@ var _protect_opt: OptionButton
 var _batch_spin: SpinBox
 var _market_info: Label
 var _policy_info: Label
-var _notice_label: Label
-var _built := false
-var last_result: Dictionary = {}
-var last_receipt: Dictionary = {}
-var submitted: Array[Dictionary] = []
-
-func _ready() -> void:
-	_ensure_built()
 
 func _ensure_built() -> void:
 	if _built:
@@ -85,62 +71,7 @@ func _ensure_built() -> void:
 	_notice_label.text = "未提交指令"
 	box.add_child(_notice_label)
 
-func _row(children: Array) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	for c in children:
-		row.add_child(c)
-	return row
-
-func _label(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	return l
-
-func _line(node_name: String, text: String, width: float) -> LineEdit:
-	var e := LineEdit.new()
-	e.name = node_name
-	e.text = text
-	e.custom_minimum_size = Vector2(width, 0)
-	return e
-
-func _spin(node_name: String, value: int, min_v: int, max_v: int, step: int) -> SpinBox:
-	var s := SpinBox.new()
-	s.name = node_name
-	s.min_value = min_v
-	s.max_value = max_v
-	s.step = step
-	s.value = value
-	s.custom_minimum_size = Vector2(72, 0)
-	return s
-
-func _button(node_name: String, text: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.name = node_name
-	b.text = text
-	b.pressed.connect(cb)
-	return b
-
-func bind(room: Node, operator: StringName) -> void:
-	_ensure_built()
-	_room = room
-	_operator = operator
-	if _room != null:
-		if _room.has_signal("receipt_received") and not _room.receipt_received.is_connected(_on_receipt):
-			_room.receipt_received.connect(_on_receipt)
-		if _room.has_signal("snapshot_received") and not _room.snapshot_received.is_connected(_on_snapshot):
-			_room.snapshot_received.connect(_on_snapshot)
-	_refresh_info()
-
-func _on_snapshot(_snapshot: Dictionary) -> void:
-	_refresh_info()
-
-func _on_receipt(receipt: Dictionary) -> void:
-	if StringName(receipt.get("operator", &"")) != _operator:
-		return
-	if bool(receipt.get("pending", false)):
-		return
-	last_receipt = receipt.duplicate(true)
+func _show_receipt(receipt: Dictionary) -> void:
 	var ok := bool(receipt.get("ok", false))
 	var kind := StringName(receipt.get("kind", &""))
 	var detail: Dictionary = receipt.get("result", {}) if receipt.get("result", {}) is Dictionary else {}
@@ -161,14 +92,9 @@ func _on_receipt(receipt: Dictionary) -> void:
 			if (st as Dictionary).get("policy_versions", null) is Dictionary:
 				extra += "（当前政策版本 %s）" % str((st as Dictionary).policy_versions)
 	_set_notice("权威回执：%s %s%s" % [String(kind), "成功" if ok else "被拒", extra])
-	_refresh_info()
 
-func _set_notice(text: String) -> void:
-	if _notice_label != null:
-		_notice_label.text = text
-
-func _refresh_info() -> void:
-	if _market_info == null or _room == null or _room.view == null:
+func _refresh_panel() -> void:
+	if _market_info == null or not is_instance_valid(_room) or _room.view == null:
 		return
 	var v: Variant = _room.view
 	var station := StringName(_station_edit.text.strip_edges())
@@ -192,69 +118,35 @@ func _refresh_info() -> void:
 			pend += " #%d(%s→星历 %d)" % [int(b.get("id", 0)), String(b.get("government", "")), int(b.get("effective_cycle", 0))]
 	_policy_info.text = "政策：星历周期 %d · %s · 待生效批次%s" % [int(v.clock_cycle), pol_text, pend if not pend.is_empty() else " 无"]
 
-func _after_submit(kind: StringName, res: Dictionary) -> void:
-	last_result = res.duplicate(true)
-	if bool(res.get("queued", false)):
-		submitted.append({"kind": kind, "seq": int(res.get("seq", 0)), "target_version": int(res.get("target_version", -1))})
-		_set_notice("已提交 %s（序号 %d，目标版本 %d），等待权威回执…" % [String(kind), int(res.get("seq", 0)), int(res.get("target_version", -1))])
-	else:
-		_set_notice("%s 未提交（%s）：%s" % [String(kind), String(res.get("code", "rejected")), String(res.get("reason", ""))])
-	command_submitted.emit(kind, res)
-
 ## 市场买入（经同一网关；默认目标版本=只读视图市场版本）。
 func submit_buy(station: StringName, commodity: StringName, quantity: int, target_version: int = -1, opts: Dictionary = {}) -> Dictionary:
-	_ensure_built()
-	var res: Dictionary = Gateway.market_buy(null, null, _operator, station, commodity, quantity, target_version, opts)
-	_after_submit(&"market_trade", res)
-	return res
+	return _submit(&"market_trade", Gateway.market_buy.bind(null, null, _operator, station, commodity, quantity, target_version, opts))
 
 ## 市场卖出（经同一网关；默认目标版本=只读视图市场版本）。
 func submit_sell(station: StringName, commodity: StringName, quantity: int, target_version: int = -1, opts: Dictionary = {}) -> Dictionary:
-	_ensure_built()
-	var res: Dictionary = Gateway.market_sell(null, null, _operator, station, commodity, quantity, target_version, opts)
-	_after_submit(&"market_trade", res)
-	return res
+	return _submit(&"market_trade", Gateway.market_sell.bind(null, null, _operator, station, commodity, quantity, target_version, opts))
 
 ## 保护贸易政策批次（单改动或由调用方传入 changes；默认目标版本=只读视图受影响井政策版本之和）。
 func submit_protect_trade(government: StringName, well: StringName, enabled: bool, target_version: int = -1, opts: Dictionary = {}) -> Dictionary:
-	_ensure_built()
 	var changes: Array = [{"well": well, "policy_id": &"protect_trade", "value": enabled}]
 	return submit_policy_changes(government, changes, target_version, opts)
 
 func submit_policy_changes(government: StringName, changes: Array, target_version: int = -1, opts: Dictionary = {}) -> Dictionary:
-	_ensure_built()
-	var cycle := int(_room.client_clock_cycle()) + 1 if _room != null and _room.is_client() else 1
-	var options := {"effective_cycle": cycle, "source": "guest_trade_policy_panel"}
-	var res: Dictionary = Gateway.policy_batch_submit(null, null, _operator, government, changes, options, target_version, opts)
-	_after_submit(&"policy_batch_submit", res)
-	return res
+	# 快照和提交之间可能跨周期，由执行批次的权威端确定下一周期。
+	return _submit(&"policy_batch_submit", Gateway.policy_batch_submit.bind(null, null, _operator, government, changes, {}, target_version, opts))
 
 ## 撤回政策批次（经同一网关；默认目标版本=只读视图待生效批次涉及井政策版本之和）。
 func submit_withdraw(government: StringName, batch_id: int, target_version: int = -1, opts: Dictionary = {}) -> Dictionary:
-	_ensure_built()
-	var res: Dictionary = Gateway.policy_batch_withdraw(null, null, _operator, government, batch_id, "来宾撤回", target_version, opts)
-	_after_submit(&"policy_batch_withdraw", res)
-	return res
+	return _submit(&"policy_batch_withdraw", Gateway.policy_batch_withdraw.bind(null, null, _operator, government, batch_id, "来宾撤回", target_version, opts))
 
 func _on_buy_pressed() -> void:
-	if _room == null:
-		return
 	submit_buy(StringName(_station_edit.text.strip_edges()), StringName(_commodity_edit.text.strip_edges()), int(_qty_spin.value))
 
 func _on_sell_pressed() -> void:
-	if _room == null:
-		return
 	submit_sell(StringName(_station_edit.text.strip_edges()), StringName(_commodity_edit.text.strip_edges()), int(_qty_spin.value))
 
 func _on_policy_pressed() -> void:
-	if _room == null:
-		return
 	submit_protect_trade(StringName(_gov_edit.text.strip_edges()), StringName(_well_edit.text.strip_edges()), bool(_protect_opt.get_item_metadata(_protect_opt.selected)))
 
 func _on_withdraw_pressed() -> void:
-	if _room == null:
-		return
 	submit_withdraw(StringName(_gov_edit.text.strip_edges()), int(_batch_spin.value))
-
-func notice_text() -> String:
-	return _notice_label.text if _notice_label != null else ""

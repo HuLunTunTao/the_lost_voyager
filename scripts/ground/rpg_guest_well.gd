@@ -72,7 +72,6 @@ var _reconnect_attempts: int = 0
 var _reconnect_ok_count: int = 0
 var _disconnect_count: int = 0
 var _last_error: String = ""
-var _manual_leave: bool = false
 var _notice_text: String = ""
 var _event_text: String = ""
 var _event_until_ms: int = 0
@@ -303,7 +302,7 @@ func _on_events(rows: Array, replay: bool) -> void:
 		_event_until_ms = Time.get_ticks_msec() + 4500
 
 func _on_receipt(receipt: Dictionary) -> void:
-	if StringName(receipt.get("operator", &"")) != _operator:
+	if receipt.get("pending", false) or StringName(receipt.get("operator", &"")) != _operator:
 		return
 	var kind := String(receipt.get("kind", ""))
 	var ok := bool(receipt.get("ok", false))
@@ -542,7 +541,7 @@ func _sample_at(samples: Array, now_ms: int) -> Dictionary:
 	for i in range(samples.size() - 1, 0, -1):
 		var b: Dictionary = samples[i]
 		var a: Dictionary = samples[i - 1]
-		if render_tick <= float(b.tick):
+		if float(a.tick) <= render_tick and render_tick <= float(b.tick):
 			var span := maxf(1.0, float(int(b.tick) - int(a.tick)))
 			var alpha := clampf((render_tick - float(a.tick)) / span, 0.0, 1.0)
 			return {"pos": Vector2(a.x, a.y).lerp(Vector2(b.x, b.y), alpha),
@@ -572,7 +571,8 @@ func _update_interpolation(now_ms: int) -> void:
 			node.rotation_node.rotation = float(res.rot)
 		node.velocity = res.vel
 		_apply_ship_visuals(node, res.vel)
-		if sid == _own_id and node.visible:
+		# 断线期间仍在画最后一帧，和快照间隔一样，只统计在线时的插值质量。
+		if sid == _own_id and node.visible and _status == &"connected":
 			var mode := String(res.mode)
 			if mode == "buffered":
 				_buffered_frames += 1
@@ -696,7 +696,6 @@ func set_auto_reconnect(on: bool) -> void:
 	_auto_reconnect = on
 
 func leave_to_title() -> void:
-	_manual_leave = true
 	if _room != null and is_instance_valid(_room) and _room.is_client():
 		_room.leave_room("guest_leave")
 	_status = &"left"

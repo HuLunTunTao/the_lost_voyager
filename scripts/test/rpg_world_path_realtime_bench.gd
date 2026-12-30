@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://scripts/test/automated_check_tree.gd"
 
 const _PerfProbe := preload("res://scripts/debug/perf_probe.gd")
 
@@ -6,8 +6,6 @@ const _PerfProbe := preload("res://scripts/debug/perf_probe.gd")
 ## NativeWorldSimulation 绑定 + RpgBattleService/BattlefieldHost/世界桥 + GravityWellGround 场景。
 ## 通过环境变量配置负载，输出单行 JSON（RPG_WORLD_PATH_BENCH ...）供 Python 驱动汇总。
 ## 不修改运行时/战斗模块；只调用既有真实入口推进，记录实际角色/船/井/物理宿主/事件与分段耗时。
-
-var _cfg: Dictionary = {}
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -452,9 +450,14 @@ func _inject_courier_commands(tick_idx: int, s: UniverseState, courier_ids: Arra
 	return dispatches
 
 
+func _supports_realtime() -> bool:
+	return true
+
 func _run() -> void:
-	SimRng.lock_to(20261229)
-	var hot_profile_enabled := not OS.get_environment("RPG_HOT_PROFILE").is_empty()
+	var extended := _supports_realtime()
+	if extended:
+		SimRng.lock_to(20261229)
+	var hot_profile_enabled := extended and not OS.get_environment("RPG_HOT_PROFILE").is_empty()
 	if hot_profile_enabled:
 		_PerfProbe.enabled = true
 		_PerfProbe.reset()
@@ -474,9 +477,9 @@ func _run() -> void:
 		"workload": _env_int("RPG_BENCH_WORKLOAD", 0),
 		"active_wells": _env_int("RPG_BENCH_ACTIVE_WELLS", 1),
 		"combat": _env_int("RPG_BENCH_COMBAT", 0),
-		"realtime_frames": _env_int("RPG_BENCH_REALTIME_FRAMES", 0),
 	}
-	_cfg = cfg
+	if extended:
+		cfg["realtime_frames"] = _env_int("RPG_BENCH_REALTIME_FRAMES", 0)
 	var build_start := Time.get_ticks_usec()
 	var fixture := _build_fixture(cfg)
 	var s: UniverseState = fixture.state
@@ -493,7 +496,7 @@ func _run() -> void:
 			break
 	if ground == null or ground._battle_host == null or ground._player == null:
 		print("RPG_WORLD_PATH_BENCH_ERROR scene_not_ready")
-		quit(2)
+		finish_check(2)
 		return
 	var active_well_ids: Array = fixture.get("active_well_ids", [])
 	var service0: Variant = ground.battle_service()
@@ -504,7 +507,7 @@ func _run() -> void:
 			var awid: StringName = active_well_ids[ai]
 			var awid_native := int(s.world.well_native_id(awid))
 			if awid_native > 0:
-				sim0.set_space_player(tok0, awid_native, 900000000 + ai, true)
+				sim0.set_space_player(tok0, awid_native, RpgWorldRuntime.PLAYER_SPACE_ID + ai, true)
 			if service0 != null and service0.has_method("create_host"):
 				service0.create_host(awid, false)
 	var dt := 1.0 / 60.0
@@ -516,6 +519,8 @@ func _run() -> void:
 		measure_ticks = int(cfg.seconds) * 60
 	var total_ticks := int(cfg.warmup) + measure_ticks
 	# 预热（真实入口推进，不计量）。
+	if not extended:
+		RpgSession.set_process(true)
 	var phase_ms := {"external": 0.0, "clock": 0.0, "policy": 0.0, "defense": 0.0, "world": 0.0, "scene_process": 0.0, "scene_physics": 0.0}
 	var tick_us: Array[int] = []
 	var bucket_us: Array[int] = []
@@ -544,14 +549,15 @@ func _run() -> void:
 	var mid_tick := -1
 	if int(cfg.mid_restore) != 0 and int(cfg.save) != 0 and measure_ticks > 2:
 		mid_tick = int(cfg.warmup) + measure_ticks / 2
-	var realtime_frames := int(cfg.realtime_frames) != 0
+	var realtime_frames := extended and int(cfg.realtime_frames) != 0
 	var realtime_info := {}
 	if realtime_frames:
 		var prev_idx := -1
 		var prev_start := Time.get_ticks_usec()
 		var prev_abs := start_abs
 		var tick_step_bad := 0
-		for tick_idx in total_ticks:
+		# 首帧只开启会话，之后每帧结算上次注入；最后再收一帧，不再注入。
+		for tick_idx in total_ticks + 1:
 			await process_frame
 			if tick_idx == 0:
 				RpgSession.set_process(true)
@@ -596,7 +602,9 @@ func _run() -> void:
 				if RpgSession.state != s:
 					advance_failed = "state_changed"
 					break
-			if int(cfg.mid_restore) != 0 and int(cfg.save) != 0 and prev_idx == mid_tick and save_load.is_empty():
+			if tick_idx == total_ticks:
+				break
+			if mid_tick >= 0 and prev_idx == mid_tick:
 				save_load = _measure_save_load(s, cfg)
 				save_load["at_tick"] = int(s.absolute_tick())
 				save_load["phase"] = "mid"
@@ -604,79 +612,16 @@ func _run() -> void:
 			courier_dispatches = _inject_courier_commands(tick_idx, s, courier_ids, courier_next, station_by_well, all_wells, courier_dispatches)
 			prev_start = inject_start
 			prev_idx = tick_idx
-		# 最后一个 tick 在下一帧处理完后记录。
-		await process_frame
-		var last_now := Time.get_ticks_usec()
-		var last_abs := int(s.absolute_tick())
-		if prev_idx >= 0:
-			var last_frame_us := last_now - prev_start
-			if last_abs - prev_abs != 1:
-				tick_step_bad += 1
-			if prev_idx >= int(cfg.warmup):
-				tick_us.append(last_frame_us)
-				bucket_acc += last_frame_us
-				bucket_count += 1
-				if bucket_count == 60:
-					bucket_us.append(bucket_acc)
-					bucket_acc = 0
-					bucket_count = 0
-				var rep_last: Dictionary = s.world.last_report() if s.world != null else {}
-				var ev_last: Array = []
-				for raw_ev: Variant in (rep_last.get("events", []) as Array):
-					if raw_ev is Dictionary:
-						ev_last.append(String((raw_ev as Dictionary).get("kind", "")))
-				if last_frame_us > worst_tick_us:
-					worst_tick_us = last_frame_us
-					worst_tick_idx = prev_idx
-					worst_tick_phases = {"realtime_frame": true, "events": (rep_last.get("events", []) as Array).size(),
-						"event_kinds": ev_last, "couriers": courier_dispatches, "native_work": rep_last.get("work", {})}
-				measured_ticks += 1
-				var wrow_last: Dictionary = rep_last.get("work", {}) if rep_last.get("work", null) is Dictionary else {}
-				for key in work_acc.keys():
-					if key == "report_events":
-						work_acc[key] = int(work_acc[key]) + (rep_last.get("events", []) as Array).size()
-					else:
-						work_acc[key] = int(work_acc[key]) + int(wrow_last.get(key, 0))
 		realtime_info = {"engine_driven": true, "fixed_fps": 60, "ticks_per_frame_bad": tick_step_bad,
 			"measured_frames": measured_ticks, "ticks_advanced": int(s.absolute_tick()) - start_abs}
 	else:
-		RpgSession.set_process(true)
+		if extended:
+			RpgSession.set_process(true)
 		for tick_idx in total_ticks:
 			var measuring := tick_idx >= int(cfg.warmup)
 			var tick_start := Time.get_ticks_usec()
 			# 真实 RPG 外部命令：到期调船按 ConvoySimulation.dispatch 派单（计入整步/外部命令段）。
-			for ci in courier_ids.size():
-				if tick_idx + 1 < courier_next[ci]:
-					continue
-				var cc: ConvoyState = s.economy.fleet.ships.get(courier_ids[ci])
-				if cc == null:
-					continue
-				if cc.phase == ConvoyState.Phase.DOCKED and cc.ready_cycle <= s.clock.cycle:
-					var origin_idx := all_wells.find(cc.well)
-					var origin_def: Variant = s.get_well(cc.well)
-					var dest_well: StringName = &""
-					if origin_def != null:
-						var candidates: Array = origin_def.connected_wells
-						for k in candidates.size():
-							var cand := StringName(String(candidates[(k + ci) % candidates.size()]))
-							var cidx := all_wells.find(cand)
-							if cidx >= 0 and cidx % 2 != origin_idx % 2:
-								dest_well = cand
-								break
-					if dest_well.is_empty() or dest_well == cc.well:
-						dest_well = all_wells[(origin_idx + 1) % all_wells.size()]
-					cc.planned_destination = dest_well
-					cc.planned_station = StringName(String(station_by_well.get(dest_well, &"")))
-					s.economy.fleet.dispatch(s, cc)
-					if cc.phase == ConvoyState.Phase.OUTBOUND:
-						courier_dispatches += 1
-						courier_next[ci] = tick_idx + 1 + 120 + (ci * 17) % 240
-					else:
-						courier_next[ci] = tick_idx + 1 + 30
-				elif cc.phase == ConvoyState.Phase.REBUILD:
-					courier_next[ci] = tick_idx + 1 + 60
-				else:
-					courier_next[ci] = tick_idx + 1 + 30
+			courier_dispatches = _inject_courier_commands(tick_idx, s, courier_ids, courier_next, station_by_well, all_wells, courier_dispatches)
 			var ext1 := Time.get_ticks_usec()
 			var c0 := ext1
 			var before_tick := int(s.absolute_tick())
@@ -698,7 +643,7 @@ func _run() -> void:
 				if s.world != null:
 					var st := int(s.world.advance(s, after_tick))
 					if st != 0 and advance_failed.is_empty():
-						advance_failed = "world_status_%d_%s" % [st, String(s.world.last_error())]
+						advance_failed = "world_status_%d_%s" % [st, s.world.last_error]
 			var w1 := Time.get_ticks_usec()
 			# 场景真实入口：idle 处理与物理帧入口（物理帧会按同一绝对 tick 再调用一次 battle.advance_clock，与真实帧循环一致）。
 			ground._process(dt)
@@ -823,16 +768,17 @@ func _run() -> void:
 		"state_digest": _state_digest(s),
 		"godot_static_mem_mb": mem_static, "godot_static_mem_peak_mb": mem_static_peak,
 		"signal_profile": signal_profile,
-		"realtime_frames": realtime_frames,
-		"realtime_info": realtime_info,
-		"hot_profile": _PerfProbe.to_dict() if hot_profile_enabled else {},
 		"error": advance_failed,
 	}
+	if extended:
+		result["realtime_frames"] = realtime_frames
+		result["realtime_info"] = realtime_info
+		result["hot_profile"] = _PerfProbe.to_dict() if hot_profile_enabled else {}
 	print("RPG_WORLD_PATH_BENCH ", JSON.stringify(result))
 	RpgSession.set_process(false)
 	RpgSession.leave_net_room("bench_done")
 	RpgSession.reset()
-	quit(0 if advance_failed.is_empty() else 1)
+	finish_check(0 if advance_failed.is_empty() else 1)
 
 func _summarize_us(values: Array[int]) -> Dictionary:
 	if values.is_empty():
@@ -978,6 +924,19 @@ func _count_snapshot_tag(text: String, prefix: String) -> int:
 			count += 1
 	return count
 
+func _check_resume(out: Dictionary, prefix: String, s: UniverseState, loaded: UniverseState) -> void:
+	var before := int(loaded.absolute_tick())
+	out[prefix + "loaded_tick"] = before
+	out[prefix + "world_snapshot_match"] = loaded.world != null and s.world != null and loaded.world.snapshot() == s.world.snapshot()
+	var start := Time.get_ticks_usec()
+	for i in 60:
+		loaded.advance_time(1.0 / 60.0)
+	out[prefix + "resume_ms"] = float(Time.get_ticks_usec() - start) / 1000.0
+	out[prefix + "resume_ticks"] = 60
+	out[prefix + "resume_tick_ok"] = int(loaded.absolute_tick()) == before + 60
+	out[prefix + "resume_validation"] = RpgSaveValidation.check(loaded)
+	out[prefix + "resume_digest"] = _state_digest(loaded)
+
 func _measure_save_load(s: UniverseState, cfg: Dictionary) -> Dictionary:
 	var out := {"ok": false}
 	var static_before := Performance.get_monitor(Performance.MEMORY_STATIC) / (1024.0 * 1024.0) if Performance.get_monitor(Performance.MEMORY_STATIC) >= 0.0 else 0.0
@@ -1004,23 +963,9 @@ func _measure_save_load(s: UniverseState, cfg: Dictionary) -> Dictionary:
 	if not bool(full.get("ok", false)):
 		out["full_restore_reason"] = String(full.get("reason", ""))
 	else:
-		var loaded: UniverseState = full.state
-		out["full_loaded_tick"] = int(loaded.absolute_tick())
-		out["full_world_snapshot_match"] = loaded.world != null and s.world != null and loaded.world.snapshot() == s.world.snapshot()
-		# 读档后持续续跑 60 tick（1 游戏秒，显式作为续跑校验，不等同于长跑）。
-		var resume_ticks := 60
-		var before_tick := int(loaded.absolute_tick())
-		var resume_start := Time.get_ticks_usec()
-		for ri in resume_ticks:
-			loaded.advance_time(1.0 / 60.0)
-		out["full_resume_ms"] = float(Time.get_ticks_usec() - resume_start) / 1000.0
-		out["full_resume_ticks"] = resume_ticks
-		out["full_resume_tick_ok"] = int(loaded.absolute_tick()) == before_tick + resume_ticks
-		out["full_resume_validation"] = RpgSaveValidation.check(loaded)
-		out["full_resume_digest"] = _state_digest(loaded)
-	# 官方目录只有 10 个已署名井：>10 井压测夹具的完整存档需按真实图/世界/服务记录恢复路径验证，
-	# 不改动生产 RpgSaveStore 的目录校验；此处在等价的 200 井新实例上执行同一解码/恢复步骤。
-	if not bool(full.get("ok", false)) and int(cfg.wells) > 10:
+		_check_resume(out, "full_", s, full.state)
+	# 程序化井不在正式目录中，只对扩展夹具另测同配置恢复，保留正式读档的拒绝结果。
+	if not full.ok and s.wells.has(&"bench_001"):
 		var cand_start := Time.get_ticks_usec()
 		var fixture2 := _build_fixture(cfg)
 		var candidate: UniverseState = fixture2.state
@@ -1037,7 +982,7 @@ func _measure_save_load(s: UniverseState, cfg: Dictionary) -> Dictionary:
 			if not ok:
 				err = "world_or_assets"
 		if ok:
-			ok = candidate.restore_pending_services(codec)
+			ok = codec.restore_services(candidate)
 			if not ok:
 				err = "pending_services"
 		if ok:
@@ -1061,18 +1006,7 @@ func _measure_save_load(s: UniverseState, cfg: Dictionary) -> Dictionary:
 		if not ok:
 			out["partial_restore_error"] = err
 		else:
-			out["partial_loaded_tick"] = int(candidate.absolute_tick())
-			out["partial_world_snapshot_match"] = candidate.world != null and s.world != null and candidate.world.snapshot() == s.world.snapshot()
-			var resume_ticks2 := 60
-			var before_tick2 := int(candidate.absolute_tick())
-			var resume_start2 := Time.get_ticks_usec()
-			for ri2 in resume_ticks2:
-				candidate.advance_time(1.0 / 60.0)
-			out["partial_resume_ms"] = float(Time.get_ticks_usec() - resume_start2) / 1000.0
-			out["partial_resume_ticks"] = resume_ticks2
-			out["partial_resume_tick_ok"] = int(candidate.absolute_tick()) == before_tick2 + resume_ticks2
-			out["partial_resume_validation"] = RpgSaveValidation.check(candidate)
-			out["partial_resume_digest"] = _state_digest(candidate)
+			_check_resume(out, "partial_", s, candidate)
 	# 原生世界快照单独计时（只读，不推进）。
 	if s.world != null and s.world.native_available():
 		var sim: Variant = s.world.native_simulation()
@@ -1091,18 +1025,15 @@ func _measure_save_load(s: UniverseState, cfg: Dictionary) -> Dictionary:
 
 func _probe_segments(s: UniverseState, ground: GravityWellGround, iterations: int) -> Dictionary:
 	var out := {}
-	var methods := ["_sync_player_space", "_sync_convoys", "_sync_authored_persons", "_sync_defense", "_sync_hostility", "_post_sync_convoys"]
 	var args := {
 		"_sync_player_space": [s],
-		"_sync_convoys": [s, true],
+		"_sync_convoys": [s, s.absolute_tick()],
 		"_sync_authored_persons": [s],
 		"_sync_defense": [s],
 		"_sync_hostility": [s],
 		"_post_sync_convoys": [s, int(s.absolute_tick())],
 	}
-	for name in methods:
-		if not s.world.has_method(name):
-			continue
+	for name in args:
 		var times: Array[int] = []
 		for i in iterations:
 			var t0 := Time.get_ticks_usec()

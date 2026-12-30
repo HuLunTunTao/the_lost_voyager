@@ -86,7 +86,7 @@ func dispatch(s: UniverseState, c: ConvoyState, reserved: Variant = null) -> voi
 		c.status = "缺周转金" if cash < EnterpriseService.FARE or not FreightRoutes.best(s,c.well,c.capacity,AccountLedger.LIMIT,risk,false,&"",c.station,&"",&"",reservations).is_empty() else "无盈利航线"
 		return
 	# 船长在站内休息/不在驾驶席时不允许派单（不扣航费、不占航次）。
-	if s.world != null and s.world.has_method("can_dispatch_convoy") and not bool(s.world.can_dispatch_convoy(s, c)):
+	if not s.world.can_dispatch_convoy(s, c):
 		c.status = "船长不在岗"
 		return
 	var ref := "%s/%d" % [c.id, c.trip + 1]
@@ -132,30 +132,21 @@ func dispatch(s: UniverseState, c: ConvoyState, reserved: Variant = null) -> voi
 	if reservations is Dictionary and c.quantity > 0 and FreightRoutes.bounded_material(c.commodity):
 		FreightRoutes.add_material_reservation(reservations, c.destination_station, c.commodity, c.quantity)
 	# 交接到世界运行时：只登记目的站/航次并下发调船订单；出港、航线、跃迁、靠泊与损失由原生世界提交。
-	if s.world != null and s.world.has_method("on_convoy_dispatched"):
-		s.world.on_convoy_dispatched(s, c)
+	s.world.on_convoy_dispatched(s, c)
 	if c.id == &"trial" and c.quantity > 0:
 		s.feed.post(s, EconomyEvent.new(&"venture", c.company, 0, "请求护航 · " + c.route(s)))
 
 func step(s: UniverseState, rng: RandomNumberGenerator) -> void:
-	var world: Variant = s.world
-	var fast_managed: bool = world != null and world.has_method("managed_convoy_ids")
-	var managed_ids: Dictionary = world.managed_convoy_ids() if fast_managed else {}
-	var legacy_managed: bool = not fast_managed and world != null and world.has_method("manages_convoy")
+	var managed_ids: Dictionary = s.world.managed_convoy_ids()
 	for c: ConvoyState in ships.values():
 		if c.physical or c.phase == ConvoyState.Phase.DOCKED:
 			continue
-		# 原生世界运行时接管商船后，离港/航行/跃迁/靠泊/损失都由真实世界步提交；旧计时与危险度抽签不再参与。
-		# 仅重建（REBUILD）仍走旧维修计时，完成后由运行时重新登记泊位船。
-		if c.phase != ConvoyState.Phase.REBUILD:
-			if fast_managed and managed_ids.has(c.id):
-				continue
-			if legacy_managed and bool(world.manages_convoy(c.id)):
-				continue
+		# 已经靠泊的待卸船不会再收到原生抵达事件，仍由经济时钟复核报价。
 		if CivilianOreLift.waiting_for_market(c):
 			c.remaining -= 1.0
 			if c.remaining<=0: arrive(s,c,c.trip,ConvoyState.Phase.INBOUND)
 			continue
+		if c.phase != ConvoyState.Phase.REBUILD and managed_ids.has(c.id): continue
 		if c.location.is_finite():
 			# 离井后恢复后台推进；下次物化以剩余航程重建位置。
 			c.location = Vector2.INF
@@ -169,6 +160,7 @@ func step(s: UniverseState, rng: RandomNumberGenerator) -> void:
 				c.hp = ConvoyState.HP
 				c.status = "缺周转金" if s.ledger.cash(c.company) < EnterpriseService.FARE else "待派单"
 				c.phase = ConvoyState.Phase.DOCKED
+				s.world.on_convoy_docked(c)
 		elif c.phase == ConvoyState.Phase.JUMPING:
 			if c.remaining <= 0:
 				c.well = c.destination
@@ -294,6 +286,7 @@ func _settle(s: UniverseState, c: ConvoyState, lost: bool, denied := false, tend
 	c.cost = 0
 	c.fee = 0
 	c.trip_captain = ""
+	if c.phase == ConvoyState.Phase.DOCKED: s.world.on_convoy_docked(c)
 	if procurement:
 		var notify := s.supply.accept_delivery(s, c.company, receipt)
 		if notify.is_valid():

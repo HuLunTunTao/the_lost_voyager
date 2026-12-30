@@ -6,7 +6,14 @@ extends "res://scripts/test/supply_route_test_kit.gd"
 const TENDER := UniverseState.SaleIntent.TENDER
 const SPOT := UniverseState.SaleIntent.MARKET
 
-func _fresh_parts(extra_part := false) -> TradePanel:
+## 开局船队可能都在战区。只安排一艘空船，选线、支付、装货和认领均交给正常调度。
+func _offer_parts_carrier(s: UniverseState) -> void:
+	var fleet := s.economy.fleet
+	var carrier := &"parts_carrier"
+	if not fleet.ships.has(carrier) and s.market_for(FORGE).stock_of(PART) >= 9:
+		fleet.add(s, carrier, "零件货运", &"stlg", s.station_well(FORGE), 8, FORGE)
+
+func _fresh_parts(extra_part := false, restock := false) -> TradePanel:
 	RpgSession.start_new_session()
 	await _frames()
 	var s := RpgSession.state
@@ -47,6 +54,16 @@ func _fresh_parts(extra_part := false) -> TradePanel:
 	var aboard := _money(s)
 	check(not s.preview_sell(YARD,PART,6,TENDER).ok and not s.sell_commodity(YARD,PART,6,[],TENDER).ok
 		and _money(s)==aboard,"有实货但尚未到双潮，不允许远程占单或成交")
+	# 首两批耗尽开局矿料。用真实市场补料，不依赖途经战区的运矿船准时抵达。
+	if extra_part or restock:
+		var mine := await _dock(MINE)
+		var ore := 3 if extra_part else 9
+		for wait in 6:
+			if s.buy_limits(MINE, ORE).max >= ore: break
+			advance(s, 1)
+		if not mine or not _trade(mine, ORE, ore, true): return null
+		from = await _dock(FORGE)
+		if not from or not _trade(from, ORE, ore, false): return null
 	if extra_part:
 		for wait in 12:
 			if s.buy_limits(FORGE,PART).max>=1: break

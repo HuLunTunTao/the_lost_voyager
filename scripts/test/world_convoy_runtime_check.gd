@@ -67,7 +67,6 @@ func _run() -> void:
 	check(s.world.pilot_native_id("xiaohu") > 0 and s.world.pilot_native_id("convoy:express1") == s.world.pilot_native_id("xiaohu"),
 		"船长 xiaohu 与商船驾驶席共用同一原生人物 ID")
 	var before_trip := convoy.trip
-	var wid7: int = s.world.well_native_id(dest_well)
 	convoy.planned_destination = dest_well
 	convoy.planned_station = dest_station
 	s.economy.fleet.dispatch(s, convoy)
@@ -79,6 +78,16 @@ func _run() -> void:
 	var cargo: StringName = convoy.commodity
 	check(shipped > 0 and not String(cargo).is_empty(), "真实市场交易产生在途货物（%s ×%d）" % [String(cargo), shipped])
 	var before_cargo_forge := forge.stock_of(cargo)
+	var ledger_before := s.ledger.sequence
+	var destination: int = s.world._station_int(dest_well, dest_station)
+	var origin: int = s.world._station_int(convoy.origin, convoy.origin_station)
+	for notice in [[before_trip, destination], [convoy.trip, origin]]:
+		var event := {"kind": "ship_docked", "ship": s.world.ship_native_id("convoy:express1"),
+			"other": notice[0], "station": notice[1]}
+		s.world._process_events(s, {"events": [event]}, s.absolute_tick())
+		check(convoy.phase == ConvoyState.Phase.OUTBOUND and convoy.quantity == shipped
+			and forge.stock_of(cargo) == before_cargo_forge and s.ledger.sequence == ledger_before,
+			"旧航次或错误泊位通知不改变货舱、阶段、库存和账本：%s" % [notice])
 	var q_before: Dictionary = PersonWhereabouts.query(s, "xiaohu")
 	check(bool(q_before.get("ok", false)) and q_before.get("location_kind", "") == "berth"
 		and q_before.get("station", &"") == &"qiming_station" and q_before.get("convoy", &"") == &"express1",
@@ -127,7 +136,7 @@ func _run() -> void:
 	check(convoy.quantity == 0, "靠泊结算后货舱清空（无重复抵达回调）")
 	var after_ship: Dictionary = s.world.ship_info_for("convoy:express1")
 	check(String(after_ship.get("location", "")) == "berth"
-		and int(after_ship.get("station", 0)) == int(s.world._station_ids.get("%s|%s" % [String(dest_well), String(dest_station)], 0)),
+		and int(after_ship.get("station", 0)) == destination,
 		"原生世界记录商船在目的站唯一泊位（世界移动与 ConvoyState 位置一致）")
 	var history: Dictionary = convoy.history.front()
 	var sold_qty := int(history.get("qty", 0))

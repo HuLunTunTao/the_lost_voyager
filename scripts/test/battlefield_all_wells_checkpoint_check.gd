@@ -536,6 +536,8 @@ func _check_all_wells_roundtrip() -> void:
 	if not bool(loaded2.get("ok", false)):
 		return
 	var s3: UniverseState = loaded2.state
+	check(not s2.world.manages_convoy(TARGET_ID) and not s3.world.manages_convoy(TARGET_ID),
+		"击毁后重建中的商船在存读档两侧均不属于原生在航名册")
 	var service3: RpgBattleService = _Service.of(s3)
 	var h_a3: BattlefieldHost = service3.get_host(A_WELL)
 	var h_b3: BattlefieldHost = service3.get_host(B_WELL)

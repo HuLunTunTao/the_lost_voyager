@@ -160,7 +160,7 @@ func _check_host_room_and_actual_snapshot() -> void:
 	check(not player_row.is_empty() and player_row.has("x") and player_row.has("y") and player_row.has("vx") and player_row.has("vy"), "按井实际快照含真实玩家舰位置/速度字段")
 	check(not player_row.is_empty() and is_equal_approx(float(player_row.x), ground_player.position.x) and is_equal_approx(float(player_row.y), ground_player.position.y) and int(player_row.hp) == int(ground_player.hp), "快照坐标/HP 来自真实 BattlefieldHost 玩家舰（非静态防务表）")
 	check(StringName(player_row.get("operator", &"")) == &"player" and bool(player_row.get("online", false)) and bool(player_row.get("viewer_controls", false)) and StringName(player_row.get("control", &"")) == &"player", "房主本人舰行：operator=player online viewer_controls control=player")
-	check(not player_row.has("orders_next_id") or true, "占位")
+	check(not player_row.has("orders_next_id") and player_row.order_id == 0 and player_row.order_version == 0, "军令簿版本只在快照顶层，未接令玩家舰的单令编号与版本为零")
 	# 本井快照只含本井：不含赤铁/碎星边缘防务舰。
 	var foreign := false
 	for row in snap.ships:
@@ -222,6 +222,14 @@ func _check_ship_command_consumption() -> void:
 	var guest_entity: Ship = _find_host_ship(host_ground, &"guest_ship")
 	check(guest_entity != null and not guest_entity.is_dead, "消费前 guest_ship 实体有效")
 	var before_pos := guest_entity.position
+	var initial_velocity := guest_entity.velocity
+	guest_entity.velocity = Vector2(60.0, 0.0)
+	guest_entity._slide_step(1.0 / 60.0)
+	guest_entity._slide_step(1.0 / 30.0)
+	check(guest_entity.position.distance_to(before_pos + Vector2(3, 0)) < 0.01 and guest_entity.velocity == Vector2(60, 0),
+		"同一引擎帧内手动推进两个不同步长，位移按模拟秒累计且无碰撞时速度不漂移")
+	guest_entity.position = before_pos
+	guest_entity.velocity = initial_velocity
 	var input := {"aim": Vector2(1, 0), "thrusting": true, "thrust_strength": 1.0, "brake_strength": 0.0, "brake_only": false,
 		"fire_slots": [false, false, false, false], "fire_held": [false, false, false, false]}
 	var sent: Dictionary = _client_send_ship(&"guest_ship", input)
@@ -469,6 +477,12 @@ func _check_tablet_gateway_seq_version() -> void:
 			synced2 = true
 			break
 	check(synced2, "guest 收到刷新后的按井快照：orders_next_id=%d 且 qiming_guard_b.order_id=%d" % [before_next + 1, before_next])
+	var projection := preload("res://scripts/net/rpg_net_client_view.gd").new()
+	projection.apply_receipt(guest_receipt)
+	check(projection.order_version(before_next) == d.order(before_next).version, "仅凭下达回执即可确定第一次撤回的版本")
+	projection.reset()
+	projection.apply_snapshot(_client.snapshot)
+	check(projection.order_version(before_next) == d.order(before_next).version, "重连后仅凭本井舰船快照也可确定军令版本")
 	# guest 用旧版本再下单 → version_conflict；刷新版本后同一 B 舰被 atomic 占用 → ship_unavailable。
 	var g2_send: Dictionary = _client.send_command(&"military_order", {"org": &"qiming_guard", "segments": segs_b}, before_next)
 	_pump(3)
@@ -505,7 +519,16 @@ func _check_tablet_gateway_seq_version() -> void:
 	# 军令编辑：房主平板 append/replace/reorder/withdraw 走序号+单条军令 version。
 	var edit_order_id := base2
 	var edit_base_version: int = int(d.order(edit_order_id).get("version", 0))
-	var edit_res: Dictionary = Gateway.edit_order(_s, d, &"player", &"append", edit_order_id, {"segment": {"kind": &"patrol", "well": &"qiming_hub", "ships": [&"shield_escort_a"], "duration_ticks": 120}}, {}, edit_base_version)
+	var extra := {"kind": &"patrol", "well": &"qiming_hub", "ships": [&"shield_escort_a"], "duration_ticks": 120}
+	var prior_assignment: int = d.ships.shield_escort_a.order_id
+	var bad_batch := Gateway.edit_order(_s, d, &"player", &"append", edit_order_id,
+		{"segments": [extra, extra.merged({"duration_ticks": -2}, true)]}, {}, edit_base_version)
+	_pump(1)
+	var failed := _receipt_after(bad_batch.seq)
+	check(not failed.ok and failed.code == "bad_duration" and d.order(edit_order_id).segments.size() == 1
+		and d.order(edit_order_id).version == edit_base_version and d.ships.shield_escort_a.order_id == prior_assignment,
+		"追加第二段校验失败时，首段、军令版本和舰船预留均不变")
+	var edit_res: Dictionary = Gateway.edit_order(_s, d, &"player", &"append", edit_order_id, {"segment": extra}, {}, edit_base_version)
 	_pump(1)
 	var edit_receipt: Dictionary = _receipt_after(int(edit_res.get("seq", 0)))
 	check(bool(edit_receipt.get("ok", false)) and StringName(edit_receipt.get("kind", &"")) == &"military_order_edit" and int(edit_receipt.get("result", {}).get("order_version", 0)) == edit_base_version + 1, "军令编辑 append 经网关按单条军令版本提交成功（v%d -> v%d）" % [edit_base_version, int(edit_receipt.get("result", {}).get("order_version", 0))])
